@@ -48,7 +48,7 @@ class Playlist {
 
 async function load(context: AudioContext, name: string) {
   try {
-    const response = await fetch('/audio/' + name)
+    const response = await fetch('./audio/' + name)
     if (response.ok) return await context.decodeAudioData(await response.arrayBuffer())
   } catch {
     // An unavailable clip should only silence that layer.

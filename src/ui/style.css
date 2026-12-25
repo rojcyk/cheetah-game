@@ -230,6 +230,25 @@ section {
 #pause {
   width: min(94vw, 440px);
 }
+#installation {
+  margin-top: 12px;
+  font-size: 13px;
+  color: #ffda98;
+}
+#install {
+  margin: auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+}
+#install svg {
+  width: 18px;
+}
+#install-ios {
+  margin: 0;
+  line-height: 1.5;
+}
 .options-title,
 #visibility label {
   display: flex;
@@ -383,11 +402,13 @@ dd {
 #touch {
   display: none;
 }
-@media (max-width: 950px) {
+@media (max-width: 1080px) {
   #compass {
     width: 210px;
     height: 40px;
   }
+}
+@media (max-width: 950px) {
   #hints {
     font-size: 12px;
     gap: 13px;
@@ -433,6 +454,24 @@ dd {
   }
 }
 @media (pointer: coarse) {
+  #hud {
+    --bottom: env(safe-area-inset-bottom, 0px);
+    --left: env(safe-area-inset-left, 0px);
+    --right: env(safe-area-inset-right, 0px);
+    --top: env(safe-area-inset-top, 0px);
+  }
+  header,
+  #actions,
+  #compass {
+    top: calc(var(--top) + var(--edge) * 0.86);
+  }
+  header,
+  #mini {
+    left: calc(var(--left) + var(--edge));
+  }
+  #actions {
+    right: calc(var(--right) + var(--edge));
+  }
   #touch {
     display: block;
   }
@@ -442,12 +481,12 @@ dd {
   #mini {
     width: 88px;
     bottom: auto;
-    top: 90px;
+    top: calc(var(--top) + 90px);
   }
   #stick {
     position: absolute;
-    bottom: 30px;
-    left: 30px;
+    bottom: calc(var(--bottom) + 30px);
+    left: calc(var(--left) + 30px);
     width: 108px;
     height: 108px;
     pointer-events: auto;
@@ -467,19 +506,42 @@ dd {
     position: absolute;
     width: 64px;
     height: 64px;
-    font-size: 12px;
+    color: #fff3d4;
+    border-color: #ffe4a8b8;
+    background: #2a1c13aa;
+    box-shadow:
+      inset 0 0 0 3px #24170c3d,
+      0 3px 8px #2b1d0f44;
+  }
+  #touch button:active {
+    transform: scale(0.94);
+  }
+  #touch button[aria-pressed='true'] {
+    background: #ffda8b;
+    border-color: #fff1be;
+    color: #442914;
+    box-shadow:
+      inset 0 0 0 3px #d796425e,
+      0 0 15px #fbb85077;
+  }
+  #touch svg {
+    width: 33px;
+    pointer-events: none;
+  }
+  #ride-button[data-mounted='false'] .ride-arrow {
+    transform: translateY(31px) scaleY(-1);
   }
   #ride-button {
-    bottom: 25px;
-    right: 22px;
+    bottom: calc(var(--bottom) + 25px);
+    right: calc(var(--right) + 22px);
   }
   #jump-button {
-    bottom: 96px;
-    right: 24px;
+    bottom: calc(var(--bottom) + 96px);
+    right: calc(var(--right) + 24px);
   }
   #run-button {
-    bottom: 35px;
-    right: 95px;
+    bottom: calc(var(--bottom) + 35px);
+    right: calc(var(--right) + 95px);
   }
 }
 @media (max-height: 530px) {
@@ -583,6 +645,7 @@ dd {
   #pause h2,
   #pause details,
   .mix,
+  #installation,
   #pause .menu-buttons {
     grid-column: 2;
   }
@@ -717,12 +780,12 @@ dd {
 #weather[data-kind='storm'] :is(.cloud, .storm) {
   display: block;
 }
-@media (max-width: 1260px) {
+@media (max-width: 1290px) {
   .time:has(#fps:not([hidden])) :is(#period, .period) {
     display: none;
   }
 }
-@media (max-width: 1050px) {
+@media (max-width: 1130px) {
   #period,
   .period {
     display: none;
@@ -741,7 +804,7 @@ dd {
     display: none;
   }
 }
-@media (max-width: 490px) {
+@media (max-width: 505px), (min-width: 721px) and (max-width: 810px) {
   .time:has(#fps:not([hidden])) #forecast {
     display: none;
   }

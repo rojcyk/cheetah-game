@@ -18,6 +18,7 @@ import { Soundscape } from './audio/soundscape.ts'
 import { audioControls } from './ui/audio.ts'
 import { fullscreenControls } from './ui/fullscreen.ts'
 import { loading } from './ui/loading.ts'
+import { enableInstallation } from './ui/install.ts'
 
 async function start() {
   await loading.stage(0.18)
@@ -98,6 +99,7 @@ async function start() {
   }
   frame(last)
   loading.finish()
+  enableInstallation()
 }
 
 void start().catch((error) => {

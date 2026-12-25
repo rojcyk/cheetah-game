@@ -129,6 +129,10 @@ export class Controls {
     element('jump-button').onpointerdown = () => {
       this.jump = true
     }
+    element('jump-button').onclick = (event) => {
+      // Assistive activation can fire a click without a preceding pointerdown.
+      if (event.detail === 0) this.jump = true
+    }
   }
 
   private clearKeys() {
@@ -176,7 +180,10 @@ export class Controls {
     if (element('hud').hidden) return
     const title = player.mounted ? 'Dismount' : 'Mount'
     if (element('ride').textContent !== title) {
-      element('ride').textContent = element('ride-button').textContent = title
+      element('ride').textContent = title
+      const ride = element('ride-button')
+      ride.setAttribute('aria-label', title)
+      ride.dataset.mounted = String(player.mounted)
       element('jump-hint').hidden = element('jump-button').hidden = !player.mounted
     }
     const button = element('weather')

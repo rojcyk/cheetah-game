@@ -5,11 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit && tsc -p worker",
+    "build": "npm run typecheck && vite build",
     "preview": "vite preview",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
-    "format": "prettier --write src tests index.html vite.config.ts",
-    "check": "tsc --noEmit && prettier --check src tests index.html vite.config.ts"
+    "format": "prettier --write src tests worker index.html vite.config.ts public/manifest.webmanifest",
+    "check": "npm run typecheck && prettier --check src tests worker index.html vite.config.ts public/manifest.webmanifest"
   },
   "dependencies": {
     "three": "^0.180.0"

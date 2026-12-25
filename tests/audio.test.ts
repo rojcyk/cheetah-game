@@ -55,7 +55,8 @@ function fixture(t: TestContext) {
   const oldFetch = globalThis.fetch
   Object.assign(globalThis, {
     AudioContext: Context,
-    fetch: async (file: string) => {
+    fetch: async (path: string) => {
+      const file = new URL(path, 'https://acacia.test/').pathname
       requests.push(file)
       return { ok: existsSync('public' + file), arrayBuffer: async () => file }
     },

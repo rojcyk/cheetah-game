@@ -4,10 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#292218" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Acacia" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Acacia</title>
     <link rel="stylesheet" href="/src/ui/style.css" />
     <link rel="preload" href="/horizon.svg" as="image" />
     <link rel="icon" href="/acacia.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
   </head>
   <body>
     <canvas id="world" aria-label="Acacia, a 3D savanna exploration game"></canvas>
@@ -84,9 +90,31 @@
       </div>
       <div id="touch">
         <div id="stick"><div></div></div>
-        <button id="run-button" class="round" aria-pressed="false">Sprint</button>
-        <button id="jump-button" class="round">Jump</button>
-        <button id="ride-button" class="round">Dismount</button>
+        <button id="run-button" class="round" aria-label="Sprint" aria-pressed="false">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <circle cx="21.5" cy="5.5" r="3" fill="currentColor" stroke="none" />
+            <path d="M8 13l4-4 6 1.5 4 5 6-2M18 11l-5 8 7 3.5 1 6M13 19l-4 6-6 1" stroke-width="3.1" />
+            <path d="M3 16h6M1 20h5" />
+          </svg>
+        </button>
+        <button id="jump-button" class="round" aria-label="Jump">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M7.5 13.5 16 5l8.5 8.5M16 5v16" stroke-width="3.2" />
+            <path d="M10 19v4M22 18v4M6 28q10-2 20 0" stroke-width="2.2" />
+          </svg>
+        </button>
+        <button id="ride-button" class="round" aria-label="Dismount" data-mounted="true">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <g fill="currentColor" stroke="none">
+              <ellipse cx="4.3" cy="14" rx="2.1" ry="3" transform="rotate(-24 4.3 14)" />
+              <ellipse cx="8.5" cy="9.5" rx="2.15" ry="3.25" transform="rotate(-9 8.5 9.5)" />
+              <ellipse cx="14" cy="9.5" rx="2.15" ry="3.25" transform="rotate(10 14 9.5)" />
+              <ellipse cx="18" cy="14" rx="2.1" ry="3" transform="rotate(24 18 14)" />
+              <path d="M5 20q6-10 12 0c3 5-1 7-4 5q-2-1-4 0c-3 2-7 0-4-5Z" />
+            </g>
+            <path class="ride-arrow" d="M25.5 7v17M21 19.5l4.5 4.5 4.5-4.5" stroke-width="2.6" />
+          </svg>
+        </button>
       </div>
     </div>
     <div id="overlay" hidden>
@@ -141,6 +169,15 @@
         <div class="menu-buttons">
           <button id="time-button" class="flat">Change time</button>
           <button id="resume" class="primary">Resume</button>
+        </div>
+        <div id="installation" hidden>
+          <button id="install" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" /></svg>
+            Install Acacia
+          </button>
+          <p id="install-ios" hidden>
+            In Safari, tap Share → Add to Home Screen, then choose Open as Web App.
+          </p>
         </div>
       </section>
       <section id="map" role="dialog" aria-modal="true" aria-labelledby="map-title" hidden>
