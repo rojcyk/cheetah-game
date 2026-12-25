@@ -13,6 +13,14 @@ npm run dev
 
 Open the local address Vite prints. The game builds its models and scenery procedurally and uses no remote assets.
 
+## Install on a phone
+
+Open the deployed game over HTTPS. On iPhone or iPad, use **Safari → Share → Add to Home Screen**, turn on **Open as Web App** when offered, and tap **Add**. On Android, open **Pause → Install Acacia** when available or use the browser's install menu.
+
+Launch the installed game once while online so the browser can cache the world, controls, music and sound effects. Subsequent launches work offline while the browser retains the site data. A new release downloads in the background. Close all Acacia windows and reopen the game to use the update.
+
+To host the game, run `npm run build` and serve the contents of `dist/` at an HTTPS origin or a subdirectory with a trailing slash. Serve `sw.js` as JavaScript and allow it to revalidate. For local testing, use `npm run preview` and open its localhost address. Development mode skips the service worker to keep live edits visible.
+
 ## Play
 
 | Input | Action |
@@ -33,7 +41,7 @@ Open the local address Vite prints. The game builds its models and scenery proce
 
 The four-corner button at the top right also toggles fullscreen on supported devices. The camera follows your heading on foot and in the saddle. The arrow keys work like WASD. Drag to look around without changing direction. The camera returns behind you as you move.
 
-On a touchscreen, push the left stick forward or back and steer it left or right, drag the scenery to look around, and tap the buttons on the right to toggle sprint, jump, or switch between walking and riding. The pause menu also lets you change the time.
+On a touchscreen, push the left stick forward or back and steer it left or right. Drag the scenery to look around. The runner toggles sprint, the upward arrow jumps, and the paw with a downward arrow dismounts. On foot the paw arrow points up to mount again. The pause menu also lets you change the time.
 
 The sprint indicator turns gold when sprint is on. Release the movement keys or stick to stop. Sprint stays selected until you toggle it off. On foot and in the saddle, you can climb the granite ledges without jumping. When you approach a tree, animal or steep bank, movement bends around it where there's room. Steer toward the side you want to pass on.
 
@@ -92,6 +100,7 @@ Terrain reuses 25 plane buffers and 49 ground cover fields. Each field shares gr
 - `src/render/frameRate.ts` counts rendered frames. Three consecutive samples below 48 FPS lower the render scale one step. Sixteen samples above 57 FPS restore a step. Pausing discards the partial sample.
 - `src/audio/` controls the Web Audio mix, timing and effects. The browser loads the game audio from `public/audio/`.
 - `src/ui/` contains keyboard and touch input, sound controls, the HUD and the two map views. `visibility.ts` manages the saved interface preferences.
+- `public/manifest.webmanifest` and `public/icons/` define the installed app. `src/ui/install.ts` handles installation. `vite.config.ts` builds `worker/sw.ts` with a cache version derived from the production files. Include any new asset types in the build's offline file list.
 - `.codex/agents/animal_designer.toml` holds the character art direction and rigging brief. `.codex/agents/savanna_composer.toml` holds the audio direction, research links and mixing guidelines. Both use GPT-6.3 Astra with extra-high reasoning.
 
 After changing a rig, shader or camera, check the scene at midday, sunset and night. Ride through a grass tile boundary, jump, dismount, walk around a tree, and mount again. Check both desktop and narrow touch layouts.

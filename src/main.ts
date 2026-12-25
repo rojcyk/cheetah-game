@@ -22,7 +22,8 @@ import { enableInstallation } from './ui/install.ts'
 
 async function start() {
   await loading.stage(0.18)
-  const film = new Film(document.querySelector<HTMLCanvasElement>('#world')!)
+  const canvas = document.querySelector<HTMLCanvasElement>('#world')!
+  const film = new Film(canvas)
   const rate = new FrameRate()
   const scene = new T.Scene()
   const view = new ChaseCamera()
@@ -47,13 +48,22 @@ async function start() {
   const controls = new Controls(view, clock, weather, audioControls(audio))
   fullscreenControls()
   let dirty = true
+  let width = 0,
+    height = 0
+  // WebKit can report a shorter window than the installed app's canvas.
+  // Keep the projection and adaptive resolution tied to the visible surface.
   function resize() {
-    view.resize(innerWidth, innerHeight)
-    film.resize(innerWidth, innerHeight, rate.scale)
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight
+    if (!w || !h || (w === width && h === height)) return
+    width = w
+    height = h
+    view.resize(width, height)
+    film.resize(width, height, rate.scale)
     dirty = true
   }
-  window.addEventListener('resize', resize)
   resize()
+  new ResizeObserver(resize).observe(canvas)
 
   let last = performance.now(),
     elapsed = 0,
@@ -65,7 +75,7 @@ async function start() {
       const previousScale = rate.scale
       const fps = rate.record(now)
       if (fps !== undefined) controls.showFrameRate(fps)
-      if (previousScale !== rate.scale) film.resize(innerWidth, innerHeight, rate.scale)
+      if (previousScale !== rate.scale) film.resize(width, height, rate.scale)
       // Short simulation steps keep jumps and collisions independent of rendering speed.
       for (let remaining = dt; remaining > 1e-8; remaining -= 1 / 60) {
         const step = Math.min(remaining, 1 / 60)
@@ -99,9 +109,10 @@ async function start() {
   }
   frame(last)
   loading.finish()
-  enableInstallation()
 }
 
+// Capture the browser's install offer before the first loading frame yields.
+enableInstallation()
 void start().catch((error) => {
   loading.fail()
   console.error(error)

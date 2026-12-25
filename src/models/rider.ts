@@ -35,7 +35,7 @@ function soften(mesh: T.Mesh, amount: number) {
 }
 
 function hat(f: Forms) {
-  // A rolled brim and a pinched crown, with a turquoise stone in the hatband.
+  // A rolled brim and a tapered crown, with a turquoise stone in the hatband.
   const brim = (a: number, inner: boolean, lower: boolean): Vec => {
     const x = Math.cos(a),
       z = Math.sin(a)
@@ -82,7 +82,6 @@ function hat(f: Forms) {
     true,
   )
   for (const s of [-1, 1]) {
-    f.oval([s * 0.102, 0.392, 0.012], [0.099, 0.044, 0.207], 0xd2833d, 1, [0, -s * 0.13, 0])
     for (let i = 0; i < 4; i++) {
       const a = i * 0.68 + 0.44
       f.oval([s * 0.257 * Math.sin(a), 0.247, 0.263 * Math.cos(a)], [0.016, 0.016, 0.016], brass, 0)

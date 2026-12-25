@@ -18,17 +18,32 @@
 [hidden] {
   display: none !important;
 }
+html,
 body {
+  height: 100%;
+  height: 100dvh;
   margin: 0;
   overflow: hidden;
-  background: #252019;
+  overscroll-behavior: none;
 }
-body,
+/* On an iPhone Home Screen launch, the dynamic viewport can be one
+   status bar short. Size every layer from the same full-height root. */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html,
+  body {
+    height: 100vh;
+  }
+}
+body {
+  position: relative;
+  background: #252019;
+  touch-action: none;
+}
 #world,
 #hud,
 #overlay,
 #loading {
-  position: fixed;
+  position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
