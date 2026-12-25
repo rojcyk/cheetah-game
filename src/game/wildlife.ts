@@ -1,5 +1,6 @@
-import { clamp, damp, distance, randomSeed, smooth, TAU, turn, type Point } from './math.ts'
-import { pathClearance, pathHeading } from './navigation.ts'
+import { damp, distance, randomSeed, smooth, TAU, turn, type Point } from './math.ts'
+import { animalStep, course, hasSpace, pathClearance } from './navigation.ts'
+import { centreOf, fleeTogether, herdSpeed, leadHerd, walkTo, wary } from './herds.ts'
 import {
   cell,
   clearTrunks,
@@ -33,7 +34,9 @@ export interface Animal extends Actor {
   scale: number
   action: Action
   timer: number
+  reaction: number
   target: Point
+  follow?: Point
   phase: number
   headDown: number
   lying: number
@@ -141,6 +144,28 @@ export function herdHomes(ix: number, iz: number) {
   return herds
 }
 
+// Only needed on placement or when an existing group first meets a newly
+// streamed one. Normal walking never displaces a stationary neighbour.
+function makeRoom(a: Animal, neighbours: readonly Actor[]) {
+  if (hasSpace(a, a, neighbours)) return
+  const p = { x: a.x, z: a.z }
+  for (const other of neighbours) {
+    if (other !== a) pushOut(p, other, a.clearance + other.clearance + 0.06)
+  }
+  for (let attempt = 0; attempt < 96; attempt++) {
+    confine(p, 0.978)
+    clearTrunks(p, a.clearance)
+    if (hasSpace(a, p, neighbours)) {
+      a.x = p.x
+      a.z = p.z
+      return
+    }
+    const next = offset(a, attempt * 2.4, 0.85 * Math.sqrt(attempt + 1))
+    p.x = next.x
+    p.z = next.z
+  }
+}
+
 export function populate(ix: number, iz: number) {
   const animals: Animal[] = []
   const rand = randomSeed(seedAt(ix, iz, 91))
@@ -177,7 +202,7 @@ export function populate(ix: number, iz: number) {
       const scale = elephant && i === 1 ? 0.64 : 0.91 + rand() * 0.18
       const radius = clearance[herd.species] * scale
       clearTrunks(p, radius)
-      animals.push({
+      const animal: Animal = {
         ...p,
         herd,
         scale,
@@ -185,15 +210,18 @@ export function populate(ix: number, iz: number) {
         predator,
         male: i === 0,
         action,
-        timer: 9 + rand() * 19,
+        timer: herd.lake || predator ? 9 + rand() * 19 : 3 + rand() * 12,
         target: p,
         phase: i * 3 + rand() * 2,
         yaw,
         speed: 0,
-        stride: 0,
+        stride: i * 2.4 + yaw,
+        reaction: 0,
         headDown: 0,
         lying: predator ? 1 : 0,
-      })
+      }
+      makeRoom(animal, animals)
+      animals.push(animal)
     }
   }
   return animals
@@ -223,8 +251,12 @@ export class Wildlife {
     this.grid.update(0, 0)
   }
 
-  private decide(a: Animal, night: boolean) {
+  private decide(a: Animal, night: boolean, group: readonly Animal[], centre: Point) {
     const { herd } = a
+    if (a.follow) {
+      walkTo(a, a.follow)
+      return
+    }
     const roll = this.rand()
     a.timer = 4 + this.rand() * 9
     if (a.predator && (!night || distance(a, herd) > 37)) {
@@ -247,32 +279,39 @@ export class Wildlife {
         return
       }
     }
+    if (!a.predator && distance(a, centre) > 10) {
+      const p = offset(centre, lookAt(a, centre), a.clearance + 2.2)
+      clearTrunks(p, pathClearance(a))
+      if (lakeDistance(p.x, p.z) > 1.02) {
+        walkTo(a, p)
+        return
+      }
+    }
     if (herd.species === 'giraffe' && roll < 0.61) {
       const nearby = region(cell(herd.x), cell(herd.z)).trees.filter(
         (t) => distance(t, herd) < herd.range + 6 && t.size > 0.72,
       )
       const tree = nearby[Math.floor(this.rand() * nearby.length)]
       if (tree) {
-        a.action = 'walk'
-        a.target = offset(tree, lookAt(a, tree), 2.6 * tree.size)
-        clearTrunks(a.target, pathClearance(a))
+        const p = offset(tree, lookAt(a, tree), 2.6 * tree.size)
+        clearTrunks(p, pathClearance(a))
+        leadHerd(a, p, group, this.rand)
         return
       }
     }
     if (herd.lake && roll < 0.45) {
-      a.target = shore(herd, herd.lake, this.rand() * 0.8 - 0.4, herd.species === 'elephant' ? 1.048 : 1.074)
-      clearTrunks(a.target, pathClearance(a))
-      a.action = 'walk'
+      const p = shore(herd, herd.lake, this.rand() * 0.8 - 0.4, herd.species === 'elephant' ? 1.048 : 1.074)
+      clearTrunks(p, pathClearance(a))
+      leadHerd(a, p, group, this.rand)
       return
     }
     if (roll < 0.67 || a.predator || distance(a, herd) > herd.range + 3) {
-      a.action = 'walk'
       for (let i = 0; i < 8; i++) {
         const p = offset(herd, this.rand() * TAU, herd.range * (0.21 + this.rand()) * (a.predator ? 2.3 : 1))
         clearTrunks(p, pathClearance(a))
         if (lakeDistance(p.x, p.z) > 1.05) {
-          a.target = p
-          break
+          leadHerd(a, p, group, this.rand)
+          return
         }
       }
     } else {
@@ -280,74 +319,73 @@ export class Wildlife {
     }
   }
 
-  update(dt: number, focus: Actor, night: boolean) {
+  update(dt: number, focus: Actor, night: boolean, companion?: Actor) {
     this.grid.update(cell(focus.x), cell(focus.z))
-    const active = this.animals.filter((a) => distance(a, focus) < 112)
-    const hunters = active.filter((a) => a.predator)
-    for (const a of active) {
-      const { species } = a.herd
-      const gap = distance(a, focus)
-      a.timer -= dt
-      if (a.timer <= 0) this.decide(a, night)
-      const wary =
-        species === 'gazelle' || species === 'zebra' || species === 'giraffe' || species === 'ostrich'
-      let threat: Point | undefined
-      if (wary) {
-        if (gap < (species === 'gazelle' || species === 'ostrich' ? 6.8 : 5) + focus.speed * 0.35)
-          threat = focus
-        for (const predator of hunters)
-          if (predator.action === 'stalk' && distance(a, predator) < 11) threat = predator
-      }
-      if (threat) {
-        a.action = 'flee'
-        a.timer = 2.2
-        a.target = offset(a, lookAt(a, threat), 13)
-      } else if (!wary && gap < (species === 'buffalo' || species === 'rhino' ? 6 : 3.8)) {
-        a.action = 'alert'
-        a.target = focus
-        a.timer = 2
-      }
-      const moving = a.action === 'walk' || a.action === 'flee' || a.action === 'stalk'
-      const arriving = moving && distance(a, a.target) < 0.49
-      if (arriving) {
-        a.action =
-          a.herd.lake && lakeDistance(a.x, a.z) < 1.14 ? 'drink' : species === 'giraffe' ? 'browse' : 'alert'
-        a.timer = 3 + this.rand() * 9
-      }
-      const pace =
-        a.action === 'flee'
-          ? species === 'gazelle' || species === 'ostrich'
-            ? 9
-            : 6
-          : a.action === 'walk'
-            ? 1.03
-            : a.action === 'stalk'
-              ? 2.15
-              : 0
-      a.speed = damp(a.speed, pace, 4, dt)
-      if (a.action === 'drink' && a.herd.lake)
-        a.yaw = turn(a.yaw, drinkFacing(a, a.herd.lake, species), 3, dt)
-      if (moving && !arriving) a.yaw = turn(a.yaw, pathHeading(a, a.target), a.action === 'flee' ? 7 : 4, dt)
-      else if (a.action === 'alert' && gap < 6) a.yaw = turn(a.yaw, lookAt(a, a.target), 4, dt)
-      if (a.speed > 0.02) {
-        move(a, -Math.sin(a.yaw) * a.speed * dt, -Math.cos(a.yaw) * a.speed * dt, 0, a.clearance)
-        a.stride += a.speed * dt * (species === 'giraffe' ? 1.7 : species === 'elephant' ? 2.1 : 3.47)
-      }
-      const size = species === 'elephant' ? 2.45 : species === 'rhino' || species === 'buffalo' ? 1.91 : 1.18
-      for (const other of active) {
-        if (other === a || Math.abs(a.x - other.x) > 2.6) continue
-        pushOut(a, other, size * a.scale)
-      }
-      confine(a, 0.978)
-      // Herd separation can push even a stationary animal into a trunk.
-      clearTrunks(a, a.clearance)
-      a.phase += dt * 0.67
-      const drink = a.action === 'drink' || a.action === 'graze'
-      a.headDown = damp(a.headDown, drink ? smooth(0.09, 0.43, 0.5 + 0.5 * Math.sin(a.phase)) : 0, 2.4, dt)
-      a.lying = damp(a.lying, a.action === 'rest' ? 1 : 0, 3, dt)
-      if (gap < 2.8) pushOut(focus, a, clamp(size * 0.7 * a.scale, 0.66, 1.9))
+    const groups = new Map<Herd, Animal[]>()
+    const neighbours = companion ? [focus, companion] : [focus]
+    const threats = [...neighbours]
+    for (const a of this.animals) {
+      const d = distance(a, focus)
+      if (d > 120) continue
+      neighbours.push(a)
+      if (d > 112) continue
+      const group = groups.get(a.herd)
+      if (group) group.push(a)
+      else groups.set(a.herd, [a])
+      if (a.action === 'stalk') threats.push(a)
     }
-    confine(focus)
-    clearTrunks(focus, focus.clearance)
+    for (const [{ species }, group] of groups) {
+      const centre = centreOf(group)
+      const skittish = wary(species)
+      if (skittish) fleeTogether(group, centre, threats)
+      for (const a of group) {
+        const gap = distance(a, focus)
+        makeRoom(a, neighbours)
+        a.timer -= dt
+        if (a.timer <= 0) this.decide(a, night, group, centre)
+        a.reaction = Math.max(0, a.reaction - dt)
+        if (!skittish && gap < (species === 'buffalo' || species === 'rhino' ? 6 : 3.8)) {
+          a.action = 'alert'
+          a.target = focus
+          a.follow = undefined
+          a.timer = 2
+        }
+        const moving = a.action === 'walk' || a.action === 'flee' || a.action === 'stalk'
+        const remaining = distance(a, a.target)
+        const arriving =
+          moving &&
+          (remaining < 0.49 ||
+            (a.action === 'walk' && remaining < a.clearance + 1.6 && !hasSpace(a, a.target, neighbours)))
+        if (arriving) {
+          a.action =
+            a.herd.lake && lakeDistance(a.x, a.z) < 1.14
+              ? 'drink'
+              : species === 'giraffe'
+                ? 'browse'
+                : a.predator || a.action === 'flee'
+                  ? 'alert'
+                  : 'graze'
+          a.timer = 3 + this.rand() * 9
+        }
+        if (a.action === 'drink' && a.herd.lake)
+          a.yaw = turn(a.yaw, drinkFacing(a, a.herd.lake, species), 3, dt)
+        let alignment = 1
+        if (moving && !arriving && a.reaction === 0) {
+          const { heading, pace: traffic } = course(a, a.target, neighbours)
+          a.yaw = turn(a.yaw, heading, a.action === 'flee' ? 7 : 4, dt)
+          alignment = traffic * smooth(-0.15, 0.85, Math.cos(heading - a.yaw))
+        } else if (a.action === 'alert' && gap < 6) a.yaw = turn(a.yaw, lookAt(a, a.target), 4, dt)
+        a.speed = damp(a.speed, herdSpeed(a, centre) * alignment, 4, dt)
+        if (a.speed > 0.02) {
+          const travelled = animalStep(a, a.yaw, a.speed * dt, neighbours, 0.978)
+          a.speed = travelled / dt
+          a.stride += travelled * (species === 'giraffe' ? 1.7 : species === 'elephant' ? 2.1 : 3.47)
+        }
+        a.phase += dt * 0.67
+        const drink = a.action === 'drink' || a.action === 'graze'
+        a.headDown = damp(a.headDown, drink ? smooth(0.09, 0.43, 0.5 + 0.5 * Math.sin(a.phase)) : 0, 2.4, dt)
+        a.lying = damp(a.lying, a.action === 'rest' ? 1 : 0, 3, dt)
+      }
+    }
   }
 }

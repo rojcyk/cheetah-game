@@ -1,5 +1,5 @@
 import { clamp, damp, distance, mix, smooth, turn, type Point } from './math.ts'
-import { pathClearance, pathHeading } from './navigation.ts'
+import { animalStep, course, freeTravel, hasSpace, pathClearance } from './navigation.ts'
 import { ground, move } from './terrain.ts'
 
 export interface Actor extends Point {
@@ -19,7 +19,7 @@ export interface Pose extends Point {
   y: number
   yaw: number
 }
-const actor = (clearance: number): Actor => ({ x: 0, z: 0, speed: 0, stride: 0, yaw: -0.98, clearance })
+const actor = (clearance: number): Actor => ({ x: 0, z: 0, speed: 0, stride: 0, yaw: -1.11, clearance })
 const HOP_TIME = 0.49
 
 // At high speed, lengthen the stride and limit the cadence to about three cycles per second.
@@ -28,8 +28,8 @@ function catCadence(speed: number) {
 }
 
 export class Player {
-  readonly girl = actor(0.29)
-  readonly cat = actor(0.86)
+  readonly girl = actor(0.36)
+  readonly cat = actor(1.02)
   mounted = true
   private transition = 0
   private verticalSpeed = 0
@@ -58,16 +58,18 @@ export class Player {
     Object.assign(this.girl, { x, z, speed, stride, yaw })
   }
 
-  private toggleMount() {
+  private toggleMount(animals: readonly Actor[]) {
     if (!this.canMount) return
     if (this.mounted) {
       // Prefer the near side, but try the opposite flank when next to a tree or lake.
-      for (const side of [1, -1]) {
-        this.syncRider()
-        move(this.girl, Math.cos(this.cat.yaw) * side * 1.12, -Math.sin(this.cat.yaw) * side * 1.12, 0)
-        this.flank = -side
-        if (distance(this.girl, this.cat) > 0.85) break
-      }
+      this.syncRider()
+      const side = [1, -1].find(
+        (s) => freeTravel(this.girl, this.cat.yaw - (s * Math.PI) / 2, 1.12, 0, animals) >= 1.12,
+      )
+      if (!side) return
+      this.girl.x += Math.cos(this.cat.yaw) * side * 1.12
+      this.girl.z -= Math.sin(this.cat.yaw) * side * 1.12
+      this.flank = -side
     }
     this.trail.length = 0
     this.velocity = this.steering = this.girl.speed = this.cat.speed = 0
@@ -75,8 +77,8 @@ export class Player {
     this.transition = HOP_TIME
   }
 
-  update(dt: number, input: Input) {
-    if (input.mount) this.toggleMount()
+  update(dt: number, input: Input, animals: readonly Actor[] = []) {
+    if (input.mount) this.toggleMount(animals)
     if (this.hopping) {
       this.transition = Math.max(0, this.transition - dt)
       return
@@ -98,22 +100,20 @@ export class Player {
     this.steering = damp(this.steering, clamp(input.right, -1, 1), 16, dt)
     const turnRate = mix(2.85, 1.65, smooth(2.45, 15, a.speed))
     const turnStep = -this.steering * turnRate * (this.lift ? 0.4 : 1) * dt
-    const heading = a.yaw + turnStep / 2
+    const heading = a.yaw + turnStep / 2 + (this.velocity < 0 ? Math.PI : 0)
     a.yaw += turnStep
-    move(
-      a,
-      -Math.sin(heading) * this.velocity * dt,
-      -Math.cos(heading) * this.velocity * dt,
-      this.lift,
-      a.clearance,
-    )
+    const step = a.speed * dt
+    const travel = step > 0 ? freeTravel(a, heading, step, this.lift, animals) : 0
+    a.x -= Math.sin(heading) * travel
+    a.z -= Math.cos(heading) * travel
     const cadence = this.mounted ? catCadence(a.speed) : a.speed * mix(5.1, 3.7, smooth(2, 5, a.speed))
-    a.stride += dt * Math.sign(this.velocity) * cadence
+    if (step > 0) a.stride += dt * Math.sign(this.velocity) * cadence * (travel / step)
+    if (travel < step) a.speed = this.velocity = 0
     if (this.mounted) this.syncRider()
-    else this.follow(dt)
+    else this.follow(dt, animals)
   }
 
-  private follow(dt: number) {
+  private follow(dt: number, animals: readonly Actor[]) {
     const { girl, cat, trail } = this
     // Leave the central sightline clear for the chase camera. Offset each
     // breadcrumb before resolving collisions so turns still follow the trail.
@@ -127,21 +127,23 @@ export class Player {
     )
     const last = trail.at(-1)
     if (!last || distance(beside, last) > 0.36) trail.push(beside)
-    while (trail.length > 1 && distance(cat, trail[0]!) < 0.52) trail.shift()
+    while (trail.length > 1 && (distance(cat, trail[0]!) < 0.52 || !hasSpace(cat, trail[0]!, animals)))
+      trail.shift()
     const target = trail[0] ?? beside
     const gap = distance(cat, girl)
     const desired = clamp((gap - 1.45) * 5.2, 0, 9)
     cat.speed = damp(cat.speed, desired, 9, dt)
     if (cat.speed > 0.06) {
-      const yaw = pathHeading(cat, target)
-      cat.yaw = turn(cat.yaw, yaw, 10, dt)
-      const step = Math.min(distance(cat, target), cat.speed * dt)
-      move(cat, -Math.sin(yaw) * step, -Math.cos(yaw) * step, 0, cat.clearance)
+      const { heading, pace } = course(cat, target, animals)
+      cat.yaw = turn(cat.yaw, heading, 10, dt)
+      const step = Math.min(distance(cat, target), cat.speed * dt * pace)
+      const travelled = animalStep(cat, heading, step, animals, 0.938)
+      cat.speed = travelled / dt
     }
     cat.stride += dt * catCadence(cat.speed)
     if (gap < 1.1) {
-      const angle = Math.atan2(cat.x - girl.x, cat.z - girl.z)
-      move(cat, Math.sin(angle) * (1.1 - gap), Math.cos(angle) * (1.1 - gap), 0, cat.clearance)
+      const angle = Math.atan2(girl.x - cat.x, girl.z - cat.z)
+      animalStep(cat, angle, 1.1 - gap, animals, 0.938)
     }
     if (gap < 1.55 || trail.length > 24) trail.length = 0
   }

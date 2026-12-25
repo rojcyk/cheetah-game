@@ -59,11 +59,11 @@ async function start() {
     last = now
     if (!controls.paused) {
       // Short simulation steps keep jumps and collisions independent of rendering speed.
-      for (let remaining = dt; remaining > 0; remaining -= 1 / 60) {
+      for (let remaining = dt; remaining > 1e-8; remaining -= 1 / 60) {
         const step = Math.min(remaining, 1 / 60)
         clock.update(step)
-        player.update(step, controls.input())
-        wildlife.update(step, player.focus, !clock.daylight)
+        player.update(step, controls.input(), wildlife.animals)
+        wildlife.update(step, player.focus, !clock.daylight, player.mounted ? undefined : player.cat)
       }
       weather.update(dt)
       elapsed += dt

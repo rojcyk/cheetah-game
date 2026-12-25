@@ -297,15 +297,15 @@ function fits(p: Point, trunk: Tree, clearance: number, shoreline: number) {
   return true
 }
 
-export function move(p: Point, dx: number, dz: number, lift: number, clearance = 0.29) {
+export function move(p: Point, dx: number, dz: number, lift: number, clearance = 0.29, shoreline = 0.938) {
   p.x += dx
   p.z += dz
   const area = region(cell(p.x), cell(p.z))
   for (const rock of area.rocks) {
     if (lift < rock.height && Math.abs(rock.x - p.x) < 4) pushOut(p, rock, rock.radius * 0.8 + 0.17)
   }
-  confine(p)
-  clearTrunks(p, clearance, 0.938)
+  confine(p, shoreline)
+  clearTrunks(p, clearance, shoreline)
 }
 export function confine(p: Point, shoreline = 0.938) {
   const lake = localLake(p.x, p.z)

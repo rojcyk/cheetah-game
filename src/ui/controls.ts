@@ -19,7 +19,6 @@ export class Controls {
   private jump = false
   private sprint = false
   private lastForwardTap = -Infinity
-  private tapSprint = false
   private panel: Panel = null
   private stick = { x: 0, y: 0 }
   get paused() {
@@ -43,6 +42,15 @@ export class Controls {
     element('overlay').onclick = (e) => {
       if (e.target === element('overlay')) this.show(null)
     }
+    const toggleSprint = () => {
+      this.sprint = !this.sprint
+      this.lastForwardTap = -Infinity
+      element('run-button').classList.toggle('active', this.sprint)
+      element('run-button').setAttribute('aria-pressed', String(this.sprint))
+      element('run-hint').classList.toggle('active', this.sprint)
+      element('run').textContent = this.sprint ? 'Sprint on' : 'Sprint'
+    }
+    element('run-button').onclick = toggleSprint
     window.addEventListener('keydown', (e) => {
       if (e.metaKey || e.altKey || e.ctrlKey || e.repeat) return
       if (e.code === 'Escape') {
@@ -59,16 +67,14 @@ export class Controls {
         this.jump = true
       }
       if (e.code === 'KeyE') this.mount = true
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') toggleSprint()
       if (e.code === 'KeyW') {
-        this.tapSprint = e.timeStamp - this.lastForwardTap < 300
-        this.lastForwardTap = this.tapSprint ? -Infinity : e.timeStamp
+        if (e.timeStamp - this.lastForwardTap < 300) toggleSprint()
+        else this.lastForwardTap = e.timeStamp
       }
       this.keys.add(e.code)
     })
-    window.addEventListener('keyup', (e) => {
-      this.keys.delete(e.code)
-      if (e.code === 'KeyW') this.tapSprint = false
-    })
+    window.addEventListener('keyup', (e) => this.keys.delete(e.code))
     window.addEventListener('blur', () => this.clearKeys())
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && !this.paused) this.show('pause')
@@ -114,10 +120,6 @@ export class Controls {
       this.stick = { x: 0, y: 0 }
       stick.querySelector('div')!.style.transform = ''
     }
-    element('run-button').onclick = () => {
-      this.sprint = !this.sprint
-      element('run-button').classList.toggle('active', this.sprint)
-    }
     element('ride-button').onclick = () => {
       this.mount = true
     }
@@ -128,7 +130,6 @@ export class Controls {
 
   private clearKeys() {
     this.keys.clear()
-    this.tapSprint = false
     this.lastForwardTap = -Infinity
   }
 
@@ -149,7 +150,7 @@ export class Controls {
     const input = {
       forward: held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown') - this.stick.y,
       right: held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft') + this.stick.x,
-      sprint: !!held('ShiftLeft', 'ShiftRight') || this.sprint || this.tapSprint,
+      sprint: this.sprint,
       jump: this.jump,
       mount: this.mount,
     }

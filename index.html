@@ -70,13 +70,13 @@
       </button>
       <div id="hints">
         <span><kbd>WASD</kbd> Move</span>
-        <span><kbd>Shift</kbd> <span id="run">Sprint</span></span>
+        <span id="run-hint"><kbd>Shift</kbd> <span id="run">Sprint</span></span>
         <span id="jump-hint"><kbd>Space</kbd> Jump</span>
         <span><kbd>E</kbd> <span id="ride">Dismount</span></span>
       </div>
       <div id="touch">
         <div id="stick"><div></div></div>
-        <button id="run-button" class="round">Sprint</button>
+        <button id="run-button" class="round" aria-pressed="false">Sprint</button>
         <button id="jump-button" class="round">Jump</button>
         <button id="ride-button" class="round">Dismount</button>
       </div>
@@ -94,7 +94,7 @@
           <dd>Drag</dd>
           <dt>Zoom</dt>
           <dd>Scroll</dd>
-          <dt>Sprint</dt>
+          <dt>Toggle sprint</dt>
           <dd>Shift or tap W twice</dd>
           <dt>Mount or dismount</dt>
           <dd>E</dd>

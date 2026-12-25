@@ -103,3 +103,68 @@ test('herds stay clear of trees in a dense grove', () => {
         assert.ok(distance(t, a) >= trunkRadius(t) + a.clearance - 1e-6)
   }
 })
+
+const sprint = { forward: 1, right: 0, sprint: true, mount: false, jump: false }
+
+test('hitting a trunk off-centre stops the player until they steer or reverse', () => {
+  for (const mounted of [true, false]) {
+    const p = new Player()
+    p.mounted = mounted
+    const x = baobab.x + 0.94
+    Object.assign(p.focus, { x, z: baobab.z + 6, yaw: 0 })
+    for (let frame = 0; frame < 135; frame++) p.update(dt, sprint)
+    const stop = p.focus.z,
+      stride = p.focus.stride
+    assert.ok(Math.abs(distance(p.focus, baobab) - trunkRadius(baobab) - p.focus.clearance) < 1e-6)
+    for (let frame = 0; frame < 60; frame++) p.update(dt, sprint)
+    assert.equal(p.focus.x, x)
+    assert.equal(p.focus.z, stop)
+    assert.equal(p.focus.speed, 0)
+    assert.equal(p.focus.stride, stride)
+    for (let frame = 0; frame < 40; frame++) p.update(dt, { ...sprint, forward: -1 })
+    assert.ok(p.focus.z > stop + 0.75)
+  }
+})
+
+test('a sprint stops at a grazing animal without pushing it or sliding past', () => {
+  const p = new Player()
+  Object.assign(p.cat, { x: 0, z: 28, yaw: 0 })
+  const elephant = populate(0, 0).find((a) => a.herd.species === 'elephant')!
+  Object.assign(elephant, { x: 1.1, z: 20, action: 'graze' })
+  const w = new Wildlife()
+  w.animals = [elephant]
+  for (let i = 0; i < 120; i++) {
+    p.update(dt, sprint, w.animals)
+    w.update(dt, p.focus, false)
+  }
+  assert.equal(p.cat.x, 0)
+  assert.equal(p.cat.speed, 0)
+  assert.equal(elephant.x, 1.1)
+  assert.equal(elephant.z, 20)
+  assert.ok(Math.abs(distance(p.cat, elephant) - elephant.clearance - p.cat.clearance) < 1e-6)
+  for (let i = 0; i < 80; i++) p.update(dt, { ...sprint, right: -1 }, w.animals)
+  assert.ok(p.cat.x < -2)
+})
+
+test('the rider can wade at the shore without being steered along the bank', () => {
+  const p = new Player()
+  Object.assign(p.cat, { x: -11, z: -2, yaw: 0 })
+  for (let i = 0; i < 120; i++) p.update(dt, sprint)
+  assert.equal(p.cat.x, -11)
+  assert.equal(p.cat.speed, 0)
+  assert.ok(Math.abs(lakeDistance(p.cat.x, p.cat.z) - 0.975) < 0.001)
+})
+
+test('the unmounted cheetah goes around a resting animal between her and the girl', () => {
+  const p = new Player()
+  p.mounted = false
+  Object.assign(p.cat, { x: 0, z: 30, yaw: 0 })
+  Object.assign(p.girl, { x: 1.17, z: 18, yaw: 0 })
+  const other = populate(0, 0).find((a) => a.herd.species === 'lion')!
+  Object.assign(other, { x: 0, z: 24 })
+  for (let i = 0; i < 280; i++) {
+    p.update(dt, { ...sprint, forward: 0 }, [other])
+    assert.ok(distance(p.cat, other) >= p.cat.clearance + other.clearance)
+  }
+  assert.ok(p.canMount)
+})

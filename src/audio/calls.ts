@@ -21,7 +21,7 @@ type Singer = Call['singer']
 // end of playback. A growl can skip the rest between calls, never a call.
 export class CallScheduler {
   private busy = false
-  private quiet = 10 + Math.random() * 7
+  private quiet = 4 + Math.random() * 4
   private elapsed = 0
   private recent = new Map<Singer, number>()
   private run = 0
@@ -31,7 +31,7 @@ export class CallScheduler {
 
   end() {
     this.busy = false
-    this.quiet = 17 + Math.random() * 18
+    this.quiet = 7 + Math.random() * 7
   }
 
   update(
@@ -63,7 +63,7 @@ export class CallScheduler {
       this.recent.set('cheetah', this.elapsed + 36)
       return { singer: 'cheetah' }
     }
-    if (this.quiet > 0 || (!this.growled && this.run > 8)) return
+    if (this.quiet > 0 || (!this.growled && this.run > 8 && this.available('cheetah'))) return
     const bird = day > 0.35 && rain < 0.16 && this.available('bird')
     let best = 0
     let caller: Animal | undefined
@@ -80,13 +80,14 @@ export class CallScheduler {
       }
     }
     let call: Call
-    if (bird && (!caller || Math.random() < 0.24)) call = { singer: 'bird' }
+    if (bird && (!caller || Math.random() < 0.12)) call = { singer: 'bird' }
     else if (caller) call = { singer: caller.herd.species, origin: caller }
     else {
-      this.quiet = 3
+      this.quiet = 1.5
       return
     }
-    this.recent.set(call.singer, this.elapsed + 55 + Math.random() * 30)
+    const cooldown = call.singer === 'bird' ? 55 + Math.random() * 30 : 23 + Math.random() * 15
+    this.recent.set(call.singer, this.elapsed + cooldown)
     this.busy = true
     return call
   }

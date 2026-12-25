@@ -1,34 +1,147 @@
-import { distance, type Point } from './math.ts'
+import { clamp, distance, smooth, type Point } from './math.ts'
 import type { Actor } from './player.ts'
-import { nearbyTrees, trunkRadius } from './terrain.ts'
+import { cell, lakeDistance, move, nearbyTrees, region, trunkRadius } from './terrain.ts'
 
 // Leave space for the body to finish turning before a physical collision.
 export const pathClearance = (actor: Actor) => actor.clearance + 0.32
 
-// Aim along the nearer tangent to the first trunk in the path. Keeping the
-// original destination lets an animal resume its route as soon as it is clear.
-export function pathHeading(actor: Actor, target: Point) {
+// Aim beside the first obstruction. Keep the destination so an animal can
+// resume its route once the path is clear.
+export function course(actor: Actor, target: Point, neighbours: readonly Actor[]) {
   const length = distance(actor, target)
-  if (length < 0.001) return actor.yaw
+  if (length < 0.001) return { heading: actor.yaw, pace: 0 }
   const dx = (target.x - actor.x) / length
   const dz = (target.z - actor.z) / length
   let heading = Math.atan2(-dx, -dz)
+  let pace = 1
   const margin = pathClearance(actor)
   const ahead = Math.min(length, 2.4 + actor.speed * 0.68 + margin)
   let nearest = ahead
-  for (const tree of nearbyTrees(actor, ahead + margin)) {
-    const x = tree.x - actor.x
-    const z = tree.z - actor.z
+  function avoid(x: number, z: number, radius: number, passing = false) {
     const along = x * dx + z * dz
-    if (along <= 0 || along > length) continue
+    if (along <= 0 || along > length) return
     const side = z * dx - x * dz
-    const radius = margin + trunkRadius(tree)
-    if (Math.abs(side) >= radius) continue
+    if (Math.abs(side) >= radius) return
     const entry = along - Math.sqrt(radius * radius - side * side)
-    if (entry >= nearest) continue
+    if (entry >= nearest) return
     nearest = entry
     const angle = Math.asin(Math.min(1, radius / Math.hypot(x, z)))
-    heading = Math.atan2(-x, -z) + (side >= 0 ? angle : -angle)
+    // Both animals keep right in a head-on encounter.
+    heading = Math.atan2(-x, -z) + (side >= (passing ? 0.12 : 0) ? angle : -angle)
   }
-  return heading
+  for (const tree of nearbyTrees(actor, ahead + margin)) {
+    avoid(tree.x - actor.x, tree.z - actor.z, margin + trunkRadius(tree))
+  }
+  for (const other of neighbours) {
+    if (actor === other) continue
+    const x = other.x - actor.x
+    const z = other.z - actor.z
+    const radius = margin + other.clearance
+    if (Math.abs(x) > ahead + radius + other.speed || Math.abs(z) > ahead + radius + other.speed) continue
+    // Project the other animal to the time of closest approach. This
+    // lets a crossing herd member pass in front, and leaves room behind it.
+    const ox = -Math.sin(other.yaw),
+      oz = -Math.cos(other.yaw)
+    const vx = ox * other.speed,
+      vz = oz * other.speed
+    const speed = Math.max(1, actor.speed)
+    const along = x * dx + z * dz
+    const side = z * dx - x * dz
+    const alignment = ox * dx + oz * dz
+    if (along > 0 && along < length && other.speed > 0.2) {
+      // Follow a travelling neighbour without constantly overtaking it.
+      if (alignment > 0.88 && Math.abs(side) < radius * 0.72 && other.speed > 0.7 * speed) {
+        pace = Math.min(pace, smooth(radius - 0.3, radius + 1, along))
+        continue
+      }
+      // Yield to a crossing animal coming from the right. Choosing only
+      // one to slow down prevents them both turning into the same gap.
+      const crossing = vz * dx - vx * dz
+      if (
+        Math.abs(alignment) < 0.65 &&
+        side * crossing < 0 &&
+        Math.abs(side + crossing * (along / speed)) < radius + 0.5
+      ) {
+        if (side > 0) pace = Math.min(pace, smooth(radius + 0.25, radius + 2.2, along))
+        continue
+      }
+    }
+    const rx = dx * speed - vx
+    const rz = dz * speed - vz
+    const time = clamp((rx * x + rz * z) / (rx * rx + rz * rz + 0.01), 0, 1)
+    avoid(x + vx * time, z + vz * time, radius, true)
+  }
+  return { heading, pace }
+}
+
+export function hasSpace(actor: Actor, p: Point, neighbours: readonly Actor[], extra = 0) {
+  for (const other of neighbours) {
+    if (other === actor) continue
+    const gap = actor.clearance + other.clearance + extra
+    const dx = p.x - other.x
+    if (Math.abs(dx) >= gap) continue
+    const dz = p.z - other.z
+    if (dx * dx + dz * dz < gap * gap - 1e-8) return false
+  }
+  return true
+}
+
+// Check the final position after terrain corrections, too. When there is no
+// space to pass, wait instead of shoving another animal through the herd.
+export function animalStep(
+  actor: Actor,
+  yaw: number,
+  step: number,
+  neighbours: readonly Actor[],
+  shoreline: number,
+) {
+  const p = { x: actor.x, z: actor.z }
+  move(p, -Math.sin(yaw) * step, -Math.cos(yaw) * step, 0, actor.clearance, shoreline)
+  const travelled = distance(actor, p)
+  // Radial corrections along a curved shore can lengthen the step. Allow
+  // the animal to round the bend without feeding that extra distance into
+  // its next frame's speed. Reject large jumps across blocked ground.
+  if (travelled > step * 2 + 0.001 || !hasSpace(actor, p, neighbours)) return 0
+  actor.x = p.x
+  actor.z = p.z
+  return Math.min(travelled, step)
+}
+
+// Sweep a straight line in the exact direction the player chose. Limit
+// travel to first contact, without projecting the rider sideways along it.
+export function freeTravel(actor: Actor, yaw: number, step: number, lift: number, animals: readonly Actor[]) {
+  const dx = -Math.sin(yaw),
+    dz = -Math.cos(yaw)
+  let travel = step
+  function limit(center: Point, radius: number) {
+    const x = center.x - actor.x,
+      z = center.z - actor.z
+    const along = dx * x + dz * z
+    if (along <= 0 || along >= travel + radius) return
+    const side = dx * z - dz * x
+    if (Math.abs(side) < radius) {
+      travel = Math.min(travel, Math.max(0, along - Math.sqrt(radius * radius - side * side)))
+    }
+  }
+  for (const tree of nearbyTrees(actor, step + actor.clearance))
+    limit(tree, trunkRadius(tree) + actor.clearance)
+  for (const rock of region(cell(actor.x), cell(actor.z)).rocks)
+    if (lift < rock.height) limit(rock, rock.radius + actor.clearance * 0.72)
+  for (const animal of animals) {
+    if (Math.abs(animal.x - actor.x) <= step + actor.clearance + animal.clearance)
+      limit(animal, actor.clearance + animal.clearance)
+  }
+  if (travel < 1e-8) return 0
+  const bank = (d: number) => lakeDistance(actor.x + dx * d, actor.z + dz * d)
+  const depth = bank(travel)
+  if (depth < 0.975 && depth < bank(0)) {
+    let low = 0
+    for (let i = 0; i < 10; i++) {
+      const mid = (low + travel) / 2
+      if (bank(mid) >= 0.975) low = mid
+      else travel = mid
+    }
+    return low
+  }
+  return travel
 }

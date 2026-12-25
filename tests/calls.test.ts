@@ -4,6 +4,21 @@ import { CallScheduler, spatialCall } from '../src/audio/calls.ts'
 import { Player } from '../src/game/player.ts'
 import { populate } from '../src/game/wildlife.ts'
 
+test('nearby wildlife calls earlier and alternates species during a short ride', () => {
+  const calls = new CallScheduler(),
+    player = new Player()
+  const animals = populate(0, 0)
+  const tick = (dt: number) => calls.update(player, animals, 0, 0, dt)
+  assert.equal(tick(3.99), undefined)
+  const first = tick(4.02)
+  assert.ok(first)
+  calls.end()
+  assert.equal(tick(6.99), undefined)
+  const next = tick(7.02)
+  assert.ok(next)
+  assert.notEqual(first.singer, next.singer)
+})
+
 test('a sustained sprint gets one growl, with a rest required to trigger another', () => {
   const calls = new CallScheduler()
   const p = new Player()

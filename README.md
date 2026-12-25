@@ -19,8 +19,7 @@ Open the local address Vite prints. The game builds its models and scenery proce
 | --- | --- |
 | W / S | Move forward / slow down and back up |
 | A / D | Steer left / right, including while stationary |
-| Double-tap W | Hold the second press to sprint on foot or while riding |
-| Shift | Hold while moving forward to sprint |
+| Shift or double-tap W | Toggle sprint on foot or while riding |
 | Space | Jump while riding |
 | E | Dismount or hop back on when the cheetah is close |
 | Drag and scroll | Orbit the camera and change the zoom |
@@ -34,7 +33,9 @@ Open the local address Vite prints. The game builds its models and scenery proce
 
 The four-corner button at the top right also toggles fullscreen on supported devices. The camera follows your heading on foot and in the saddle. The arrow keys work like WASD. Drag to look around without changing direction. The camera returns behind you as you move.
 
-On a touchscreen, push the left stick forward or back and steer it left or right, drag the scenery to look around, and tap the buttons on the right to sprint, jump, or switch between walking and riding. The pause menu also lets you change the time.
+On a touchscreen, push the left stick forward or back and steer it left or right, drag the scenery to look around, and tap the buttons on the right to toggle sprint, jump, or switch between walking and riding. The pause menu also lets you change the time.
+
+The sprint indicator turns gold when sprint is on. Release the movement keys or stick to stop. Sprint stays selected until you toggle it off. A collision stops you even if you keep pressing forward. Steer or back up to clear the obstacle. You can jump over low rocks, but tree trunks and animals block your path throughout a jump.
 
 A full day takes 24 minutes of play. The map has no fixed edge. The radar turns with your view, while north stays at the top of the full map. Use **Center on rider** to return from a distant part of the map. You can wade in the shallows around each waterhole.
 
@@ -50,7 +51,7 @@ A key press, click or tap enables audio. The speaker button and V toggle sound. 
 
 The first piece begins after 5–10 seconds of active play with audio enabled. *Far Country*, *Little River*, *After Rain*, *Woven Light*, *Paper Sun* and *Blue Hour* each play once per shuffle, with 15–35 seconds of space between pieces. Pausing, opening the map or switching tabs pauses the soundscape.
 
-Nearby animals call from their position in the world. Wildlife and birds take turns with 17–35 seconds of quiet between calls. After about 12 seconds of sprinting or 24 seconds of trotting, the cheetah gives a short growl once the current call finishes. She needs a break of over 1.5 seconds before a new run counts, with at least 36 seconds between growls.
+Nearby animals call from their position in the world. The first call can come after 4–8 seconds. Wildlife and birds take turns with 7–14 seconds of quiet between calls. Expect longer gaps when few animals are nearby, since each species waits 23–38 seconds before calling again. After about 12 seconds of sprinting or 24 seconds of trotting, the cheetah gives a short growl once the current call finishes. She needs a break of over 1.5 seconds before a new run counts, with at least 36 seconds between growls.
 
 ## Vegetation
 
@@ -60,7 +61,7 @@ Umbrella acacias and baobabs rise above the grass. Look for fan palms by water, 
 
 Look for elephants, buffalo and zebras at waterholes and out on the plains. Giraffes browse near acacias. Gazelles and ostriches favour open grass. Only one herd starts at each waterhole. Buffalo move in groups, while rhinos graze alone. Lions and hyenas rest on rocky outcrops during the day and stalk nearby prey at night. These are simplified behaviors for exploration. Predators do not injure the player or other animals.
 
-Wildlife and your following cheetah steer around trees. Larger animals leave more room to turn. In the saddle you keep control of the steering, and trunks block the cheetah’s path.
+Herd members set out at different times for nearby grazing spots. Stragglers catch up, and a startled grazer can send the group running together. Wildlife and your following cheetah steer around trees and one another. They leave room for larger animals and slow down to let others cross.
 
 ## Development
 
@@ -75,9 +76,9 @@ The simulation in `src/game/` is independent of the renderer. The world uses met
 The world streams in 72 m regions around the player. A 144 m basin can contain a waterhole. Shared edge samples keep the elevation and lighting continuous. The generator uses independent seeds for the landscape, foliage and herd locations. Returning to a distant region restores its landmarks and herd homes. Animals resume from their initial positions when a region has been unloaded. The game does not simulate or save distant movements.
 
 - `src/game/player.ts` owns the rider, companion, gait, jumping and mounting state.
-- `src/game/navigation.ts` steers animals around trunks on the way to their destinations. `weather.ts` coordinates changes in sky, wind, rain, ground moisture and storm sounds.
+- `src/game/navigation.ts` handles animal steering, yielding and player collisions. `weather.ts` coordinates changes in sky, wind, rain, ground moisture and storm sounds.
 - `src/game/terrain.ts` defines elevations, paths, water, trees and rocks. `grid.ts` manages the loaded regions for terrain, ground cover and wildlife.
-- `src/game/wildlife.ts` defines herds and behavioral transitions. Each species has matching proportions and geometry in `src/models/animals.ts`.
+- `src/game/wildlife.ts` defines species and individual behavior. `herds.ts` coordinates group journeys and escape. Each species has matching proportions and geometry in `src/models/animals.ts`.
 - `src/models/` contains the procedural shapes, coats, articulated rigs and animation. `gallop.ts` samples the stride for the spine and paws. `spine.ts` binds the coat to the moving bones. The rider follows the saddle pose from `cheetah.ts` and uses inverse kinematics to stay in contact with the pommel.
 - `src/render/` contains the camera, grass, reflections, sky, lights, particles and post-processing. `fade.ts` controls distance fades across the scene, reflections and shadow passes.
 - `src/audio/` controls the Web Audio mix, timing and effects. The browser loads the game audio from `public/audio/`.

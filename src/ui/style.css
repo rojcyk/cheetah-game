@@ -143,8 +143,7 @@ h2 {
   box-shadow: 0 2px 5px #27190b33;
   backdrop-filter: blur(8px);
 }
-.round:hover,
-.round.active {
+.round:hover {
   background: #6e502dde;
   border-color: #ffe8b6;
 }
@@ -172,6 +171,12 @@ h2 {
 }
 #hints > span {
   gap: 9px;
+}
+#run-hint.active kbd,
+#run-button.active {
+  color: #382309;
+  background: #ffda8b;
+  text-shadow: none;
 }
 kbd {
   line-height: 1.2;
