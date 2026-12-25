@@ -1,0 +1,293 @@
+import { clamp, distance, mix, randomSeed, smooth, TAU, type Point } from './math.ts'
+
+export const REGION = 72
+export const BASIN = REGION * 2
+export const cell = (coordinate: number, size = REGION) => Math.floor(coordinate / size + 0.5)
+export const cellKey = (x: number, z: number) => x + ',' + z
+export interface Lake extends Point {
+  rx: number
+  rz: number
+  level: number
+  phase: number
+}
+export const treeVariants = { acacia: 8, baobab: 1, fanPalm: 2, fever: 2, marula: 2, candelabra: 2 } as const
+export type TreeKind = keyof typeof treeVariants
+export interface Tree extends Point {
+  kind: TreeKind
+  size: number
+  seed: number
+  variant: number
+}
+export interface Stone extends Point {
+  radius: number
+  height: number
+}
+export interface Kopje extends Point {
+  r: number
+  h: number
+}
+export interface Region {
+  x: number
+  z: number
+  trees: Tree[]
+  rocks: Stone[]
+  kopje?: Kopje
+}
+
+// Separate streams for terrain, foliage and wildlife. Visiting cells in a
+// different order (including via the map) must never change their contents.
+export function seedAt(ix: number, iz: number, stream: number) {
+  let n = Math.imul(ix, 0x9e3779b1) ^ Math.imul(iz, 0x85ebca77) ^ Math.imul(stream, 0x27d4eb2d) ^ 816
+  n = Math.imul(n ^ (n >>> 16), 0x7feb352d)
+  n = Math.imul(n ^ (n >>> 15), 0x846ca68b)
+  return (n ^ (n >>> 16)) >>> 0
+}
+
+function cachedCells<T>(generate: (x: number, z: number) => T) {
+  const cache = new Map<string, T>()
+  let lastX = NaN,
+    lastZ = NaN,
+    last: T
+  return (ix: number, iz: number): T => {
+    if (ix === lastX && iz === lastZ) return last
+    const key = cellKey(ix, iz)
+    if (!cache.has(key)) {
+      if (cache.size >= 256) cache.delete(cache.keys().next().value!)
+      cache.set(key, generate(ix, iz))
+    }
+    lastX = ix
+    lastZ = iz
+    return (last = cache.get(key)!)
+  }
+}
+
+function noise(x: number, z: number, scale: number, stream: number) {
+  x /= scale
+  z /= scale
+  const i = Math.floor(x),
+    j = Math.floor(z)
+  const u = smooth(0, 1, x - i),
+    v = smooth(0, 1, z - j)
+  const a = mix(seedAt(i, j, stream), seedAt(i + 1, j, stream), u)
+  const b = mix(seedAt(i, j + 1, stream), seedAt(i + 1, j + 1, stream), u)
+  return mix(a, b, v) / 2147483648 - 1
+}
+
+// Slow variations in ground cover link greener grass and denser groves.
+// The opening clearing keeps its own dry golden palette.
+export function moisture(x: number, z: number) {
+  const patch = noise(x, z, 107, 72) + 0.32 * noise(x, z, 31, 73)
+  return smooth(18, 65, Math.hypot(x, z)) * clamp(patch * 1.35, -1, 1)
+}
+
+const trunk: Record<TreeKind, number> = {
+  acacia: 0.29,
+  baobab: 1.06,
+  fanPalm: 0.24,
+  fever: 0.27,
+  marula: 0.44,
+  candelabra: 0.34,
+}
+export const trunkRadius = (tree: Tree) => tree.size * trunk[tree.kind]
+
+function chooseTree(p: Point, roll: number): TreeKind {
+  const wet = moisture(p.x, p.z)
+  if (lakeDistance(p.x, p.z) < 1.9) {
+    if (roll < 0.4) return 'fanPalm'
+    if (roll < 0.8) return 'fever'
+    return 'acacia'
+  }
+  if (roll < 0.065) return 'baobab'
+  if (roll < 0.15 - 0.08 * wet) return 'candelabra'
+  if (roll < 0.35) return 'marula'
+  if (roll < 0.38 + 0.23 * wet) return 'fever'
+  return 'acacia'
+}
+
+function plains(x: number, z: number) {
+  const hills = 5.3 * noise(x, z, 96, 11) + 2.25 * noise(x, z, 35, 12) + 0.54 * noise(x, z, 13, 13)
+  return (
+    (hills + 1.15) * smooth(9, 58, Math.hypot(x, z)) +
+    0.11 * Math.sin(0.52 * x + 0.18 * z) * Math.sin(0.53 * z) +
+    0.065 * Math.sin(0.73 * x - 0.34 * z)
+  )
+}
+
+// The largest lake and its entire bank fit inside its basin. The same
+// invariant holds for rocky outcrops in the smaller regions.
+export const basin = cachedCells((ix, iz): Lake | undefined => {
+  if (!ix && !iz) return { x: -13, z: -19, rx: 14.5, rz: 10.5, level: -0.5, phase: 0 }
+  const rand = randomSeed(seedAt(ix, iz, 41))
+  if (rand() > 0.69) return
+  const x = ix * BASIN + (rand() - 0.5) * 56,
+    z = iz * BASIN + (rand() - 0.5) * 56
+  return { x, z, rx: 10 + rand() * 9, rz: 8 + rand() * 10, level: plains(x, z) - 0.66, phase: rand() * TAU }
+})
+export const localLake = (x: number, z: number) => basin(cell(x, BASIN), cell(z, BASIN))
+
+export function lakeRadius(lake: Lake, x: number, z: number) {
+  const dx = (x - lake.x) / lake.rx,
+    dz = (z - lake.z) / lake.rz
+  const a = Math.atan2(dz, dx) + lake.phase
+  return (
+    Math.sqrt(dx * dx + dz * dz) *
+    (1 + 0.065 * Math.sin(3 * a) + 0.04 * Math.sin(5 * a + 1.3) + 0.03 * Math.sin(8 * a))
+  )
+}
+export function lakeDistance(x: number, z: number) {
+  const lake = localLake(x, z)
+  return lake ? lakeRadius(lake, x, z) : Infinity
+}
+
+const outcrop = cachedCells((ix, iz): Kopje | undefined => {
+  if (!ix && !iz) return { x: 14, z: -24, r: 5, h: 2.4 }
+  const rand = randomSeed(seedAt(ix, iz, 54))
+  if (rand() > 0.42) return
+  const x = ix * REGION + (rand() - 0.5) * 36,
+    z = iz * REGION + (rand() - 0.5) * 36
+  if (lakeDistance(x, z) < 2.35 || trailDistance(x, z) < 5) return
+  return { x, z, r: 4.2 + rand() * 4.1, h: 1.9 + rand() * 3.4 }
+})
+
+export function ground(x: number, z: number) {
+  let y = plains(x, z)
+  const lake = localLake(x, z)
+  if (lake) {
+    const d = lakeRadius(lake, x, z)
+    if (d < 1.75) {
+      const bank = lake.level + clamp((d - 1) * 2.25, -1.05, 0.6)
+      y = mix(bank, y, smooth(1.05, 1.75, d))
+    }
+  }
+  const rock = outcrop(cell(x), cell(z))
+  return rock ? y + rock.h * (1 - smooth(0.45, 1.2, Math.hypot(x - rock.x, z - rock.z) / rock.r)) : y
+}
+
+export function rockCover(x: number, z: number) {
+  const rock = outcrop(cell(x), cell(z))
+  return rock ? smooth(1.04, 0.58, Math.hypot(x - rock.x, z - rock.z) / rock.r) : 0
+}
+
+export const TRAIL_X = 129,
+  TRAIL_Z = 153
+export function trailX(z: number, lane: number) {
+  return (
+    lane * TRAIL_X -
+    5.8 * Math.sin(0.088 * z + lane) -
+    1.7 * Math.sin(0.23 * z + lane) * smooth(0, 18, Math.abs(z)) +
+    24 * noise(lane * 211, z, 63, 61) * (lane === 0 ? smooth(25, 60, Math.abs(z)) : 1)
+  )
+}
+export function trailZ(x: number, lane: number) {
+  return (
+    lane * TRAIL_Z +
+    38 -
+    9 * Math.sin(x * 0.071 + lane) +
+    4 * Math.cos(0.16 * x) +
+    27 * noise(x, lane * 177, 79, 62)
+  )
+}
+export function trailDistance(x: number, z: number) {
+  return Math.min(Math.abs(x - trailX(z, cell(x, TRAIL_X))), Math.abs(z - trailZ(x, cell(z - 38, TRAIL_Z))))
+}
+export function trailWidth(x: number, z: number) {
+  return 1.22 + 0.26 * Math.cos(z * 0.76) + 0.17 * Math.cos(x * 1.91 + z * 1.45)
+}
+
+function boulders(k: Kopje, rand: () => number) {
+  const rocks: Stone[] = []
+  for (let i = 0; i < 20; i++) {
+    const a = (TAU * i) / 20
+    const r = k.r * (0.62 + rand() * 0.54),
+      radius = (0.17 + rand() * 0.23) * k.r
+    rocks.push({
+      x: k.x + Math.cos(a) * r,
+      z: k.z + Math.sin(a) * r,
+      radius,
+      height: radius * (0.55 + rand() * 0.6),
+    })
+  }
+  return rocks
+}
+
+export const region = cachedCells((ix, iz): Region => {
+  const x = ix * REGION,
+    z = iz * REGION
+  const kopje = outcrop(ix, iz)
+  const rand = randomSeed(seedAt(ix, iz, 70))
+  const rocks = kopje ? boulders(kopje, rand) : []
+  const trees: Tree[] = []
+  if (!ix && !iz) {
+    trees.push(
+      { x: 7.62, z: -6.4, size: 1.18, seed: 56, kind: 'acacia', variant: 0 },
+      { x: -9.45, z: -5.8, size: 1.15, seed: 147, kind: 'acacia', variant: 1 },
+      { x: -4.7, z: -32, size: 1.14, seed: 881, kind: 'acacia', variant: 2 },
+      { x: 22, z: -32, size: 1.36, seed: 567, kind: 'baobab', variant: 0 },
+      { x: 3.8, z: 11, size: 0.8, seed: 43, kind: 'marula', variant: 0 },
+      { x: -14, z: -32, size: 1.02, seed: 3, kind: 'fanPalm', variant: 0 },
+      { x: -20.5, z: -31.2, size: 0.8, seed: 2, kind: 'fanPalm', variant: 1 },
+      { x: -29, z: -28, size: 1.04, seed: 17, kind: 'fever', variant: 0 },
+      { x: 23.7, z: -9, size: 0.93, seed: 71, kind: 'candelabra', variant: 1 },
+    )
+  }
+  const density = 0.52 + 0.39 * moisture(x, z)
+  for (let i = 0; i < 25; i++) {
+    if (rand() > density) continue
+    const p = {
+      x: x + ((i % 5) - 2) * 14.4 + (rand() - 0.5) * 9.4,
+      z: z + (Math.floor(i / 5) - 2) * 14.4 + (rand() - 0.5) * 9.4,
+    }
+    if (
+      Math.hypot(p.x, p.z) < 31 ||
+      lakeDistance(p.x, p.z) < 1.17 ||
+      trailDistance(p.x, p.z) < 2.55 ||
+      (kopje && distance(kopje, p) < kopje.r * 1.25) ||
+      trees.some((t) => distance(t, p) < 6.2)
+    )
+      continue
+    const size = 0.5 + rand() ** 1.3 * 0.97,
+      seed = rand() * TAU
+    const kind = chooseTree(p, rand())
+    trees.push({
+      ...p,
+      kind,
+      size,
+      seed,
+      variant: Math.floor((seedAt(ix, iz, 110 + i) / 4294967296) * treeVariants[kind]),
+    })
+  }
+  return { x, z, kopje, trees, rocks }
+})
+
+// The margins left around tree and rock placements are wider than their
+// collision radii, so a moving actor needs only its current region.
+export function move(p: Point, dx: number, dz: number, lift: number) {
+  p.x += dx
+  p.z += dz
+  const area = region(cell(p.x), cell(p.z))
+  for (const tree of area.trees) {
+    if (Math.abs(tree.x - p.x) < 2 && Math.abs(tree.z - p.z) < 2) pushOut(p, tree, trunkRadius(tree) + 0.29)
+  }
+  for (const rock of area.rocks) {
+    if (lift < rock.height && Math.abs(rock.x - p.x) < 4) pushOut(p, rock, rock.radius * 0.8 + 0.17)
+  }
+  confine(p)
+}
+export function confine(p: Point, shoreline = 0.938) {
+  const lake = localLake(p.x, p.z)
+  if (!lake) return
+  const d = lakeRadius(lake, p.x, p.z)
+  if (d === 0) p.z += lake.rz * 1.16
+  else if (d < shoreline) {
+    p.x = lake.x + ((p.x - lake.x) * shoreline) / d
+    p.z = lake.z + ((p.z - lake.z) * shoreline) / d
+  }
+}
+export function pushOut(p: Point, center: Point, radius: number) {
+  const d = distance(p, center)
+  if (d === 0) p.x += radius
+  else if (d < radius) {
+    p.x = center.x + ((p.x - center.x) * radius) / d
+    p.z = center.z + ((p.z - center.z) * radius) / d
+  }
+}

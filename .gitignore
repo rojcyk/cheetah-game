@@ -224,3 +224,6 @@ $RECYCLE.BIN/
 *.lnk
 
 # End of https://www.toptal.com/developers/gitignore/api/osx,windows,macos,linux,node
+
+# Local Sound masters and private continuation files
+.audio-masters/

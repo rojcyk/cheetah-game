@@ -1,0 +1,77 @@
+import * as T from 'three'
+import { Water } from 'three/addons/objects/Water.js'
+import { distance, mix, smooth, type Point } from '../game/math.ts'
+import { basin, BASIN, cell } from '../game/terrain.ts'
+import type { Sky } from './sky.ts'
+
+// Only the closest waterhole needs a reflection pass. Other pools use the distant water colour.
+export class Pools {
+  private mirror = new Water(new T.CircleGeometry(1, 64), {
+    textureWidth: 768,
+    textureHeight: 448,
+    fog: true,
+    waterColor: 0x249490,
+    distortionScale: 0.42,
+  })
+  private water = new T.MeshBasicMaterial()
+  private ponds: T.Mesh[] = []
+  constructor(scene: T.Scene) {
+    const material = this.mirror.material
+    material.uniforms.reflectionAmount = { value: 0 }
+    material.fragmentShader =
+      'uniform float reflectionAmount;\n' +
+      material.fragmentShader
+        .replace(
+          'vec4 noise = getNoise( worldPosition.xz * size );',
+          `
+        vec2 p=worldPosition.xz;
+        float ripple = sin(p.y*18.+sin(p.x*3.+time)+time*2.)+.5*sin(p.y*29.-time*2.+p.x*3.);
+        vec4 noise=vec4(.023*sin(p.x*3.1+time+sin(p.y*7.)),ripple*.063,1.,1.);`,
+        )
+        .replace(
+          'gl_FragColor = vec4( outgoingLight, alpha );',
+          `
+        vec3 surface = mix(waterColor,reflectionSample, .22+.34*reflectance);
+        surface += specularLight * .7 + .075*sunColor*smoothstep(1.29,1.5,ripple);
+        gl_FragColor=vec4(mix(waterColor,surface,reflectionAmount),alpha);`,
+        )
+    this.mirror.rotation.x = -Math.PI * 0.5
+    scene.add(this.mirror)
+    for (let i = 0; i < 9; i++) {
+      const pool = new T.Mesh(this.mirror.geometry, this.water)
+      pool.rotation.x = -Math.PI * 0.5
+      this.ponds.push(pool)
+      scene.add(pool)
+    }
+  }
+  update(focus: Point, sky: Sky, t: number) {
+    let nearest = 47
+    this.mirror.visible = false
+    const ix = cell(focus.x, BASIN),
+      iz = cell(focus.z, BASIN)
+    let reflected: T.Mesh | undefined
+    for (const [i, pond] of this.ponds.entries()) {
+      const lake = basin(ix + (i % 3) - 1, iz + Math.floor(i / 3) - 1)
+      pond.visible = !!lake
+      if (!lake) continue
+      pond.scale.set(lake.rx * 1.17, lake.rz * 1.17, 1)
+      pond.position.set(lake.x, lake.level, lake.z)
+      const d = distance(pond.position, focus)
+      if (d < nearest) {
+        nearest = d
+        reflected = pond
+        this.mirror.visible = true
+        this.mirror.position.copy(pond.position)
+        this.mirror.scale.copy(pond.scale)
+      }
+    }
+    if (reflected) reflected.visible = false
+    const u = this.mirror.material.uniforms
+    u.time!.value = t
+    u.reflectionAmount!.value = smooth(47, 30, nearest)
+    u.sunDirection!.value = sky.sun
+    u.sunColor!.value = new T.Color(0xffde9d).multiplyScalar(mix(0.13, 1.66, sky.day))
+    this.water.color.set(0x219ba1).multiplyScalar(mix(0.14, 1.15, sky.day))
+    u.waterColor!.value = this.water.color
+  }
+}

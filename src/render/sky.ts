@@ -1,0 +1,168 @@
+import * as T from 'three'
+import { clamp, mix, randomSeed, smooth, TAU, type Point } from '../game/math.ts'
+import { Forms, type Vec } from '../models/forms.ts'
+
+const skyShader = `
+  varying vec3 ray;
+  uniform vec3 zenith, horizon, sun;
+  uniform float t, day, warmth;
+  float hash(vec2 p) {
+    vec3 v=fract(p.xyx*vec3(.1031,.103,.0973));
+    v+=dot(v,v.yzx+33.33);
+    return fract((v.x+v.y)*v.z);
+  }
+  float noise(vec2 p){
+    vec2 i=floor(p),u=fract(p);
+    u=u*u*(3.-2.*u);
+    return mix(mix(hash(i),hash(i+vec2(1,0)),u.x),mix(hash(i+vec2(0,1)),hash(i+1.),u.x),u.y);
+  }
+  float clouds(vec2 p){
+    return noise(p)*.53+noise(2.1*p)*.27+noise(4.5*p)*.13+noise(9.*p)*.07;
+  }
+  void main() {
+    vec3 dir = normalize(ray);
+    float h=max(0.,dir.y);
+    float d=distance(dir,sun);
+    float halo=exp(-d*6.8);
+    vec3 sky=mix(horizon,zenith,smoothstep(.0,.44,pow(h,.74)));
+    vec3 glow=mix(vec3(.28,.52,1.),vec3(1.,.51,.14),day);
+    sky+=glow*halo*mix(.17,.95,day);
+    sky+=glow*exp(-d*17.)*mix(.38,1.45,day);
+    vec2 st=vec2(atan(dir.x,dir.z),asin(dir.y))*294.;
+    float star=smoothstep(.991,1.,hash(floor(st)))*(1.-smoothstep(.0,.32,length(fract(st)-.5)));
+    sky+=vec3(.92,1.,1.4)*star*(1.-day)*smoothstep(.03,.37,h);
+    sky+=mix(vec3(1.7,2.,3.),vec3(6.,4.7,2.4),day)*(1.-smoothstep(.023,.0245,d));
+    vec2 uv=dir.xz/(h+.09)*vec2(1.29,1.92)+vec2(t*.012,2.);
+    float n=clouds(uv);
+    float alpha=smoothstep(.535,.611,n)*smoothstep(.01,.13,h);
+    vec3 cloud=mix(vec3(.034,.051,.108),mix(vec3(1.46,1.38,1.28),vec3(1.5,.69,.34),warmth),day);
+    cloud=mix(cloud,horizon,.27)+glow*halo*.5;
+    cloud*=.67+(1.-smoothstep(.53,.74,n))*.51;
+    sky=mix(sky,cloud,alpha*.9);
+    gl_FragColor=vec4(sky,1.);
+  }`
+
+function mountainRange(radius: number, layer: number, haze: T.Color) {
+  const rand = randomSeed(1282 + layer * 11)
+  const f = new Forms()
+  const n = 168
+  const slopes = Array.from({ length: n }, (_, i) => {
+    const a = (TAU * i) / n
+    const peak = Math.min(1, Math.pow(0.5 + 0.5 * Math.cos(a * 7 - 1.6), 7) * 1.34)
+    const base = 0.041 + 0.018 * Math.sin(a * 16 + layer) + 0.014 * Math.cos(a * 33 + layer * 9)
+    const height = base + rand() * 0.026 + (layer === 2 ? 0.138 * peak : 0.022 * Math.cos(9 * a))
+    return height * (0.69 + 0.154 * layer)
+  })
+  const at = (i: number, k: number): Vec => {
+    const a = (TAU * i) / n
+    const r = radius * (0.75 + 0.25 * k)
+    return [Math.sin(a) * r, radius * (slopes[i % n]! * k - (1 - k) * 0.034), -Math.cos(a) * r]
+  }
+  for (let i = 0; i < n; i++) {
+    const a = at(i, 1),
+      b = at(i + 1, 1),
+      c = at(i, 0),
+      d = at(i + 1, 0)
+    const col = new T.Color().setScalar(0.74 + 0.22 * rand())
+    f.tri(a, b, c, col)
+    f.tri(c, d, b, new T.Color().setScalar(0.72 + 0.19 * rand()))
+  }
+  const material = new T.MeshBasicMaterial({ side: T.DoubleSide, vertexColors: true, fog: false })
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.haze = { value: haze }
+    shader.vertexShader =
+      'varying float height;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nheight=position.y;')
+    shader.fragmentShader =
+      'varying float height; uniform vec3 haze;\n' +
+      shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        'outgoingLight=mix(haze,outgoingLight,smoothstep(3.,21.,height));\n#include <opaque_fragment>',
+      )
+  }
+  return new T.Mesh(f.geometry(), material)
+}
+
+function gradient(night: number, noon: number, evening: number, day: number, warmth: number) {
+  return new T.Color(noon).lerp(new T.Color(evening), warmth).lerp(new T.Color(night), 1 - day)
+}
+
+export class Sky {
+  sun = new T.Vector3()
+  day = 1
+  warmth = 1
+  private sunLight = new T.DirectionalLight()
+  private fill = new T.HemisphereLight()
+  private bounce = new T.DirectionalLight()
+  private fog = new T.Fog(0xffcd8f, 9, 106)
+  private sky = new T.Mesh(
+    new T.SphereGeometry(548, 32, 16),
+    new T.ShaderMaterial({
+      side: T.BackSide,
+      depthWrite: false,
+      uniforms: {
+        zenith: { value: new T.Color() },
+        horizon: { value: new T.Color() },
+        sun: { value: this.sun },
+        day: { value: 1 },
+        warmth: { value: 1 },
+        t: { value: 0 },
+      },
+      vertexShader: `varying vec3 ray;
+      void main(){ ray=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+      fragmentShader: skyShader,
+    }),
+  )
+  private ridges = [350, 398, 460].map((r, i) => mountainRange(r, i, this.fog.color))
+  constructor(scene: T.Scene) {
+    scene.fog = this.fog
+    const key = this.sunLight
+    key.castShadow = true
+    key.shadow.mapSize.set(2048, 2048)
+    Object.assign(key.shadow.camera, { left: -21, right: 21, top: 21, bottom: -21, near: 1, far: 119 })
+    key.shadow.normalBias = 0.023
+    key.shadow.bias = -0.00022
+    key.shadow.radius = 2
+    key.shadow.camera.updateProjectionMatrix()
+    this.bounce.position.set(1, 1.7, 1.87)
+    scene.add(this.sky, ...this.ridges, this.fill, key, key.target, this.bounce)
+  }
+  update(hour: number, camera: T.Camera, focus: Point, t: number) {
+    const angle = ((hour - 6.15) * TAU) / 24
+    const elevation = Math.sin(angle)
+    const day = (this.day = smooth(-0.24, 0.052, elevation))
+    const warm = (this.warmth = 1 - smooth(0.09, 0.62, elevation))
+    const night = elevation < -0.118
+    const azimuth = night ? 0.34 + Math.cos(angle) * 0.411 : 1.59 + Math.cos(angle) * 1.32
+    const h = night ? Math.max(0.06, -elevation * 0.62) : elevation
+    this.sun.set(-Math.sin(azimuth) * Math.sqrt(1 - h * h), h, -Math.cos(azimuth) * Math.sqrt(1 - h * h))
+    this.sky.position.copy(camera.position)
+    const u = this.sky.material.uniforms
+    u.day!.value = day
+    u.warmth!.value = warm
+    u.t!.value = t
+    u.zenith!.value = gradient(0x0b1438, 0x257dba, 0x3e7ea4, day, warm)
+    u.horizon!.value = gradient(0x646e9a, 0xb4e3ff, 0xff9852, day, warm).multiplyScalar(1 + day * 0.43)
+    this.fog.color.copy(gradient(0x434d77, 0xbdd7dd, 0xf3a06b, day, warm))
+    this.ridges.forEach((ridge, i) => {
+      ridge.position.set(focus.x, 0, focus.z)
+      ridge.material.color.copy(gradient(0x22284b, 0x557597, 0x9b5555, day, warm))
+      ridge.material.color.lerp(this.fog.color, 0.04 + i * 0.33)
+    })
+    const key = this.sunLight
+    key.target.position.set(focus.x, 0, focus.z)
+    key.position
+      .copy(this.sun)
+      .setY(clamp(h + 0.142, 0.27, 1))
+      .normalize()
+      .multiplyScalar(58)
+      .add(key.target.position)
+    key.color.copy(gradient(0x94baff, 0xfff0d7, 0xffc478, day, warm))
+    key.intensity = mix(1.42, 3.07 + warm * 1.43, day)
+    this.fill.color.copy(gradient(0x779ff9, 0xc0e2ff, 0xffe6dc, day, warm))
+    this.fill.groundColor.copy(gradient(0x755979, 0xffad73, 0xd27856, day, warm))
+    this.fill.intensity = mix(0.83, 1.12, day)
+    this.bounce.color.copy(gradient(0x858cdc, 0xffe1ad, 0xffedc4, day, warm))
+    this.bounce.intensity = mix(0.31, 0.55, day)
+  }
+}

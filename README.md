@@ -1,1 +1,70 @@
-# cheetah-game
+# Acacia
+
+An original, low-poly exploration game built with strict TypeScript and Three.js. A young cowgirl and her female cheetah start by a waterhole at golden hour. Ride the trail, explore on foot, or watch how the animals react as the light changes.
+
+## Run locally
+
+Use Node.js 22.13 or newer and a browser with WebGL 2 and hardware acceleration.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the local address Vite prints. The game builds its models and scenery procedurally and uses no remote assets.
+
+## Play
+
+| Input | Action |
+| --- | --- |
+| W / S | Move forward / slow down and back up |
+| A / D | Steer left / right, including while stationary |
+| Double-tap W | Hold the second press to sprint on foot or while riding |
+| Shift | Hold while moving forward to sprint |
+| Space | Jump while riding |
+| E | Dismount or hop back on when the cheetah is close |
+| Drag and scroll | Orbit the camera and change the zoom |
+| M | Open the map. Drag to pan, select dry land to set a waypoint, select again to clear it |
+| T | Advance to the next lighting preset |
+| H | Toggle the interface |
+| V | Mute or unmute all audio |
+| Esc | Pause, adjust music and effects, or resume |
+
+The camera follows your heading on foot and in the saddle. The arrow keys work like WASD. Drag to look around without changing direction. The camera returns behind you as you move.
+
+On a touchscreen, push the left stick forward or back and steer it left or right, drag the scenery to look around, and tap the buttons on the right to sprint, jump, or switch between walking and riding. The pause menu also lets you change the time.
+
+A full day takes 24 minutes of play. The map has no fixed edge. The radar turns with your view, while north stays at the top of the full map. Use **Center on rider** to return from a distant part of the map. You can wade in the shallows around each waterhole.
+
+## Sound
+
+A key press, click or tap enables audio. The speaker button and V toggle sound. In the pause menu, adjust **Music** and **Effects** independently. Effects include environmental sound. The game remembers these settings in the browser when local storage is available.
+
+The original score starts with *Far Country*. *Paper Sun* and *After Rain* are more sparse. Long quiet intervals leave room for the wind, birds, crickets and water. Pausing, opening the map or switching tabs pauses the soundscape.
+
+## Wildlife
+
+Look for elephants, buffalo and zebras at waterholes and out on the plains. Giraffes browse near acacias. Gazelles and ostriches favour open grass. Only one herd starts at each waterhole. Buffalo move in groups, while rhinos graze alone. Lions and hyenas rest on rocky outcrops during the day and stalk nearby prey at night. These are simplified behaviors for exploration. Predators do not injure the player or other animals.
+
+## Development
+
+- `npm run check` checks TypeScript and formatting.
+- `npm test` runs the simulation tests without a browser.
+- `npm run build` type-checks and builds the static site in `dist/`.
+- `npm run preview` serves the production build locally.
+- `npm run format` formats the source and tests.
+
+The simulation in `src/game/` is independent of the renderer. The world uses metres, with Y up and north along negative Z. Seeded placement and shared terrain functions keep the map, wildlife, collision checks and rendered scenery aligned. The main loop divides long frames into simulation steps no larger than 1/60 second.
+
+The world streams in 72 m regions around the player. A 144 m basin can contain a waterhole. Shared edge samples keep the elevation and lighting continuous. The generator uses independent seeds for the landscape, foliage and herd locations. Returning to a distant region restores its landmarks and herd homes. Animals resume from their initial positions when a region has been unloaded. The game does not simulate or save distant movements.
+
+- `src/game/player.ts` owns the rider, companion, gait, jumping and mounting state.
+- `src/game/terrain.ts` defines elevations, paths, water, trees and rocks. `grid.ts` manages the loaded regions for terrain, ground cover and wildlife.
+- `src/game/wildlife.ts` defines herds and behavioral transitions. Each species has matching proportions and geometry in `src/models/animals.ts`.
+- `src/models/` contains the procedural shapes, coats, articulated rigs and animation. `gallop.ts` samples the stride for the spine and paws. `spine.ts` binds the coat to the moving bones. The rider follows the saddle pose from `cheetah.ts` and uses inverse kinematics to stay in contact with the pommel.
+- `src/render/` contains the camera, grass, reflections, sky, lights, particles and post-processing.
+- `src/audio/` controls the Web Audio mix, timing and effects. The browser loads the game audio from `public/audio/`.
+- `src/ui/` contains keyboard and touch input, sound controls, the HUD and the two map views.
+- `.codex/agents/animal_designer.toml` holds the character art direction and rigging brief. `.codex/agents/savanna_composer.toml` holds the audio direction, research links and mixing guidelines. Both use GPT-6.3 Astra with extra-high reasoning.
+
+After changing a rig, shader or camera, check the scene at midday, sunset and night. Ride through a grass tile boundary, jump, dismount, walk around a tree, and mount again. Check both desktop and narrow touch layouts.

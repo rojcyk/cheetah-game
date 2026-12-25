@@ -1,0 +1,158 @@
+import { test, type TestContext } from 'node:test'
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { setImmediate, setTimeout } from 'node:timers/promises'
+import { Soundscape } from '../src/audio/soundscape.ts'
+import { Player } from '../src/game/player.ts'
+
+// Keep the audio graph observable without a browser, sound device, or network.
+function fixture(t: TestContext) {
+  const starts: { file: string; offset: number; when: number; level: () => number; end: () => void }[] = []
+  const requests: string[] = []
+  let running = false
+  class Context {
+    currentTime = 0
+    destination = { context: this }
+    get state() {
+      return running ? 'running' : 'suspended'
+    }
+    async resume() {
+      running = true
+    }
+    async suspend() {
+      running = false
+    }
+    async decodeAudioData(file: string) {
+      return file
+    }
+    createGain() {
+      const gain = { value: 1, setTargetAtTime: (to: number) => (gain.value = to) }
+      return { context: this, gain, connect: (node: unknown) => node }
+    }
+    createBufferSource() {
+      let level = () => 0
+      return {
+        buffer: '',
+        playbackRate: { value: 1 },
+        onended: () => {},
+        connect(node: GainNode) {
+          level = () => node.gain.value
+        },
+        start(when = 0, offset = 0) {
+          starts.push({ file: this.buffer, offset, when, level, end: this.onended })
+        },
+      }
+    }
+  }
+  const oldContext = globalThis.AudioContext
+  const oldFetch = globalThis.fetch
+  Object.assign(globalThis, {
+    AudioContext: Context,
+    fetch: async (file: string) => {
+      requests.push(file)
+      return { ok: existsSync('public' + file), arrayBuffer: async () => file }
+    },
+  })
+  t.after(() => {
+    Object.assign(globalThis, { AudioContext: oldContext, fetch: oldFetch })
+  })
+  const sound = new Soundscape()
+  const player = new Player()
+  const update = (day = 1, dt = 1 / 60) => sound.update(player, day, dt)
+  return { sound, player, update, requests, starts, running: () => running }
+}
+
+test('audio unlock is idempotent and preserves the mix through a pause', async (t) => {
+  const { sound, player, update, requests, starts, running } = fixture(t)
+  update()
+  assert.equal(requests.length, 0)
+  sound.unlock()
+  sound.unlock()
+  await setImmediate()
+  assert.equal(requests.length, 4)
+  const layer = (name: string) => starts.find((s) => s.file.endsWith(name + '.mp3'))!.level()
+  update()
+  assert.ok(layer('grass') > 0)
+  assert.equal(layer('crickets'), 0)
+  const distant = layer('shore')
+  sound.setPaused(true)
+  await setTimeout(100)
+  assert.equal(running(), false)
+  update(0, 360)
+  assert.equal(requests.length, 4)
+  sound.setPaused(false)
+  assert.equal(running(), true)
+  Object.assign(player.cat, { x: -13, z: -9 })
+  update(0)
+  assert.ok(layer('crickets') > 0)
+  assert.equal(layer('grass'), 0)
+  assert.ok(layer('shore') > distant)
+  assert.equal(starts.length, 3)
+})
+
+test('music waits for the previous piece to finish and leaves 2–5 minutes between pieces', async (t) => {
+  const { sound, update, starts } = fixture(t)
+  sound.setLevels(0, 1)
+  sound.unlock()
+  update(0, 301)
+  await setImmediate()
+  assert.equal(starts.length, 3)
+  sound.setLevels(0.5, 1)
+  update(0, 11)
+  await setImmediate()
+  const first = starts.at(-1)!
+  assert.match(first.file, /far-country/)
+  assert.equal(first.level(), 0.5)
+  update(0, 600)
+  await setImmediate()
+  assert.equal(starts.length, 4)
+  for (const name of ['after-rain', 'paper-sun']) {
+    const current = starts.at(-1)!
+    current.end()
+    update(0, 119)
+    await setImmediate()
+    assert.equal(starts.at(-1), current)
+    update(0, 182)
+    await setImmediate()
+    assert.ok(starts.at(-1)!.file.endsWith(name + '.mp3'))
+  }
+})
+
+test('paw pairs follow stride, leave the ground during jumps, and splash at the bank', async (t) => {
+  const { sound, player, update, starts } = fixture(t)
+  sound.unlock()
+  await setImmediate()
+  starts.length = 0
+  player.cat.speed = 15
+  const stride = () => {
+    player.cat.stride += Math.PI
+    update()
+    const hits = starts.splice(0)
+    hits.forEach((hit) => hit.end())
+    return hits
+  }
+  const fore = stride()
+  const hind = stride()
+  for (const pair of [fore, hind]) {
+    assert.equal(pair.length, 2)
+    assert.ok(pair.every((hit) => hit.offset < 1.5))
+    assert.notEqual(pair[0]!.offset, pair[1]!.offset)
+    assert.ok(pair[1]!.when > 0.03 && pair[1]!.when < 0.04)
+  }
+  assert.ok(fore[0]!.level() < fore[1]!.level())
+  assert.ok(hind[0]!.level() > hind[1]!.level())
+  player.cat.speed = 5.2
+  assert.equal(stride().length, 1)
+  player.lift = 1
+  assert.ok(stride().length > 0)
+  assert.deepEqual(stride(), [])
+  player.lift = 0
+  assert.equal(stride().length, 2)
+  Object.assign(player.cat, { x: -13, z: -9.5 })
+  assert.ok(stride().some(({ offset }) => offset >= 3.6))
+  player.mounted = false
+  player.cat.speed = 0
+  player.girl.speed = 2.45
+  player.girl.stride -= Math.PI
+  assert.ok(stride().some(({ offset }) => offset >= 1.5 && offset < 2.7))
+})

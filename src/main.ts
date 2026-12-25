@@ -1,0 +1,95 @@
+import * as T from 'three'
+import { Atmosphere } from './render/atmosphere.ts'
+import { DayClock } from './game/clock.ts'
+import { Player } from './game/player.ts'
+import { Wildlife } from './game/wildlife.ts'
+import { Fauna } from './models/animals.ts'
+import { Cheetah } from './models/cheetah.ts'
+import { Rider } from './models/rider.ts'
+import { ChaseCamera } from './render/camera.ts'
+import { Film } from './render/film.ts'
+import { Land } from './render/land.ts'
+import { Sky } from './render/sky.ts'
+import { Pools } from './render/water.ts'
+import { Controls } from './ui/controls.ts'
+import { Soundscape } from './audio/soundscape.ts'
+import { audioControls } from './ui/audio.ts'
+import { fullscreenControls } from './ui/fullscreen.ts'
+import { loading } from './ui/loading.ts'
+
+async function start() {
+  await loading.stage(0.18)
+  const film = new Film(document.querySelector<HTMLCanvasElement>('#world')!)
+  const scene = new T.Scene()
+  const view = new ChaseCamera()
+  const player = new Player()
+  const clock = new DayClock()
+  const wildlife = new Wildlife()
+  const sky = new Sky(scene)
+  const atmosphere = new Atmosphere(scene)
+  await loading.stage(0.38)
+  const land = new Land(scene)
+  const water = new Pools(scene)
+  const fauna = new Fauna(scene)
+  const cat = new Cheetah()
+  const rider = new Rider()
+  scene.add(cat.root, rider.root)
+  await loading.stage(0.56)
+  land.update(player.focus.x, player.focus.z, 0)
+  await loading.stage(0.84)
+  const audio = new Soundscape()
+  const controls = new Controls(view, clock, audioControls(audio))
+  fullscreenControls()
+  let dirty = true
+  function resize() {
+    view.resize(innerWidth, innerHeight)
+    film.resize(innerWidth, innerHeight)
+    dirty = true
+  }
+  window.addEventListener('resize', resize)
+  resize()
+
+  let last = performance.now(),
+    elapsed = 0,
+    nextDraw = 0
+  function frame(now: number) {
+    requestAnimationFrame(frame)
+    const dt = Math.max(0, Math.min(0.1, (now - last) / 1000))
+    last = now
+    if (!controls.paused) {
+      // Short simulation steps keep jumps and collisions independent of rendering speed.
+      for (let remaining = dt; remaining > 0; remaining -= 1 / 60) {
+        const step = Math.min(remaining, 1 / 60)
+        clock.update(step)
+        player.update(step, controls.input())
+        wildlife.update(step, player.focus, !clock.daylight)
+      }
+      elapsed += dt
+      view.update(player, dt)
+      dirty = true
+    }
+    if (dirty) {
+      const focus = player.focus
+      rider.update(player, cat.update(player, elapsed), elapsed)
+      fauna.update(wildlife.animals, focus, elapsed)
+      land.update(focus.x, focus.z, elapsed)
+      sky.update(clock.hour, view.camera, focus, elapsed)
+      if (!controls.paused) audio.update(player, sky.day, dt)
+      water.update(focus, sky, elapsed)
+      atmosphere.update(player, sky.day, elapsed, dt)
+      film.render(scene, view.camera, sky)
+      dirty = false
+      loading.finish()
+    }
+    if (now > nextDraw) {
+      controls.draw(player, clock, view.yaw)
+      nextDraw = now + 50
+    }
+  }
+  requestAnimationFrame(frame)
+}
+
+void start().catch((error) => {
+  loading.fail()
+  console.error(error)
+})

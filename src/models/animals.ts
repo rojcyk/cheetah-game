@@ -1,0 +1,225 @@
+import * as T from 'three'
+import { distance, mix, smooth, type Point } from '../game/math.ts'
+import { faded, range, shadowFade } from '../render/fade.ts'
+import { ground } from '../game/terrain.ts'
+import type { Animal, Species } from '../game/wildlife.ts'
+import { coat, matte, type Vec } from './forms.ts'
+import { Sculpt, rig, sides, weights } from './sculpt.ts'
+import { predatorFace } from './faces.ts'
+import { crest, elephantHead, grazerHead, grazerNeck, heavyHead, trunk } from './herbivores.ts'
+import {
+  limb,
+  ostrichBody,
+  ostrichHead,
+  ostrichNeck,
+  predatorNeck,
+  shapes,
+  tail,
+  torso,
+} from './wildlifeArt.ts'
+
+// Keep one shared bind pose per variant. Each animal needs only its own skeleton
+// and one draw call, including the moving legs, head, tail and coat markings.
+function design(species: Species, male: boolean) {
+  const { hip, length: l, width: w, depth: h, hide, radius: r } = shapes[species]
+  const bird = species === 'ostrich',
+    elephant = species === 'elephant'
+  const f = new Sculpt()
+  const joints: { point: Vec; parent: number }[] = []
+  const sections: { end: number; id: number; lower?: number }[] = []
+  const joint = (point: Vec, parent = -1) => {
+    joints.push({ point, parent })
+    return joints.length - 1
+  }
+  const end = (id: number, lower?: number) => sections.push({ end: f.count, id, lower })
+  const body = joint([0, 0, 0])
+  if (bird) ostrichBody(f, male)
+  else torso(f, species, male)
+  end(body)
+
+  const shoulder: Vec = [0, h * 0.23, -l * 0.66]
+  const neck = joint(shoulder, body)
+  f.at(shoulder)
+  const offset = (v: Vec): Vec => [0, shoulder[1] + v[1], shoulder[2] + v[2]]
+  if (species === 'gazelle' || species === 'zebra' || species === 'giraffe') {
+    grazerNeck(f, species, hide)
+    end(neck)
+    const p = offset(crest[species])
+    f.at(p, species === 'gazelle' ? 0.132 : species === 'giraffe' ? 0.218 : 0.202)
+    grazerHead(f, species, hide, male)
+    end(joint(p, neck))
+  } else if (elephant) {
+    elephantHead(f, hide, male)
+    end(neck)
+    const p = offset([0, 0.199, -1.192])
+    f.at(p)
+    trunk(f, hide)
+    end(joint(p, neck))
+  } else if (bird) {
+    ostrichNeck(f)
+    end(neck)
+    const p = offset([0, 1.173, -0.298])
+    f.at(p)
+    ostrichHead(f)
+    end(joint(p, neck))
+  } else if (species === 'lion' || species === 'hyena') {
+    const lion = species === 'lion'
+    predatorNeck(f, lion, male)
+    end(neck)
+    const p = offset([0, 0.165, lion && male ? -0.546 : -0.459])
+    f.at(p, lion ? 1.078 : 0.851)
+    predatorFace(f, species, hide)
+    end(joint(p, neck))
+  } else {
+    heavyHead(f, species === 'rhino', hide)
+    end(neck)
+    joint(shoulder, neck)
+  }
+  const base: Vec = [0, h * (species === 'hyena' || species === 'giraffe' ? 0.014 : 0.281), l * 0.928]
+  const tip = joint(base, body)
+  if (!bird) {
+    f.at(base)
+    tail(f, species)
+    end(tip)
+  }
+  for (const s of sides)
+    for (const d of sides) {
+      if (bird && d > 0) continue
+      const p: Vec = [s * w * (bird ? 0.419 : 0.628), 0, bird ? 0 : d * l * (d === 1 ? 0.637 : 0.596)]
+      f.at(p)
+      const knee = limb(f, species, s, d < 0)
+      const upper = joint(p, body)
+      const lower = joint([p[0], -0.537 * hip, p[2] + knee], upper)
+      joint([p[0], -hip + 1.35 * r, p[2] + r * (d < 0 ? -0.295 : 0.183)], lower)
+      end(upper, lower)
+    }
+  let section = 0
+  const geometry = weights(f.geometry(), (i, y) => {
+    if (i === sections[section]!.end) section++
+    const { id, lower } = sections[section]!
+    if (lower == null) return [id]
+    if (y < -0.693 * hip) return [lower, lower + 1, smooth(-hip + r * 1.877, -hip + r * 0.839, y)]
+    return [id, lower, smooth(-hip * 0.428, -hip * 0.642, y)]
+  })
+  return { geometry, joints }
+}
+const designs = new Map<string, ReturnType<typeof design>>()
+
+const marked = faded(coat, range.wildlife)
+const plain = faded(matte, range.wildlife)
+const shadow = shadowFade(range.wildlife)
+
+class AnimalModel {
+  readonly root = new T.Group()
+  private bones: T.Bone[]
+  constructor(species: Species, male: boolean) {
+    const key = species + (male ? 'M' : 'F')
+    let model = designs.get(key)
+    if (!model) designs.set(key, (model = design(species, male)))
+    const { geometry, joints } = model
+    const bones = joints.map(() => new T.Bone())
+    for (let i = 0; i < joints.length; i++) {
+      const { point, parent } = joints[i]!,
+        bone = bones[i]!
+      bone.position.set(...point)
+      if (parent < 0) continue
+      bone.position.sub(new T.Vector3(...joints[parent]!.point))
+      bones[parent]!.add(bone)
+    }
+    this.bones = bones
+    rig(this.root, geometry, geometry.hasAttribute('pattern') ? marked : plain, bones).customDepthMaterial =
+      shadow
+  }
+  pose(a: Animal, t: number) {
+    const species = a.herd.species
+    const { hip, depth } = shapes[species]
+    const bird = species === 'ostrich',
+      heavy = species === 'elephant' || species === 'rhino'
+    const sway = t * 1.71 + a.phase,
+      gait = smooth(0, 1.3, a.speed),
+      speed = smooth(1.5, 5, a.speed)
+    const body = this.bones[0]!,
+      neck = this.bones[1]!,
+      head = this.bones[2]!,
+      tail = this.bones[3]!
+    this.root.position.set(a.x, ground(a.x, a.z), a.z)
+    this.root.scale.setScalar(a.scale)
+    this.root.rotation.y = a.yaw
+    body.position.y =
+      mix(hip, depth * 1.013, a.lying) + 0.03 * gait * Math.cos(a.stride * 2) + 0.009 * Math.sin(sway)
+    // Upper, lower and foot triplets follow the four axial joints.
+    // The hind legs pass outside the forelegs as the stride lengthens.
+    for (let i = 4; i < this.bones.length; i += 3) {
+      const leg = this.bones[i]!,
+        knee = this.bones[i + 1]!
+      const index = (i - 4) / 3,
+        front = bird || index % 2 === 0
+      const side = leg.position.x < 0 ? -1 : 1
+      const step = a.stride + ((front ? side : -side) < 0 ? Math.PI : 0) + (front ? 0 : 0.26 * speed)
+      const lift = gait * Math.max(0, Math.cos(step))
+      const flex = (front && !bird ? -1 : 1) * lift * (heavy ? 0.216 : 0.428 + speed * 0.227)
+      const rest = -side * 0.055 * (front ? 1 : -1)
+      leg.rotation.z = bird ? 0 : side * (front ? -1 : 1) * 0.072 * speed
+      leg.rotation.x = mix(
+        (0.32 + speed * 0.258) * gait * Math.sin(step) - flex * 0.39 + rest * (1 - gait),
+        front ? 0.878 : 0.788,
+        a.lying,
+      )
+      leg.position.y = gait * 0.061 * Math.max(0, Math.cos(step))
+      knee.rotation.x = mix(flex, front ? 0.812 : -2.168, a.lying)
+      this.bones[i + 2]!.rotation.x = -(leg.rotation.x + knee.rotation.x) * (1 - 0.47 * lift)
+    }
+    tail.rotation.z = mix(0.414 * Math.cos(sway), 0.91 + 0.05 * Math.sin(sway), a.lying)
+    tail.rotation.x = species === 'gazelle' ? -0.276 - 0.161 * Math.sin(2.38 * sway) : -0.155 * speed
+    neck.rotation.y = 0.178 * Math.sin(0.63 * sway)
+    neck.rotation.x =
+      0.056 * Math.sin(sway) * (1 - a.headDown) - a.headDown * (species === 'zebra' ? 1.901 : 2.009)
+    head.rotation.x = 1.409 * a.headDown + 0.058 * Math.sin(sway * 0.77) * (1 - a.headDown)
+    head.rotation.y = 0.157 * Math.sin(0.826 * sway)
+    if (species === 'giraffe') {
+      neck.rotation.x = -0.14 + 0.145 * Math.sin(0.48 * sway)
+      head.rotation.x = -0.367 * neck.rotation.x
+    } else if (species === 'rhino' || species === 'buffalo') {
+      neck.rotation.x = -0.19 - 0.793 * a.headDown
+    } else if (bird) neck.rotation.x = 0.066 * Math.sin(sway) - 2.51 * a.headDown
+    else if (species === 'elephant') {
+      neck.rotation.x = -0.19 * a.headDown
+      neck.rotation.y = -0.11 + 0.18 * Math.sin(sway)
+      head.rotation.x = 0.69 * (1 - a.headDown) + Math.sin(sway) * 0.091
+      head.rotation.z = 0.14 * Math.cos(0.82 * sway)
+    }
+  }
+}
+
+export class Fauna {
+  private models = new Map<Animal, AnimalModel>()
+  private spare = new Map<string, AnimalModel[]>()
+  private scene: T.Scene
+  constructor(scene: T.Scene) {
+    this.scene = scene
+  }
+  private pool(a: Animal) {
+    const key = a.herd.species + (a.male ? '-m' : '-f')
+    let pool = this.spare.get(key)
+    if (!pool) this.spare.set(key, (pool = []))
+    return pool
+  }
+  update(animals: Animal[], focus: Point, t: number) {
+    const visible = new Set(animals.filter((a) => distance(a, focus) < 95))
+    for (const [a, model] of this.models) {
+      if (visible.has(a)) continue
+      this.models.delete(a)
+      model.root.removeFromParent()
+      this.pool(a).push(model)
+    }
+    for (const a of visible) {
+      let model = this.models.get(a)
+      if (!model) {
+        model = this.pool(a).pop() ?? new AnimalModel(a.herd.species, a.male)
+        this.models.set(a, model)
+        this.scene.add(model.root)
+      }
+      model.pose(a, t)
+    }
+  }
+}
