@@ -9,6 +9,7 @@ import { Cheetah } from './models/cheetah.ts'
 import { Rider } from './models/rider.ts'
 import { ChaseCamera } from './render/camera.ts'
 import { Film } from './render/film.ts'
+import { FrameRate } from './render/frameRate.ts'
 import { Land } from './render/land.ts'
 import { Sky } from './render/sky.ts'
 import { Pools } from './render/water.ts'
@@ -21,6 +22,7 @@ import { loading } from './ui/loading.ts'
 async function start() {
   await loading.stage(0.18)
   const film = new Film(document.querySelector<HTMLCanvasElement>('#world')!)
+  const rate = new FrameRate()
   const scene = new T.Scene()
   const view = new ChaseCamera()
   const player = new Player()
@@ -46,7 +48,7 @@ async function start() {
   let dirty = true
   function resize() {
     view.resize(innerWidth, innerHeight)
-    film.resize(innerWidth, innerHeight)
+    film.resize(innerWidth, innerHeight, rate.scale)
     dirty = true
   }
   window.addEventListener('resize', resize)
@@ -59,6 +61,10 @@ async function start() {
     const dt = Math.max(0, Math.min(0.1, (now - last) / 1000))
     last = now
     if (!controls.paused) {
+      const previousScale = rate.scale
+      const fps = rate.record(now)
+      if (fps !== undefined) controls.showFrameRate(fps)
+      if (previousScale !== rate.scale) film.resize(innerWidth, innerHeight, rate.scale)
       // Short simulation steps keep jumps and collisions independent of rendering speed.
       for (let remaining = dt; remaining > 1e-8; remaining -= 1 / 60) {
         const step = Math.min(remaining, 1 / 60)
@@ -70,7 +76,7 @@ async function start() {
       elapsed += dt
       view.update(player, dt, reducedMotion.matches ? 0 : player.trailEffect)
       dirty = true
-    }
+    } else rate.reset()
     if (dirty) {
       const focus = player.focus
       rider.update(player, cat.update(player, elapsed), elapsed, weather.wind)
@@ -82,7 +88,6 @@ async function start() {
       water.update(focus, sky, elapsed, weather)
       atmosphere.update(player, sky.day, elapsed, dt, weather)
       film.render(scene, view.camera, sky, elapsed, reducedMotion.matches ? 0 : player.trailEffect)
-      controls.recordFrame(now)
       dirty = false
     }
     if (now > nextDraw) {

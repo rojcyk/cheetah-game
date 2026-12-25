@@ -22,8 +22,6 @@ export class Controls {
   private lastForwardTap = -Infinity
   private panel: Panel = null
   private readonly fps = element('fps')
-  private sampleStart?: number
-  private frames = 0
   private stick = { x: 0, y: 0 }
   get paused() {
     return this.panel !== null
@@ -139,7 +137,6 @@ export class Controls {
   }
 
   private show(panel: Panel) {
-    this.sampleStart = undefined
     this.clearKeys()
     this.jump = this.mount = false
     this.stick = { x: 0, y: 0 }
@@ -165,20 +162,8 @@ export class Controls {
     return input
   }
 
-  // Count rendered frames using wall time, independent of simulation substeps.
-  recordFrame(now: number) {
-    if (this.fps.hidden || this.paused) return
-    if (this.sampleStart === undefined) {
-      this.sampleStart = now
-      this.frames = 0
-      return
-    }
-    this.frames++
-    const elapsed = now - this.sampleStart
-    if (elapsed < 750) return
-    this.fps.textContent = Math.round((1000 * this.frames) / elapsed) + ' FPS'
-    this.sampleStart = now
-    this.frames = 0
+  showFrameRate(fps: number) {
+    if (!this.fps.hidden) this.fps.textContent = fps + ' FPS'
   }
 
   draw(player: Player, clock: DayClock, yaw: number) {

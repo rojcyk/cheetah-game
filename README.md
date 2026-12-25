@@ -41,6 +41,8 @@ Following a trail gives the mounted cheetah up to 20% more speed, reaching 6.24 
 
 Under **Pause → Interface**, choose whether to display the minimap, controls, top buttons, compass, logo, map name, time and weather, and FPS. The optional FPS counter appears beside the weather and averages rendered frames over about three quarters of a second. If you hide the top buttons, press **Esc** or press and hold the scenery to reopen settings. **Show all** restores every section. The game saves these preferences in local storage when available.
 
+The game adjusts the resolution of the 3D scene during sustained slowdowns. The interface stays at the screen's native resolution. Detail returns in stages once the frame rate recovers. The FPS switch only controls the readout.
+
 A full day takes 24 minutes of play. The map has no fixed edge. The radar turns with your view, while north stays at the top of the full map. Use **Center on rider** to return from a distant part of the map. You can wade in the shallows around each waterhole.
 
 ## Weather
@@ -79,12 +81,15 @@ The simulation in `src/game/` is independent of the renderer. The world uses met
 
 The world streams in 72 m regions around the player. A 144 m basin can contain a waterhole. Shared edge samples keep the elevation and lighting continuous. The generator uses independent seeds for the landscape, foliage and herd locations. Returning to a distant region restores its landmarks and herd homes. Animals resume from their initial positions when a region has been unloaded. The game does not simulate or save distant movements.
 
+Terrain reuses 25 plane buffers and 49 ground cover fields. Each field shares grass, flower, aloe and stone geometry with its neighbours. Tree instance buffers and unique outcrop meshes are released as regions leave the window. Spare wildlife rigs are capped per design, and the atlas repaints its oldest canvas after 64 tiles. When checking memory, compare the same location across repeated trips after these caches have warmed up.
+
 - `src/game/player.ts` owns the rider, companion, gait, jumping and mounting state.
 - `src/game/navigation.ts` handles animal steering, yielding and player collisions. `weather.ts` coordinates changes in sky, wind, rain, ground moisture and storm sounds.
 - `src/game/terrain.ts` defines elevations, paths, water and trees. `rocks.ts` defines the stone profiles used by both ground sampling and `src/render/outcrops.ts`. `grid.ts` manages the loaded regions for terrain, ground cover and wildlife.
 - `src/game/wildlife.ts` defines species and individual behavior. `herds.ts` coordinates group journeys and escape. Each species has matching proportions and geometry in `src/models/animals.ts`.
 - `src/models/` contains the procedural shapes, coats, articulated rigs and animation. `gallop.ts` samples the stride for the spine and paws. `spine.ts` binds the coat to the moving bones. The rider follows the saddle pose from `cheetah.ts` and uses inverse kinematics to stay in contact with the pommel. `hair.ts` animates the rider's locks with damped springs.
 - `src/render/` contains the camera, grass, reflections, sky, lights, particles and post-processing. `fade.ts` controls distance fades across the scene, reflections and shadow passes.
+- `src/render/frameRate.ts` counts rendered frames. Three consecutive samples below 48 FPS lower the render scale one step. Sixteen samples above 57 FPS restore a step. Pausing discards the partial sample.
 - `src/audio/` controls the Web Audio mix, timing and effects. The browser loads the game audio from `public/audio/`.
 - `src/ui/` contains keyboard and touch input, sound controls, the HUD and the two map views. `visibility.ts` manages the saved interface preferences.
 - `.codex/agents/animal_designer.toml` holds the character art direction and rigging brief. `.codex/agents/savanna_composer.toml` holds the audio direction, research links and mixing guidelines. Both use GPT-6.3 Astra with extra-high reasoning.

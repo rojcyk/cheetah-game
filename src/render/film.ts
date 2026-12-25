@@ -150,10 +150,12 @@ export class Film {
     this.renderer.shadowMap.type = T.PCFSoftShadowMap
     this.quad.frustumCulled = false
   }
-  resize(w: number, h: number) {
-    const ratio = Math.min(window.devicePixelRatio, 1.6, Math.sqrt(2350000 / (w * h)))
-    this.renderer.setPixelRatio(ratio)
-    this.renderer.setSize(w, h, false)
+  resize(w: number, h: number, scale: number) {
+    const full = Math.min(window.devicePixelRatio, 1.6, Math.sqrt(2350000 / (w * h)))
+    // Keep at least one megapixel where available. Only the world canvas
+    // changes resolution, leaving the HUD, map and menu at native size.
+    const ratio = Math.min(full, Math.max(full * scale, Math.sqrt(1000000 / (w * h))))
+    this.renderer.setDrawingBufferSize(w, h, ratio)
     this.hdr.setSize(Math.round(w * ratio), Math.round(h * ratio))
     this.finish.uniforms.texel!.value.set(1 / this.hdr.width, 1 / this.hdr.height)
     this.horizontal.setSize(Math.ceil(w / 4), Math.ceil(h / 4))
