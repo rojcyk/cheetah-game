@@ -1,11 +1,13 @@
 import * as T from 'three'
+import type { Weather } from '../game/weather.ts'
 import { clamp, mix, randomSeed, smooth, TAU, type Point } from '../game/math.ts'
 import { Forms, type Vec } from '../models/forms.ts'
 
 const skyShader = `
   varying vec3 ray;
   uniform vec3 zenith, horizon, sun;
-  uniform float t, day, warmth;
+  uniform float flow, day, warmth, cover, flash;
+  uniform vec2 strike;
   float hash(vec2 p) {
     vec3 v=fract(p.xyx*vec3(.1031,.103,.0973));
     v+=dot(v,v.yzx+33.33);
@@ -18,6 +20,10 @@ const skyShader = `
   }
   float clouds(vec2 p){
     return noise(p)*.53+noise(2.1*p)*.27+noise(4.5*p)*.13+noise(9.*p)*.07;
+  }
+  float fork(float h, float seed){
+    vec2 p=vec2(h*34.,seed);
+    return .038*noise(p)+.014*noise(4.1*p)+.005*noise(14.5*p);
   }
   void main() {
     vec3 dir = normalize(ray);
@@ -32,13 +38,35 @@ const skyShader = `
     float star=smoothstep(.991,1.,hash(floor(st)))*(1.-smoothstep(.0,.32,length(fract(st)-.5)));
     sky+=vec3(.92,1.,1.4)*star*(1.-day)*smoothstep(.03,.37,h);
     sky+=mix(vec3(1.7,2.,3.),vec3(6.,4.7,2.4),day)*(1.-smoothstep(.023,.0245,d));
-    vec2 uv=dir.xz/(h+.09)*vec2(1.29,1.92)+vec2(t*.012,2.);
+    vec2 uv=dir.xz/(h+.09)*vec2(1.29,1.92)+vec2(-flow*.097,2.+flow*.023);
+    sky=mix(sky,mix(horizon,zenith,smoothstep(.03,.48,h)),smoothstep(.1,.77,cover));
     float n=clouds(uv);
     float alpha=smoothstep(.535,.611,n)*smoothstep(.01,.13,h);
     vec3 cloud=mix(vec3(.034,.051,.108),mix(vec3(1.46,1.38,1.28),vec3(1.5,.69,.34),warmth),day);
     cloud=mix(cloud,horizon,.27)+glow*halo*.5;
     cloud*=.67+(1.-smoothstep(.53,.74,n))*.51;
-    sky=mix(sky,cloud,alpha*.9);
+    sky=mix(sky,cloud,alpha*.9*(1.-cover));
+    if(cover>.001){
+      float layer=clouds(uv*.57+vec2(-flow*.056,8.));
+      float shape=n*.47+layer*.53;
+      float rim=smoothstep(.35,.52,shape)*(1.-smoothstep(.52,.65,shape));
+      vec3 mass=mix(zenith*.62,horizon*.92,clamp((.76-shape)*1.78,.0,1.));
+      mass+=vec3(.062,.075,.091)*rim*(.16+.84*day);
+      mass+=vec3(.27,.38,.63)*flash*(1.-n);
+      float opacity=smoothstep(.57-cover*.49,.78-cover*.43,shape);
+      sky=mix(sky,mass,opacity*smoothstep(.0,.11,h));
+    }
+    // Keep the bolt fixed behind the ridges for the duration of a strike.
+    if(flash>.001 && dot(dir.xz,strike)>.85){
+      float x=dot(dir.xz,vec2(-strike.y,strike.x));
+      float seed=strike.x*108.;
+      float arc=fork(h,seed)-.02+.26*(h-.17);
+      float split=fork(.214,seed)-.02+.26*.044-.54*(h-.214)+fork(h,seed+21.)-fork(.214,seed+21.);
+      float spark=exp(-abs(x-arc)*650.)+.14*exp(-abs(x-arc)*54.);
+      spark+=.49*exp(-abs(x-split)*950.)*smoothstep(.085,.186,h)*step(h,.214);
+      spark*=smoothstep(.03,.095,h)*(1.-smoothstep(.26,.39,h));
+      sky+=vec3(.67,.81,1.)*flash*(2.5*spark+.32*exp(-abs(x)*9.));
+    }
     gl_FragColor=vec4(sky,1.);
   }`
 
@@ -91,6 +119,9 @@ export class Sky {
   sun = new T.Vector3()
   day = 1
   warmth = 1
+  sunVisibility = 1
+  private readonly reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  private strike = new T.Vector2()
   private sunLight = new T.DirectionalLight()
   private fill = new T.HemisphereLight()
   private bounce = new T.DirectionalLight()
@@ -106,7 +137,10 @@ export class Sky {
         sun: { value: this.sun },
         day: { value: 1 },
         warmth: { value: 1 },
-        t: { value: 0 },
+        flow: { value: 0 },
+        cover: { value: 0 },
+        flash: { value: 0 },
+        strike: { value: this.strike },
       },
       vertexShader: `varying vec3 ray;
       void main(){ ray=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
@@ -127,7 +161,7 @@ export class Sky {
     this.bounce.position.set(1, 1.7, 1.87)
     scene.add(this.sky, ...this.ridges, this.fill, key, key.target, this.bounce)
   }
-  update(hour: number, camera: T.Camera, focus: Point, t: number) {
+  update(hour: number, camera: T.Camera, focus: Point, weather: Weather) {
     const angle = ((hour - 6.15) * TAU) / 24
     const elevation = Math.sin(angle)
     const day = (this.day = smooth(-0.24, 0.052, elevation))
@@ -140,14 +174,34 @@ export class Sky {
     const u = this.sky.material.uniforms
     u.day!.value = day
     u.warmth!.value = warm
-    u.t!.value = t
+    const { cover, dust } = weather
+    const flash = this.reduceMotion.matches ? 0 : weather.lightning ** 2
+    if (flash > 0 && u.flash!.value === 0) {
+      const look = camera.getWorldDirection(new T.Vector3())
+      const angle =
+        Math.atan2(look.z, look.x) + (Math.random() > 0.5 ? 1 : -1) * (0.13 + 0.21 * Math.random())
+      this.strike.set(Math.cos(angle), Math.sin(angle))
+    }
+    const dark = smooth(0.3, 1, cover)
+    this.sunVisibility = 1 - smooth(0.06, 0.77, cover)
+    u.cover!.value = cover
+    u.flow!.value = weather.flow
+    u.flash!.value = flash
     u.zenith!.value = gradient(0x0b1438, 0x257dba, 0x3e7ea4, day, warm)
     u.horizon!.value = gradient(0x646e9a, 0xb4e3ff, 0xff9852, day, warm).multiplyScalar(1 + day * 0.43)
     this.fog.color.copy(gradient(0x434d77, 0xbdd7dd, 0xf3a06b, day, warm))
+    const haze = new T.Color(0x394263).lerp(new T.Color(0x859eaf), day)
+    const windHaze = new T.Color(0x4c4460).lerp(new T.Color(0xe4b377), day)
+    u.zenith!.value.lerp(new T.Color(0x171d3a).lerp(new T.Color(0x32405a), day), dark)
+    u.horizon!.value.lerp(haze, dark).lerp(windHaze, dust * 0.54)
+    this.fog.color.lerp(haze, dark).lerp(windHaze, dust * 0.56)
+    this.fog.far = 106 - 49 * weather.rain - 24 * dust
     this.ridges.forEach((ridge, i) => {
       ridge.position.set(focus.x, 0, focus.z)
       ridge.material.color.copy(gradient(0x22284b, 0x557597, 0x9b5555, day, warm))
-      ridge.material.color.lerp(this.fog.color, 0.04 + i * 0.33)
+      ridge.material.color
+        .lerp(this.fog.color, 0.04 + i * 0.33)
+        .lerp(this.fog.color, 0.8 * dark + 0.38 * dust)
     })
     const key = this.sunLight
     key.target.position.set(focus.x, 0, focus.z)
@@ -158,11 +212,15 @@ export class Sky {
       .multiplyScalar(58)
       .add(key.target.position)
     key.color.copy(gradient(0x94baff, 0xfff0d7, 0xffc478, day, warm))
-    key.intensity = mix(1.42, 3.07 + warm * 1.43, day)
+    key.color.lerp(new T.Color(0xc3deff), dark)
+    key.intensity =
+      mix(1.42, 3.07 + warm * 1.43, day) * (1 - (0.62 + 0.29 * day) * dark - 0.24 * dust) + flash * 1.65
     this.fill.color.copy(gradient(0x779ff9, 0xc0e2ff, 0xffe6dc, day, warm))
     this.fill.groundColor.copy(gradient(0x755979, 0xffad73, 0xd27856, day, warm))
-    this.fill.intensity = mix(0.83, 1.12, day)
+    this.fill.color.lerp(new T.Color(0x738abd).lerp(new T.Color(0xc7e4ff), day), dark)
+    this.fill.groundColor.lerp(new T.Color(0x464963).lerp(new T.Color(0x838794), day), dark)
+    this.fill.intensity = mix(0.83, 1.12, day) + (0.31 + 0.19 * (1 - day)) * dark + 0.48 * flash
     this.bounce.color.copy(gradient(0x858cdc, 0xffe1ad, 0xffedc4, day, warm))
-    this.bounce.intensity = mix(0.31, 0.55, day)
+    this.bounce.intensity = mix(0.31, 0.55, day) * (1 - 0.38 * dark)
   }
 }

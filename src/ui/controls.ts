@@ -1,9 +1,16 @@
+import type { Condition, Weather } from '../game/weather.ts'
 import type { DayClock } from '../game/clock.ts'
 import type { Input, Player } from '../game/player.ts'
 import type { ChaseCamera } from '../render/camera.ts'
 import { Atlas } from './map.ts'
 
 export const element = (id: string) => document.getElementById(id)!
+const forecast: Record<Condition, string> = {
+  breeze: 'Breeze',
+  rain: 'Rain',
+  storm: 'Storm',
+  wind: 'Strong wind',
+}
 type Panel = 'map' | 'pause' | null
 export class Controls {
   private atlas = new Atlas()
@@ -20,8 +27,11 @@ export class Controls {
   }
 
   private readonly pauseAudio: (paused: boolean) => void
-  constructor(view: ChaseCamera, clock: DayClock, pauseAudio: (paused: boolean) => void) {
+  private readonly weather: Weather
+  constructor(view: ChaseCamera, clock: DayClock, weather: Weather, pauseAudio: (paused: boolean) => void) {
+    this.weather = weather
     this.pauseAudio = pauseAudio
+    element('weather').onclick = () => weather.cycle()
     const skip = () => {
       clock.skip()
       this.show(null)
@@ -42,6 +52,7 @@ export class Controls {
       if (e.code === 'KeyM') this.show(this.panel === 'map' ? null : 'map')
       if (this.paused) return
       if (e.code === 'KeyT') skip()
+      if (e.code === 'KeyR') weather.cycle()
       if (e.code === 'KeyH') element('hud').hidden = !element('hud').hidden
       if (e.code === 'Space') {
         e.preventDefault()
@@ -150,6 +161,12 @@ export class Controls {
     const title = player.mounted ? 'Dismount' : 'Mount'
     element('ride').textContent = element('ride-button').textContent = title
     element('jump-hint').hidden = element('jump-button').hidden = !player.mounted
+    const button = element('weather')
+    if (button.dataset.kind !== this.weather.kind) {
+      button.dataset.kind = this.weather.kind
+      element('forecast').textContent = forecast[this.weather.kind]
+      button.setAttribute('aria-label', forecast[this.weather.kind] + '. Change weather')
+    }
     element('clock').textContent = clock.time
     element('period').textContent = clock.period
     element('moon').toggleAttribute('hidden', clock.daylight)

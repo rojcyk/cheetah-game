@@ -26,6 +26,7 @@ Open the local address Vite prints. The game builds its models and scenery proce
 | Drag and scroll | Orbit the camera and change the zoom |
 | M | Open the map. Drag to pan, select dry land to set a waypoint, select again to clear it |
 | T | Advance to the next lighting preset |
+| R | Cycle through breeze, rain, storm and strong wind |
 | H | Toggle the interface |
 | F | Enter or exit fullscreen where the browser supports it |
 | V | Mute or unmute all audio |
@@ -37,11 +38,19 @@ On a touchscreen, push the left stick forward or back and steer it left or right
 
 A full day takes 24 minutes of play. The map has no fixed edge. The radar turns with your view, while north stays at the top of the full map. Use **Center on rider** to return from a distant part of the map. You can wade in the shallows around each waterhole.
 
+## Weather
+
+The ride begins with a gentle breeze. Fair weather fills about three quarters of play time. Rain, strong wind and occasional thunderstorms last 34–68 seconds each, with a longer fair spell between them. Press **R** or tap the weather beside the clock to try the next condition. Automatic changes resume from there.
+
+Gusts move the grass, treetops, clouds and water. Rain darkens the ground and leaves it damp for a while. During storms, thunder follows each lightning strike after a short delay. Enabling reduced motion on your device turns off lightning flashes.
+
 ## Sound
 
 A key press, click or tap enables audio. The speaker button and V toggle sound. In the pause menu, adjust **Music** and **Effects** independently. Effects include environmental sound. The game remembers these settings in the browser when local storage is available.
 
-The first piece, *Far Country*, begins after 5–10 seconds of active play with audio enabled. *After Rain* and *Paper Sun* follow. Gaps of two to five minutes leave room for the wind, birds, crickets and water. Pausing, opening the map or switching tabs pauses the soundscape.
+The first piece begins after 5–10 seconds of active play with audio enabled. *Far Country*, *Little River*, *After Rain*, *Woven Light*, *Paper Sun* and *Blue Hour* each play once per shuffle, with 15–35 seconds of space between pieces. Pausing, opening the map or switching tabs pauses the soundscape.
+
+Nearby animals call from their position in the world. Wildlife and birds take turns with 17–35 seconds of quiet between calls. After about 12 seconds of sprinting or 24 seconds of trotting, the cheetah gives a short growl once the current call finishes. She needs a break of over 1.5 seconds before a new run counts, with at least 36 seconds between growls.
 
 ## Vegetation
 
@@ -50,6 +59,8 @@ Umbrella acacias and baobabs rise above the grass. Look for fan palms by water, 
 ## Wildlife
 
 Look for elephants, buffalo and zebras at waterholes and out on the plains. Giraffes browse near acacias. Gazelles and ostriches favour open grass. Only one herd starts at each waterhole. Buffalo move in groups, while rhinos graze alone. Lions and hyenas rest on rocky outcrops during the day and stalk nearby prey at night. These are simplified behaviors for exploration. Predators do not injure the player or other animals.
+
+Wildlife and your following cheetah steer around trees. Larger animals leave more room to turn. In the saddle you keep control of the steering, and trunks block the cheetah’s path.
 
 ## Development
 
@@ -64,6 +75,7 @@ The simulation in `src/game/` is independent of the renderer. The world uses met
 The world streams in 72 m regions around the player. A 144 m basin can contain a waterhole. Shared edge samples keep the elevation and lighting continuous. The generator uses independent seeds for the landscape, foliage and herd locations. Returning to a distant region restores its landmarks and herd homes. Animals resume from their initial positions when a region has been unloaded. The game does not simulate or save distant movements.
 
 - `src/game/player.ts` owns the rider, companion, gait, jumping and mounting state.
+- `src/game/navigation.ts` steers animals around trunks on the way to their destinations. `weather.ts` coordinates changes in sky, wind, rain, ground moisture and storm sounds.
 - `src/game/terrain.ts` defines elevations, paths, water, trees and rocks. `grid.ts` manages the loaded regions for terrain, ground cover and wildlife.
 - `src/game/wildlife.ts` defines herds and behavioral transitions. Each species has matching proportions and geometry in `src/models/animals.ts`.
 - `src/models/` contains the procedural shapes, coats, articulated rigs and animation. `gallop.ts` samples the stride for the spine and paws. `spine.ts` binds the coat to the moving bones. The rider follows the saddle pose from `cheetah.ts` and uses inverse kinematics to stay in contact with the pommel.

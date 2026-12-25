@@ -24,7 +24,16 @@
             <svg id="moon" viewBox="0 0 24 24" hidden>
               <path d="M10 3A9 9 0 1 0 21 14 8 8 0 0 1 10 3" fill="currentColor" />
             </svg>
-            <span id="clock"></span><i></i><span id="period"></span>
+            <span id="clock"></span><i class="period"></i><span id="period"></span><i></i>
+            <button id="weather" title="Change weather (R)">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path class="wind" d="M3 8h10a3 3 0 1 0-3-3M1 12h18a3 3 0 1 0-2.8-4M5 16h10a3 3 0 1 1-3 3" />
+                <path class="cloud" d="M6 14a4 4 0 0 1 0-8A6 6 0 0 1 17.5 8a3.5 3.5 0 0 1 .5 7" />
+                <path class="rain" d="m9 13-2.5 6m6-4-2.5 6m6-8-2.5 6" />
+                <path class="storm" d="m13 11-4 5h4l-3 6 7-7h-5" />
+              </svg>
+              <span id="forecast"></span>
+            </button>
           </div>
         </div>
       </header>
@@ -97,6 +106,8 @@
           <dd>V</dd>
           <dt>Hide controls</dt>
           <dd>H</dd>
+          <dt>Change weather</dt>
+          <dd>R</dd>
           <dt>Next time of day</dt>
           <dd>T</dd>
         </dl>

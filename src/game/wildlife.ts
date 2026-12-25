@@ -1,6 +1,8 @@
 import { clamp, damp, distance, randomSeed, smooth, TAU, turn, type Point } from './math.ts'
+import { pathClearance, pathHeading } from './navigation.ts'
 import {
   cell,
+  clearTrunks,
   confine,
   region,
   lakeDistance,
@@ -66,6 +68,19 @@ const grazers: Species[] = [
   'zebra',
 ]
 const drinkers: Species[] = ['elephant', 'zebra', 'buffalo']
+
+// Space to turn the body and head beside a trunk, in metres at adult scale.
+const clearance: Record<Species, number> = {
+  elephant: 2.04,
+  rhino: 1.86,
+  buffalo: 1.52,
+  giraffe: 1.5,
+  zebra: 1.24,
+  lion: 1.16,
+  hyena: 0.96,
+  ostrich: 0.86,
+  gazelle: 0.81,
+}
 
 // Herd homes are independent of scenery and of the order cells load in.
 // Only one group can claim a waterhole. Other groups start on dry ground.
@@ -159,10 +174,14 @@ export function populate(ix: number, iz: number) {
             : herd.positions && !i
               ? 'alert'
               : 'graze'
+      const scale = elephant && i === 1 ? 0.64 : 0.91 + rand() * 0.18
+      const radius = clearance[herd.species] * scale
+      clearTrunks(p, radius)
       animals.push({
         ...p,
         herd,
-        scale: elephant && i === 1 ? 0.64 : 0.91 + rand() * 0.18,
+        scale,
+        clearance: radius,
         predator,
         male: i === 0,
         action,
@@ -236,11 +255,13 @@ export class Wildlife {
       if (tree) {
         a.action = 'walk'
         a.target = offset(tree, lookAt(a, tree), 2.6 * tree.size)
+        clearTrunks(a.target, pathClearance(a))
         return
       }
     }
     if (herd.lake && roll < 0.45) {
       a.target = shore(herd, herd.lake, this.rand() * 0.8 - 0.4, herd.species === 'elephant' ? 1.048 : 1.074)
+      clearTrunks(a.target, pathClearance(a))
       a.action = 'walk'
       return
     }
@@ -248,6 +269,7 @@ export class Wildlife {
       a.action = 'walk'
       for (let i = 0; i < 8; i++) {
         const p = offset(herd, this.rand() * TAU, herd.range * (0.21 + this.rand()) * (a.predator ? 2.3 : 1))
+        clearTrunks(p, pathClearance(a))
         if (lakeDistance(p.x, p.z) > 1.05) {
           a.target = p
           break
@@ -286,7 +308,8 @@ export class Wildlife {
         a.timer = 2
       }
       const moving = a.action === 'walk' || a.action === 'flee' || a.action === 'stalk'
-      if (moving && distance(a, a.target) < 0.49) {
+      const arriving = moving && distance(a, a.target) < 0.49
+      if (arriving) {
         a.action =
           a.herd.lake && lakeDistance(a.x, a.z) < 1.14 ? 'drink' : species === 'giraffe' ? 'browse' : 'alert'
         a.timer = 3 + this.rand() * 9
@@ -304,9 +327,10 @@ export class Wildlife {
       a.speed = damp(a.speed, pace, 4, dt)
       if (a.action === 'drink' && a.herd.lake)
         a.yaw = turn(a.yaw, drinkFacing(a, a.herd.lake, species), 3, dt)
-      if (moving || (a.action === 'alert' && gap < 6)) a.yaw = turn(a.yaw, lookAt(a, a.target), 4, dt)
+      if (moving && !arriving) a.yaw = turn(a.yaw, pathHeading(a, a.target), a.action === 'flee' ? 7 : 4, dt)
+      else if (a.action === 'alert' && gap < 6) a.yaw = turn(a.yaw, lookAt(a, a.target), 4, dt)
       if (a.speed > 0.02) {
-        move(a, -Math.sin(a.yaw) * a.speed * dt, -Math.cos(a.yaw) * a.speed * dt, 0)
+        move(a, -Math.sin(a.yaw) * a.speed * dt, -Math.cos(a.yaw) * a.speed * dt, 0, a.clearance)
         a.stride += a.speed * dt * (species === 'giraffe' ? 1.7 : species === 'elephant' ? 2.1 : 3.47)
       }
       const size = species === 'elephant' ? 2.45 : species === 'rhino' || species === 'buffalo' ? 1.91 : 1.18
@@ -315,6 +339,8 @@ export class Wildlife {
         pushOut(a, other, size * a.scale)
       }
       confine(a, 0.978)
+      // Herd separation can push even a stationary animal into a trunk.
+      clearTrunks(a, a.clearance)
       a.phase += dt * 0.67
       const drink = a.action === 'drink' || a.action === 'graze'
       a.headDown = damp(a.headDown, drink ? smooth(0.09, 0.43, 0.5 + 0.5 * Math.sin(a.phase)) : 0, 2.4, dt)
@@ -322,5 +348,6 @@ export class Wildlife {
       if (gap < 2.8) pushOut(focus, a, clamp(size * 0.7 * a.scale, 0.66, 1.9))
     }
     confine(focus)
+    clearTrunks(focus, focus.clearance)
   }
 }

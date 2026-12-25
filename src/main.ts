@@ -2,6 +2,7 @@ import * as T from 'three'
 import { Atmosphere } from './render/atmosphere.ts'
 import { DayClock } from './game/clock.ts'
 import { Player } from './game/player.ts'
+import { Weather } from './game/weather.ts'
 import { Wildlife } from './game/wildlife.ts'
 import { Fauna } from './models/animals.ts'
 import { Cheetah } from './models/cheetah.ts'
@@ -24,6 +25,7 @@ async function start() {
   const view = new ChaseCamera()
   const player = new Player()
   const clock = new DayClock()
+  const weather = new Weather()
   const wildlife = new Wildlife()
   const sky = new Sky(scene)
   const atmosphere = new Atmosphere(scene)
@@ -35,10 +37,10 @@ async function start() {
   const rider = new Rider()
   scene.add(cat.root, rider.root)
   await loading.stage(0.56)
-  land.update(player.focus.x, player.focus.z, 0)
+  land.update(player.focus.x, player.focus.z, 0, weather)
   await loading.stage(0.84)
   const audio = new Soundscape()
-  const controls = new Controls(view, clock, audioControls(audio))
+  const controls = new Controls(view, clock, weather, audioControls(audio))
   fullscreenControls()
   let dirty = true
   function resize() {
@@ -63,6 +65,7 @@ async function start() {
         player.update(step, controls.input())
         wildlife.update(step, player.focus, !clock.daylight)
       }
+      weather.update(dt)
       elapsed += dt
       view.update(player, dt)
       dirty = true
@@ -71,11 +74,12 @@ async function start() {
       const focus = player.focus
       rider.update(player, cat.update(player, elapsed), elapsed)
       fauna.update(wildlife.animals, focus, elapsed)
-      land.update(focus.x, focus.z, elapsed)
-      sky.update(clock.hour, view.camera, focus, elapsed)
-      if (!controls.paused) audio.update(player, sky.day, dt)
-      water.update(focus, sky, elapsed)
-      atmosphere.update(player, sky.day, elapsed, dt)
+      land.update(focus.x, focus.z, elapsed, weather)
+      sky.update(clock.hour, view.camera, focus, weather)
+      if (!controls.paused)
+        audio.update(player, sky.day, dt, { weather, animals: wildlife.animals, yaw: view.yaw })
+      water.update(focus, sky, elapsed, weather)
+      atmosphere.update(player, sky.day, elapsed, dt, weather)
       film.render(scene, view.camera, sky)
       dirty = false
     }

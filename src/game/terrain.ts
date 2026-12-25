@@ -259,19 +259,53 @@ export const region = cachedCells((ix, iz): Region => {
   return { x, z, kopje, trees, rocks }
 })
 
-// The margins left around tree and rock placements are wider than their
-// collision radii, so a moving actor needs only its current region.
-export function move(p: Point, dx: number, dz: number, lift: number) {
+// A large animal can be in reach of a trunk across a region boundary.
+// Include the trunk itself (even a full-size baobab is under 1.6 m in radius).
+export function* nearbyTrees(p: Point, reach: number) {
+  const r = reach + 1.6
+  for (let i = cell(p.x - r); i <= cell(p.x + r); i++)
+    for (let j = cell(p.z - r); j <= cell(p.z + r); j++)
+      for (const tree of region(i, j).trees)
+        if (Math.abs(tree.x - p.x) <= r && Math.abs(tree.z - p.z) <= r) yield tree
+}
+
+export function clearTrunks(p: Point, clearance: number, shoreline = 0.978) {
+  for (const tree of nearbyTrees(p, clearance)) {
+    const radius = trunkRadius(tree) + clearance
+    if (distance(p, tree) >= radius - 1e-8) continue
+    pushOut(p, tree, radius)
+    if (fits(p, tree, clearance, shoreline)) return
+
+    // At a tight bank or a pair of close trunks, the shortest push can
+    // cross the other boundary. Slide to the nearest free part of the rim.
+    const angle = Math.atan2(p.z - tree.z, p.x - tree.x)
+    for (let i = 1; i <= 32; i++) {
+      for (const side of [-1, 1]) {
+        const a = angle + (side * i * Math.PI) / 32
+        p.x = tree.x + Math.cos(a) * radius
+        p.z = tree.z + Math.sin(a) * radius
+        if (fits(p, tree, clearance, shoreline)) return
+      }
+    }
+  }
+}
+
+function fits(p: Point, trunk: Tree, clearance: number, shoreline: number) {
+  if (lakeDistance(p.x, p.z) < shoreline) return false
+  for (const other of nearbyTrees(p, clearance))
+    if (other !== trunk && distance(p, other) < trunkRadius(other) + clearance) return false
+  return true
+}
+
+export function move(p: Point, dx: number, dz: number, lift: number, clearance = 0.29) {
   p.x += dx
   p.z += dz
   const area = region(cell(p.x), cell(p.z))
-  for (const tree of area.trees) {
-    if (Math.abs(tree.x - p.x) < 2 && Math.abs(tree.z - p.z) < 2) pushOut(p, tree, trunkRadius(tree) + 0.29)
-  }
   for (const rock of area.rocks) {
     if (lift < rock.height && Math.abs(rock.x - p.x) < 4) pushOut(p, rock, rock.radius * 0.8 + 0.17)
   }
   confine(p)
+  clearTrunks(p, clearance, 0.938)
 }
 export function confine(p: Point, shoreline = 0.938) {
   const lake = localLake(p.x, p.z)

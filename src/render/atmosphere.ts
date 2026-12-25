@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { mix, randomSeed, smooth, TAU } from '../game/math.ts'
+import type { Weather } from '../game/weather.ts'
+import { Precipitation } from './precipitation.ts'
 import type { Player } from '../game/player.ts'
 import { ground } from '../game/terrain.ts'
 import { Forms, joint } from '../models/forms.ts'
@@ -29,6 +31,7 @@ interface Puff {
 }
 
 export class Atmosphere {
+  private rain: Precipitation
   private plumage = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, transparent: true })
   private flock: ReturnType<typeof bird>[]
   private readonly random = randomSeed(534)
@@ -41,6 +44,7 @@ export class Atmosphere {
   private lastLift = 0
   private kicked = 0
   constructor(scene: T.Scene) {
+    this.rain = new Precipitation(scene)
     this.flock = Array.from({ length: 9 }, () => bird(scene, this.plumage))
     const g = new T.BufferGeometry()
     g.setAttribute('position', this.vertices)
@@ -75,10 +79,12 @@ export class Atmosphere {
     points.frustumCulled = false
     scene.add(points)
   }
-  update(player: Player, day: number, t: number, dt: number) {
+  update(player: Player, day: number, t: number, dt: number, weather: Weather) {
     this.sunlight.value = day
     const a = player.focus
-    this.plumage.opacity = smooth(0.2, 0.48, day)
+    this.rain.update(weather, a, day, t, dt)
+    this.plumage.opacity =
+      smooth(0.2, 0.48, day) * (1 - smooth(0.02, 0.58, weather.rain)) * (1 - weather.dust)
     for (let i = 0; i < this.flock.length; i++) {
       const { root, wings } = this.flock[i]!
       const angle = t * 0.055 - 0.124 + i * 0.037
@@ -96,14 +102,17 @@ export class Atmosphere {
     const wrap = (n: number) => n - 22 * Math.floor(n / 22) - 11
     for (let i = 0; i < this.motes; i++) {
       const phase = i * 23.456
-      const x = wrap(Math.cos(i) * 132.6 + t * 0.36 - a.x)
-      const z = wrap(Math.sin(i) * 336.8 + t * 0.081 - a.z)
+      const x = wrap(Math.cos(i) * 132.6 + weather.flow * (3 + (i % 7)) - a.x)
+      const z = wrap(Math.sin(i) * 336.8 - weather.flow * (1 + (i % 3)) - a.z)
       const y = floor + 1.23 + 1.03 * Math.sin(phase + t * 0.43)
       this.vertices.setXYZ(i, a.x + x, y, a.z + z)
       this.factors.setXY(
         i,
-        mix(74, 38, day),
-        (0.42 + 0.38 * Math.cos(phase + t)) * (1 - Math.min(1, Math.hypot(x, z) / 11)),
+        mix(74, 38, day) + weather.dust * (i % 3 === 0 ? 380 : 27),
+        (0.42 + 0.38 * Math.cos(phase + t)) *
+          (1 - Math.min(1, Math.hypot(x, z) / 11)) *
+          (1 - smooth(0.0, 0.54, weather.rain)) *
+          (1 - 0.79 * weather.dust),
       )
     }
     this.kicked += a.speed * dt
@@ -131,8 +140,14 @@ export class Atmosphere {
         continue
       }
       p.age += dt
+      p.x += dt * weather.wind * 4
+      p.z -= dt * weather.wind
       this.vertices.setXYZ(k, p.x + p.drift * p.age, p.y + p.age * 0.49, p.z)
-      this.factors.setXY(k, 172 + p.age * 532, 0.34 * (1 - p.age / 0.7))
+      this.factors.setXY(
+        k,
+        172 + p.age * 532,
+        0.34 * (1 - p.age / 0.7) * (1 - smooth(0.02, 0.45, weather.wet)),
+      )
     }
     this.vertices.needsUpdate = this.factors.needsUpdate = true
   }

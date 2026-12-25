@@ -141,7 +141,7 @@ export class Film {
     const u = this.finish.uniforms
     u.clipRange!.value.set(camera.near, camera.far)
     u.source!.value.set(projected.x * 0.5 + 0.5, projected.y * 0.5 + 0.5)
-    u.sunlight!.value = projected.z < 1 && sky.sun.y > 0 ? sky.day : 0
+    u.sunlight!.value = projected.z < 1 && sky.sun.y > 0 ? sky.day * sky.sunVisibility : 0
     this.quad.material = this.finish
     r.setRenderTarget(null)
     r.render(this.quad, this.screen)

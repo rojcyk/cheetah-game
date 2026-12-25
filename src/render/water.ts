@@ -2,6 +2,7 @@ import * as T from 'three'
 import { Water } from 'three/addons/objects/Water.js'
 import { distance, mix, smooth, type Point } from '../game/math.ts'
 import { basin, BASIN, cell } from '../game/terrain.ts'
+import type { Weather } from '../game/weather.ts'
 import type { Sky } from './sky.ts'
 
 // Only the closest waterhole needs a reflection pass. Other pools use the distant water colour.
@@ -17,15 +18,17 @@ export class Pools {
   private ponds: T.Mesh[] = []
   constructor(scene: T.Scene) {
     const material = this.mirror.material
+    material.uniforms.roughnessWind = { value: 0 }
     material.uniforms.reflectionAmount = { value: 0 }
     material.fragmentShader =
-      'uniform float reflectionAmount;\n' +
+      'uniform float reflectionAmount,roughnessWind;\n' +
       material.fragmentShader
         .replace(
           'vec4 noise = getNoise( worldPosition.xz * size );',
           `
         vec2 p=worldPosition.xz;
         float ripple = sin(p.y*18.+sin(p.x*3.+time)+time*2.)+.5*sin(p.y*29.-time*2.+p.x*3.);
+        ripple+=roughnessWind*.71*sin(p.y*44.+time*5.+sin(p.x*11.+time));
         vec4 noise=vec4(.023*sin(p.x*3.1+time+sin(p.y*7.)),ripple*.063,1.,1.);`,
         )
         .replace(
@@ -44,7 +47,7 @@ export class Pools {
       scene.add(pool)
     }
   }
-  update(focus: Point, sky: Sky, t: number) {
+  update(focus: Point, sky: Sky, t: number, weather: Weather) {
     let nearest = 47
     this.mirror.visible = false
     const ix = cell(focus.x, BASIN),
@@ -67,11 +70,15 @@ export class Pools {
     }
     if (reflected) reflected.visible = false
     const u = this.mirror.material.uniforms
-    u.time!.value = t
+    u.time!.value = t + weather.flow * 1.4
+    u.roughnessWind!.value = weather.wind
     u.reflectionAmount!.value = smooth(47, 30, nearest)
     u.sunDirection!.value = sky.sun
-    u.sunColor!.value = new T.Color(0xffde9d).multiplyScalar(mix(0.13, 1.66, sky.day))
-    this.water.color.set(0x219ba1).multiplyScalar(mix(0.14, 1.15, sky.day))
+    u.sunColor!.value = new T.Color(0xffde9d).multiplyScalar(mix(0.13, 1.66, sky.day) * sky.sunVisibility)
+    this.water.color
+      .set(0x219ba1)
+      .lerp(new T.Color(0x426575), weather.cover)
+      .multiplyScalar(mix(0.14, 1.15, sky.day))
     u.waterColor!.value = this.water.color
   }
 }

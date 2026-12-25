@@ -592,3 +592,44 @@ dd {
     transition: none;
   }
 }
+
+#weather {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  margin-block: -4px;
+  letter-spacing: inherit;
+  text-shadow: inherit;
+}
+#weather:hover {
+  color: #ffdc95;
+}
+#weather path {
+  display: none;
+}
+#weather[data-kind='breeze'] .wind,
+#weather[data-kind='wind'] .wind,
+#weather[data-kind='rain'] :is(.cloud, .rain),
+#weather[data-kind='storm'] :is(.cloud, .storm) {
+  display: block;
+}
+@media (max-width: 860px) {
+  #period,
+  .period {
+    display: none;
+  }
+}
+@media (max-width: 465px) {
+  #weather {
+    gap: 3px;
+  }
+  header img {
+    display: none;
+  }
+}
+@media (max-width: 350px) {
+  #forecast {
+    display: none;
+  }
+}

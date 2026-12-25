@@ -2,7 +2,9 @@ import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { setImmediate, setTimeout } from 'node:timers/promises'
-import { Soundscape } from '../src/audio/soundscape.ts'
+import { Soundscape, score } from '../src/audio/soundscape.ts'
+import { Weather } from '../src/game/weather.ts'
+import { populate } from '../src/game/wildlife.ts'
 import { Player } from '../src/game/player.ts'
 
 // Keep the audio graph observable without a browser, sound device, or network.
@@ -24,6 +26,9 @@ function fixture(t: TestContext) {
     }
     async decodeAudioData(file: string) {
       return file
+    }
+    createStereoPanner() {
+      return { context: this, pan: { setTargetAtTime: () => {} }, connect: (node: unknown) => node }
     }
     createGain() {
       const gain = { value: 1, setTargetAtTime: (to: number) => (gain.value = to) }
@@ -58,8 +63,10 @@ function fixture(t: TestContext) {
   })
   const sound = new Soundscape()
   const player = new Player()
-  const update = (day = 1, dt = 1 / 60) => sound.update(player, day, dt)
-  return { sound, player, update, requests, starts, running: () => running }
+  const weather = new Weather(() => 0.5)
+  const animals: ReturnType<typeof populate> = []
+  const update = (day = 1, dt = 1 / 60) => sound.update(player, day, dt, { weather, animals, yaw: 0 })
+  return { sound, player, update, requests, starts, weather, animals, running: () => running }
 }
 
 test('audio unlock is idempotent and preserves the mix through a pause', async (t) => {
@@ -90,7 +97,7 @@ test('audio unlock is idempotent and preserves the mix through a pause', async (
   assert.equal(starts.length, 3)
 })
 
-test('music waits for the previous piece to finish and leaves 2–5 minutes between pieces', async (t) => {
+test('music plays every piece before reshuffling and leaves 15–35 seconds between pieces', async (t) => {
   const { sound, update, starts } = fixture(t)
   sound.setLevels(0, 1)
   sound.unlock()
@@ -101,21 +108,28 @@ test('music waits for the previous piece to finish and leaves 2–5 minutes betw
   update(0, 11)
   await setImmediate()
   const first = starts.at(-1)!
-  assert.match(first.file, /far-country/)
+  assert.match(first.file, /far-country|woven-light|little-river|blue-hour/)
   assert.equal(first.level(), 0.5)
   update(0, 600)
   await setImmediate()
   assert.equal(starts.length, 4)
-  for (const name of ['after-rain', 'paper-sun']) {
+  const played = [first.file]
+  for (let i = 1; i < score.length * 2; i++) {
     const current = starts.at(-1)!
     current.end()
-    update(0, 119)
+    update(0, 14.99)
     await setImmediate()
     assert.equal(starts.at(-1), current)
-    update(0, 182)
+    update(0, 20.02)
     await setImmediate()
-    assert.ok(starts.at(-1)!.file.endsWith(name + '.mp3'))
+    const next = starts.at(-1)!.file
+    assert.notEqual(next, current.file)
+    played.push(next)
   }
+  assert.ok(score.length >= 6)
+  const expected = new Set(score.map((name) => '/audio/' + name + '.mp3'))
+  assert.deepEqual(new Set(played.slice(0, score.length)), expected)
+  assert.deepEqual(new Set(played.slice(score.length)), expected)
 })
 
 test('paw pairs follow stride, leave the ground during jumps, and splash at the bank', async (t) => {
@@ -155,4 +169,57 @@ test('paw pairs follow stride, leave the ground during jumps, and splash at the 
   player.girl.speed = 2.45
   player.girl.stride -= Math.PI
   assert.ok(stride().some(({ offset }) => offset >= 1.5 && offset < 2.7))
+})
+
+test('weather loops load once and thunder plays once per rumble', async (t) => {
+  const { sound, weather, update, starts, requests } = fixture(t)
+  sound.setLevels(0, 1)
+  sound.unlock()
+  update(0)
+  weather.cycle()
+  weather.update(4)
+  update(0)
+  await setImmediate()
+  update(0)
+  const loops = starts.filter((s) => /wind|rain/.test(s.file))
+  assert.equal(loops.length, 2)
+  assert.ok(loops.every((s) => s.level() > 0))
+  weather.cycle()
+  weather.update(7)
+  update(0)
+  await setImmediate()
+  assert.ok(weather.lightning > 0)
+  assert.ok(!starts.some((s) => s.file.includes('thunder')))
+  weather.update(3)
+  update(0)
+  await setImmediate()
+  update(0)
+  assert.equal(starts.filter((s) => s.file.includes('thunder')).length, 1)
+  weather.cycle()
+  weather.cycle()
+  weather.update(4)
+  update(0)
+  assert.ok(loops.every((s) => s.level() === 0))
+  assert.equal(requests.filter((s) => s.endsWith('/rain.mp3')).length, 1)
+})
+
+test('animal playback holds a single slot until the active clip ends', async (t) => {
+  const { sound, animals, update, starts } = fixture(t)
+  sound.setLevels(0, 1)
+  sound.unlock()
+  animals.push(...populate(0, 0))
+  update(0, 18)
+  update(0, 90)
+  await setImmediate()
+  const voices = () => starts.filter((s) => /gazelle|elephant/.test(s.file))
+  assert.equal(voices().length, 1)
+  update(0, 90)
+  assert.equal(voices().length, 1)
+  voices()[0]!.end()
+  update(0, 16)
+  await setImmediate()
+  assert.equal(voices().length, 1)
+  update(0, 20)
+  await setImmediate()
+  assert.equal(voices().length, 2)
 })

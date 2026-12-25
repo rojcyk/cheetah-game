@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type { Weather } from '../game/weather.ts'
 import { makeTrees } from './trees.ts'
 import { clamp, randomSeed, smooth, TAU } from '../game/math.ts'
 import {
@@ -17,6 +18,33 @@ import {
 import { faded, range, shadowFade, streamOrigin } from './fade.ts'
 import { Grid } from '../game/grid.ts'
 import { Forms, matte, shade, type Vec } from '../models/forms.ts'
+
+const dampSoil = matte.clone()
+
+// Shared displacement for each tree and the shadow it casts.
+function sway<M extends T.Material>(material: M) {
+  const before = material.onBeforeCompile
+  const key = material.customProgramCacheKey()
+  material.customProgramCacheKey = () => key + '-sway'
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer)
+    shader.uniforms.wind = wind
+    shader.vertexShader =
+      'uniform vec2 wind;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+      #include <begin_vertex>
+      vec2 root=(modelMatrix[3].xz+instanceMatrix[3].xz);
+      float treeWave=.55+.19*sin(wind.x*1.9-dot(root,vec2(.31,-.18)))+.16*sin(wind.x*3.1+position.z);
+      float lean=wind.y*treeWave*pow(max(0.,position.y),2.)*.016;
+      mat2 orientation=mat2(normalize(instanceMatrix[0].xz),normalize(instanceMatrix[2].xz));
+      transformed.xz+=vec2(lean,-.28*lean)*orientation;
+    `,
+      )
+  }
+  return material
+}
 
 function surface(area: Region) {
   const sand = new T.Color(0xe5ac70),
@@ -68,7 +96,7 @@ function surface(area: Region) {
       .normalize()
     normals.setXYZ(i, normal.x, normal.y, normal.z)
   }
-  const tile = new T.Mesh(g, matte)
+  const tile = new T.Mesh(g, dampSoil)
   tile.receiveShadow = true
   return tile
 }
@@ -78,6 +106,8 @@ function landscape(scene: T.Scene) {
   const matrix = new T.Matrix4()
   const distant = faded(matte, range.landscape)
   const shadows = shadowFade(range.landscape)
+  const canopy = sway(faded(matte, range.landscape))
+  const canopyShadow = sway(shadowFade(range.landscape))
   return new Grid(
     2,
     (ix, iz) => {
@@ -88,8 +118,8 @@ function landscape(scene: T.Scene) {
       shapes.forEach(({ shape, variant, kind }) => {
         const instances = area.trees.filter((tree) => tree.kind === kind && tree.variant === variant)
         if (!instances.length) return
-        const mesh = new T.InstancedMesh(shape, distant, instances.length)
-        mesh.customDepthMaterial = shadows
+        const mesh = new T.InstancedMesh(shape, canopy, instances.length)
+        mesh.customDepthMaterial = canopyShadow
         instances.forEach((p, index) => {
           matrix.makeRotationY(p.seed).scale(new T.Vector3().setScalar(p.size))
           matrix.setPosition(p.x - area.x, ground(p.x, p.z), p.z - area.z)
@@ -169,19 +199,22 @@ function tuftGeometry(seed: number) {
     normals.setXYZ(i, normals.getX(i) * 0.45, 0.89, normals.getZ(i) * 0.45)
   return geometry
 }
-const wind = { value: 0 }
+const wind = { value: new T.Vector2() }
 const straw = matte.clone()
 straw.onBeforeCompile = (shader) => {
   shader.uniforms.wind = wind
   shader.vertexShader =
-    'uniform float wind;\n' +
+    'uniform vec2 wind;\n' +
     shader.vertexShader.replace(
       '#include <begin_vertex>',
       `
     #include <begin_vertex>
     vec3 loc = modelMatrix[3].xyz + instanceMatrix[3].xyz;
-    float wave = sin(wind*1.6 + loc.x*.84+loc.z*.33) + .43*sin(wind*2.7 + loc.z);
-    transformed.x += wave*.225*max(0.,position.y);
+    float wave=sin(wind.x*1.5-loc.x*.84+loc.z*.33)+.43*sin(wind.x*2.7+loc.z);
+    float bend=wind.y*(.65+.35*wave)+wave*.10;
+    mat2 orientation=mat2(normalize(instanceMatrix[0].xz),normalize(instanceMatrix[2].xz));
+    transformed.xz+=vec2(bend,-.28*bend)*orientation*max(0.,position.y);
+    transformed.y*=1.-min(.41,bend*bend*.25);
 
   `,
     )
@@ -311,9 +344,10 @@ export class Land {
       },
     )
   }
-  update(x: number, z: number, t: number) {
+  update(x: number, z: number, t: number, weather: Weather) {
     streamOrigin.value.set(x, z)
-    wind.value = t
+    wind.value.set(t * 0.7 + weather.flow * 1.63, weather.wind)
+    dampSoil.color.setRGB(1 - weather.wet * 0.36, 1 - weather.wet * 0.24, 1 - weather.wet * 0.11)
     this.terrain.update(cell(x), cell(z), 1)
     this.fields.update(cell(x, fieldSize), cell(z, fieldSize), 1)
   }
