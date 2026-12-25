@@ -12,9 +12,14 @@ export const range = {
 
 // Screen-door coverage on opaque geometry keeps depth, skinning, shadows
 // and intersecting leaves correct, without sorting translucent triangles.
-export function faded<M extends T.Material>(base: M, [near, far]: readonly [number, number]): M {
+export function faded<M extends T.Material>(
+  base: M,
+  [near, far]: readonly [number, number],
+  cameraFade = 0,
+): M {
   const material = base.clone()
-  material.customProgramCacheKey = () => base.customProgramCacheKey() + '-fade-' + near + '-' + far
+  material.customProgramCacheKey = () =>
+    base.customProgramCacheKey() + '-fade-' + near + '-' + far + '-' + cameraFade
   material.onBeforeCompile = (shader, renderer) => {
     base.onBeforeCompile(shader, renderer)
     shader.uniforms.streamOrigin = streamOrigin
@@ -32,6 +37,7 @@ export function faded<M extends T.Material>(base: M, [near, far]: readonly [numb
       #endif
       float streamDistance=distance((modelMatrix*worldSample).xz,streamOrigin);
       streamVisibility=1.-smoothstep(${near.toFixed(1)},${far.toFixed(1)},streamDistance);
+      ${cameraFade ? `streamVisibility *= smoothstep(.32, ${cameraFade.toFixed(2)}, -mvPosition.z);` : ''}
       `,
       )
     shader.fragmentShader =

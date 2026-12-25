@@ -105,8 +105,10 @@ function design(species: Species, male: boolean) {
 }
 const designs = new Map<string, ReturnType<typeof design>>()
 
-const marked = faded(coat, range.wildlife)
-const plain = faded(matte, range.wildlife)
+// Let the camera orbit through a herd without filling the view with the
+// inside of an animal. This near fade does not affect the shadow pass.
+const marked = faded(coat, range.wildlife, 1.5)
+const plain = faded(matte, range.wildlife, 1.5)
 const shadow = shadowFade(range.wildlife)
 
 class AnimalModel {
