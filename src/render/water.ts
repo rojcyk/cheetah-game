@@ -16,7 +16,29 @@ export class Pools {
   })
   private water = new T.MeshBasicMaterial()
   private ponds: T.Mesh[] = []
+  private time = 0
   constructor(scene: T.Scene) {
+    // The projected reflection texture stays anchored to the water plane.
+    // Retain it between updates while the ripple shader animates every frame.
+    const reflect = this.mirror.onBeforeRender.bind(this.mirror)
+    const position = new T.Vector3(),
+      rotation = new T.Quaternion(),
+      lake = new T.Vector3()
+    let last = -Infinity
+    this.mirror.onBeforeRender = (renderer, world, camera, geometry, material, group) => {
+      if (
+        this.time - last < 1 / 24 &&
+        lake.equals(this.mirror.position) &&
+        position.distanceToSquared(camera.position) < 0.6 ** 2 &&
+        Math.abs(rotation.dot(camera.quaternion)) > 0.9995
+      )
+        return
+      reflect(renderer, world, camera, geometry, material, group)
+      last = this.time
+      position.copy(camera.position)
+      rotation.copy(camera.quaternion)
+      lake.copy(this.mirror.position)
+    }
     const material = this.mirror.material
     material.uniforms.roughnessWind = { value: 0 }
     material.uniforms.reflectionAmount = { value: 0 }
@@ -48,6 +70,7 @@ export class Pools {
     }
   }
   update(focus: Point, sky: Sky, t: number, weather: Weather) {
+    this.time = t
     let nearest = 47
     this.mirror.visible = false
     const ix = cell(focus.x, BASIN),

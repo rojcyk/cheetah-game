@@ -26,16 +26,20 @@ Open the local address Vite prints. The game builds its models and scenery proce
 | M | Open the map. Drag to pan, select dry land to set a waypoint, select again to clear it |
 | T | Advance to the next lighting preset |
 | R | Cycle through breeze, rain, storm and strong wind |
-| H | Toggle the interface |
+| H | Temporarily hide or restore the interface |
 | F | Enter or exit fullscreen where the browser supports it |
 | V | Mute or unmute all audio |
-| Esc | Pause, adjust music and effects, or resume |
+| Esc | Pause, adjust the interface or sound, or resume |
 
 The four-corner button at the top right also toggles fullscreen on supported devices. The camera follows your heading on foot and in the saddle. The arrow keys work like WASD. Drag to look around without changing direction. The camera returns behind you as you move.
 
 On a touchscreen, push the left stick forward or back and steer it left or right, drag the scenery to look around, and tap the buttons on the right to toggle sprint, jump, or switch between walking and riding. The pause menu also lets you change the time.
 
-The sprint indicator turns gold when sprint is on. Release the movement keys or stick to stop. Sprint stays selected until you toggle it off. A collision stops you even if you keep pressing forward. Steer or back up to clear the obstacle. You can jump over low rocks, but tree trunks and animals block your path throughout a jump.
+The sprint indicator turns gold when sprint is on. Release the movement keys or stick to stop. Sprint stays selected until you toggle it off. On foot and in the saddle, you can climb the granite ledges without jumping. When you approach a tree, animal or steep bank, movement bends around it where there's room. Steer toward the side you want to pass on.
+
+Following a trail gives the mounted cheetah up to 20% more speed, reaching 6.24 m/s normally or 18 m/s at a sprint. The speed bonus builds as you follow the path and fades as you leave. Only boosted sprints add golden streaks at the edges of the screen and widen the view further. The system's reduced motion setting turns off both effects.
+
+Under **Pause → Interface**, choose whether to display the minimap, controls, top buttons, compass, logo, map name, time and weather, and FPS. The optional FPS counter appears beside the weather and averages rendered frames over about three quarters of a second. If you hide the top buttons, press **Esc** or press and hold the scenery to reopen settings. **Show all** restores every section. The game saves these preferences in local storage when available.
 
 A full day takes 24 minutes of play. The map has no fixed edge. The radar turns with your view, while north stays at the top of the full map. Use **Center on rider** to return from a distant part of the map. You can wade in the shallows around each waterhole.
 
@@ -43,7 +47,7 @@ A full day takes 24 minutes of play. The map has no fixed edge. The radar turns 
 
 The ride begins with a gentle breeze. Fair weather fills about three quarters of play time. Rain, strong wind and occasional thunderstorms last 34–68 seconds each, with a longer fair spell between them. Press **R** or tap the weather beside the clock to try the next condition. Automatic changes resume from there.
 
-Gusts move the grass, treetops, clouds and water. Rain darkens the ground and leaves it damp for a while. During storms, thunder follows each lightning strike after a short delay. Enabling reduced motion on your device turns off lightning flashes.
+Gusts move the grass, treetops, clouds and water. The rider's hair lifts at speed and sways with gusts, turns, jumps and landings. Rain darkens the ground and leaves it damp for a while. During storms, thunder follows each lightning strike after a short delay. Enabling reduced motion on your device turns off lightning flashes.
 
 ## Sound
 
@@ -51,7 +55,7 @@ A key press, click or tap enables audio. The speaker button and V toggle sound. 
 
 The first piece begins after 5–10 seconds of active play with audio enabled. *Far Country*, *Little River*, *After Rain*, *Woven Light*, *Paper Sun* and *Blue Hour* each play once per shuffle, with 15–35 seconds of space between pieces. Pausing, opening the map or switching tabs pauses the soundscape.
 
-Nearby animals call from their position in the world. The first call can come after 4–8 seconds. Wildlife and birds take turns with 7–14 seconds of quiet between calls. Expect longer gaps when few animals are nearby, since each species waits 23–38 seconds before calling again. After about 12 seconds of sprinting or 24 seconds of trotting, the cheetah gives a short growl once the current call finishes. She needs a break of over 1.5 seconds before a new run counts, with at least 36 seconds between growls.
+Nearby animals call from their position in the world. Listen for spotted hyenas cackling on outcrops and the louder roars of active lions. The first call can come after 4–8 seconds. Wildlife and birds take turns with 7–14 seconds of quiet between calls. Expect longer gaps when few animals are nearby, since each species waits 23–38 seconds before calling again. After about 12 seconds of sprinting or 24 seconds of trotting, the cheetah gives a short growl once the current call finishes. She needs a break of over 1.5 seconds before a new run counts, with at least 36 seconds between growls.
 
 ## Vegetation
 
@@ -77,12 +81,12 @@ The world streams in 72 m regions around the player. A 144 m basin can contain a
 
 - `src/game/player.ts` owns the rider, companion, gait, jumping and mounting state.
 - `src/game/navigation.ts` handles animal steering, yielding and player collisions. `weather.ts` coordinates changes in sky, wind, rain, ground moisture and storm sounds.
-- `src/game/terrain.ts` defines elevations, paths, water, trees and rocks. `grid.ts` manages the loaded regions for terrain, ground cover and wildlife.
+- `src/game/terrain.ts` defines elevations, paths, water and trees. `rocks.ts` defines the stone profiles used by both ground sampling and `src/render/outcrops.ts`. `grid.ts` manages the loaded regions for terrain, ground cover and wildlife.
 - `src/game/wildlife.ts` defines species and individual behavior. `herds.ts` coordinates group journeys and escape. Each species has matching proportions and geometry in `src/models/animals.ts`.
-- `src/models/` contains the procedural shapes, coats, articulated rigs and animation. `gallop.ts` samples the stride for the spine and paws. `spine.ts` binds the coat to the moving bones. The rider follows the saddle pose from `cheetah.ts` and uses inverse kinematics to stay in contact with the pommel.
+- `src/models/` contains the procedural shapes, coats, articulated rigs and animation. `gallop.ts` samples the stride for the spine and paws. `spine.ts` binds the coat to the moving bones. The rider follows the saddle pose from `cheetah.ts` and uses inverse kinematics to stay in contact with the pommel. `hair.ts` animates the rider's locks with damped springs.
 - `src/render/` contains the camera, grass, reflections, sky, lights, particles and post-processing. `fade.ts` controls distance fades across the scene, reflections and shadow passes.
 - `src/audio/` controls the Web Audio mix, timing and effects. The browser loads the game audio from `public/audio/`.
-- `src/ui/` contains keyboard and touch input, sound controls, the HUD and the two map views.
+- `src/ui/` contains keyboard and touch input, sound controls, the HUD and the two map views. `visibility.ts` manages the saved interface preferences.
 - `.codex/agents/animal_designer.toml` holds the character art direction and rigging brief. `.codex/agents/savanna_composer.toml` holds the audio direction, research links and mixing guidelines. Both use GPT-6.3 Astra with extra-high reasoning.
 
 After changing a rig, shader or camera, check the scene at midday, sunset and night. Ride through a grass tile boundary, jump, dismount, walk around a tree, and mount again. Check both desktop and narrow touch layouts.

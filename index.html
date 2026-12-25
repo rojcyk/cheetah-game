@@ -13,27 +13,35 @@
     <canvas id="world" aria-label="Acacia, a 3D savanna exploration game"></canvas>
     <div id="hud">
       <header>
-        <img src="/acacia.svg" alt="" />
+        <img id="logo" src="/acacia.svg" alt="" />
         <div>
-          <h1>Acacia</h1>
+          <h1 id="map-name">Acacia</h1>
           <div class="time">
-            <svg id="sun" viewBox="0 0 24 24">
-              <circle cx="12" cy="12" r="5" fill="currentColor" />
-              <path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2.2 2.2m11.6 11.6L20 20M4 20l2.2-2.2M17.8 6.2 20 4" />
-            </svg>
-            <svg id="moon" viewBox="0 0 24 24" hidden>
-              <path d="M10 3A9 9 0 1 0 21 14 8 8 0 0 1 10 3" fill="currentColor" />
-            </svg>
-            <span id="clock"></span><i class="period"></i><span id="period"></span><i></i>
-            <button id="weather" title="Change weather (R)">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path class="wind" d="M3 8h10a3 3 0 1 0-3-3M1 12h18a3 3 0 1 0-2.8-4M5 16h10a3 3 0 1 1-3 3" />
-                <path class="cloud" d="M6 14a4 4 0 0 1 0-8A6 6 0 0 1 17.5 8a3.5 3.5 0 0 1 .5 7" />
-                <path class="rain" d="m9 13-2.5 6m6-4-2.5 6m6-8-2.5 6" />
-                <path class="storm" d="m13 11-4 5h4l-3 6 7-7h-5" />
+            <div id="status">
+              <svg id="sun" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="5" fill="currentColor" />
+                <path
+                  d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2.2 2.2m11.6 11.6L20 20M4 20l2.2-2.2M17.8 6.2 20 4"
+                />
               </svg>
-              <span id="forecast"></span>
-            </button>
+              <svg id="moon" viewBox="0 0 24 24" hidden>
+                <path d="M10 3A9 9 0 1 0 21 14 8 8 0 0 1 10 3" fill="currentColor" />
+              </svg>
+              <span id="clock"></span><i class="period"></i><span id="period"></span><i></i>
+              <button id="weather" title="Change weather (R)">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    class="wind"
+                    d="M3 8h10a3 3 0 1 0-3-3M1 12h18a3 3 0 1 0-2.8-4M5 16h10a3 3 0 1 1-3 3"
+                  />
+                  <path class="cloud" d="M6 14a4 4 0 0 1 0-8A6 6 0 0 1 17.5 8a3.5 3.5 0 0 1 .5 7" />
+                  <path class="rain" d="m9 13-2.5 6m6-4-2.5 6m6-8-2.5 6" />
+                  <path class="storm" d="m13 11-4 5h4l-3 6 7-7h-5" />
+                </svg>
+                <span id="forecast"></span>
+              </button>
+            </div>
+            <span id="fps" hidden>– FPS</span>
           </div>
         </div>
       </header>
@@ -85,32 +93,43 @@
       <section id="pause" role="dialog" aria-modal="true" aria-labelledby="paused" hidden>
         <img alt="" src="/acacia.svg" />
         <h2 id="paused">Paused</h2>
-        <dl>
-          <dt>Forward / back</dt>
-          <dd>W / S</dd>
-          <dt>Steer left / right</dt>
-          <dd>A / D</dd>
-          <dt>Look around</dt>
-          <dd>Drag</dd>
-          <dt>Zoom</dt>
-          <dd>Scroll</dd>
-          <dt>Toggle sprint</dt>
-          <dd>Shift or tap W twice</dd>
-          <dt>Mount or dismount</dt>
-          <dd>E</dd>
-          <dt>Jump while riding</dt>
-          <dd>Space</dd>
-          <dt>Map</dt>
-          <dd>M</dd>
-          <dt>Mute sound</dt>
-          <dd>V</dd>
-          <dt>Hide controls</dt>
-          <dd>H</dd>
-          <dt>Change weather</dt>
-          <dd>R</dd>
-          <dt>Next time of day</dt>
-          <dd>T</dd>
-        </dl>
+        <div class="interface">
+          <div class="options-title">
+            <h3>Interface</h3>
+            <button id="show-all">Show all</button>
+          </div>
+          <div id="visibility"></div>
+          <p id="restore-hint" hidden>Press Esc or press and hold the scenery to reopen settings.</p>
+        </div>
+        <details>
+          <summary>Keyboard controls</summary>
+          <dl>
+            <dt>Forward / back</dt>
+            <dd>W / S</dd>
+            <dt>Steer left / right</dt>
+            <dd>A / D</dd>
+            <dt>Look around</dt>
+            <dd>Drag</dd>
+            <dt>Zoom</dt>
+            <dd>Scroll</dd>
+            <dt>Toggle sprint</dt>
+            <dd>Shift or tap W twice</dd>
+            <dt>Mount or dismount</dt>
+            <dd>E</dd>
+            <dt>Jump while riding</dt>
+            <dd>Space</dd>
+            <dt>Map</dt>
+            <dd>M</dd>
+            <dt>Mute sound</dt>
+            <dd>V</dd>
+            <dt>Hide controls</dt>
+            <dd>H</dd>
+            <dt>Change weather</dt>
+            <dd>R</dd>
+            <dt>Next time of day</dt>
+            <dd>T</dd>
+          </dl>
+        </details>
         <div class="mix">
           <label for="music">Music</label>
           <input type="range" min="0" max="100" value="55" id="music" />

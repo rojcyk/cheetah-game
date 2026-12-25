@@ -16,14 +16,22 @@ import type { Player } from '../game/player.ts'
 
 const radius = 158
 const ink = '#4d371f'
-function paper(ix: number, iz: number) {
+const tileSize = REGION * 3
+const palette = [
+  [44, 117, 129],
+  [76, 149, 150],
+  [240, 205, 136],
+  [171, 156, 88],
+  [201, 162, 94],
+] as const
+
+function paper(ix: number, iz: number, map: HTMLCanvasElement, image: ImageData) {
   const area = region(ix, iz)
-  const map = document.createElement('canvas')
-  const s = (map.width = map.height = REGION * 3)
+  const s = tileSize
   const ctx = map.getContext('2d')!
+  ctx.resetTransform()
   const rand = randomSeed(seedAt(ix, iz, 918))
   const px = s / REGION
-  const image = ctx.createImageData(s, s)
   for (let i = 0; i < s * s; i++) {
     const x = area.x + ((i % s) + 0.5 - s / 2) / px,
       z = area.z + (Math.floor(i / s) + 0.5 - s / 2) / px
@@ -33,16 +41,7 @@ function paper(ix: number, iz: number) {
       0.5 * Math.sin(0.53 * x + z * 0.44) +
       Math.sin(0.19 * x - 0.14 * z)
     const tint = rand() * 17 - 9 + v * 5
-    const [r, g, b] =
-      d < 0.97
-        ? [44, 117, 129]
-        : d < 1.014
-          ? [76, 149, 150]
-          : d < 1.071
-            ? [240, 205, 136]
-            : d < 1.23
-              ? [171, 156, 88]
-              : [201, 162, 94]
+    const [r, g, b] = palette[d < 0.97 ? 0 : d < 1.014 ? 1 : d < 1.071 ? 2 : d < 1.23 ? 3 : 4]
     const wet = d > 1.23 ? moisture(x, z) : 0
     image.data[4 * i] = r + tint - wet * 18
     image.data[4 * i + 1] = g + tint + 4 * wet
@@ -106,7 +105,6 @@ function paper(ix: number, iz: number) {
       ctx.fill()
     }
   }
-  return map
 }
 function disc(ctx: CanvasRenderingContext2D, r: number, fill: string, stroke: string, width = 1) {
   ctx.fillStyle = fill
@@ -130,11 +128,14 @@ function marker(ctx: CanvasRenderingContext2D, x: number, z: number) {
 
 export class Atlas {
   private tiles = new Map<string, HTMLCanvasElement>()
+  private pixels = new ImageData(tileSize, tileSize)
   private center?: Point
   private wet = false
   private radar = document.querySelector<HTMLCanvasElement>('#radar')!
   private chart = document.querySelector<HTMLCanvasElement>('#chart')!
   private compass = document.querySelector<HTMLCanvasElement>('#compass')!
+  private hud = document.getElementById('hud')!
+  private mini = document.getElementById('mini')!
   private hint = document.querySelector<HTMLElement>('#waypoint')!
   private goal?: Point
   constructor() {
@@ -181,8 +182,16 @@ export class Atlas {
         const key = cellKey(ix, iz)
         let tile = this.tiles.get(key)
         if (!tile) {
-          if (this.tiles.size >= 64) this.tiles.delete(this.tiles.keys().next().value!)
-          tile = paper(ix, iz)
+          // Repaint the oldest canvas in place once the atlas is full.
+          if (this.tiles.size >= 64) {
+            const oldest = this.tiles.keys().next().value!
+            tile = this.tiles.get(oldest)!
+            this.tiles.delete(oldest)
+          } else {
+            tile = document.createElement('canvas')
+            tile.width = tile.height = tileSize
+          }
+          paper(ix, iz, tile, this.pixels)
           this.tiles.set(key, tile)
         }
         const size = REGION * scale
@@ -194,6 +203,13 @@ export class Atlas {
   update(player: Player, yaw: number, large: boolean) {
     const focus = player.focus
     if (this.goal && distance(focus, this.goal) < 2) this.goal = undefined
+    if (!large) {
+      this.center = undefined
+      this.wet = false
+      if (this.hud.hidden) return
+      if (!this.compass.hidden) this.drawCompass(focus, yaw)
+      if (this.mini.hidden) return
+    }
     const ctx = (large ? this.chart : this.radar).getContext('2d')!
     const scale = large ? 180 / radius : 180 / 32
     const heading = large ? 0 : yaw
@@ -208,10 +224,6 @@ export class Atlas {
       ctx.clip()
     }
     ctx.rotate(heading)
-    if (!large) {
-      this.center = undefined
-      this.wet = false
-    }
     const center = large ? (this.center ??= { x: focus.x, z: focus.z }) : focus
     ctx.translate(-center.x * scale, -center.z * scale)
     this.paint(ctx, center, large ? radius : 32, scale)
@@ -270,7 +282,6 @@ export class Atlas {
       ctx.textAlign = 'center'
       ctx.fillStyle = '#fff0c1'
       ctx.fillText('N', 0, 9)
-      this.drawCompass(focus, yaw)
     } else {
       ctx.fillStyle = ink
       ctx.font = 'bold 11px Georgia'

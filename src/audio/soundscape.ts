@@ -101,6 +101,7 @@ function createMix() {
   let rain: ReturnType<typeof ambience> | undefined
   let wind: ReturnType<typeof ambience> | undefined
   let thunder: Promise<AudioBuffer | undefined> | undefined
+  const thunderVolume = bus(nature, 0.3)
   let lastThunder: number | undefined
   const weatherMix = (weather: Weather) => {
     if (weather.wind > 0.2) wind ??= ambience(context, nature, 'wind', 18)
@@ -114,7 +115,8 @@ function createMix() {
         const hit = context.createBufferSource()
         hit.buffer = buffer
         hit.playbackRate.value = 0.93 + Math.random() * 0.14
-        hit.connect(bus(nature, 0.3))
+        hit.connect(thunderVolume)
+        hit.onended = () => hit.disconnect()
         hit.start()
       })
     }
@@ -189,6 +191,7 @@ export class Soundscape {
     source.buffer = buffer
     source.connect(music)
     source.onended = () => {
+      source.disconnect()
       this.rest = 15 + Math.random() * 20
     }
     source.start()

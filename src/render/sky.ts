@@ -150,6 +150,8 @@ export class Sky {
   private ridges = [350, 398, 460].map((r, i) => mountainRange(r, i, this.fog.color))
   constructor(scene: T.Scene) {
     scene.fog = this.fog
+    // Let opaque scenery fill depth before shading the procedural clouds.
+    this.sky.renderOrder = 1
     const key = this.sunLight
     key.castShadow = true
     key.shadow.mapSize.set(2048, 2048)

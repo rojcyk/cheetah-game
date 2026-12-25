@@ -26,6 +26,7 @@ async function start() {
   const player = new Player()
   const clock = new DayClock()
   const weather = new Weather()
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const wildlife = new Wildlife()
   const sky = new Sky(scene)
   const atmosphere = new Atmosphere(scene)
@@ -67,12 +68,12 @@ async function start() {
       }
       weather.update(dt)
       elapsed += dt
-      view.update(player, dt)
+      view.update(player, dt, reducedMotion.matches ? 0 : player.trailEffect)
       dirty = true
     }
     if (dirty) {
       const focus = player.focus
-      rider.update(player, cat.update(player, elapsed), elapsed)
+      rider.update(player, cat.update(player, elapsed), elapsed, weather.wind)
       fauna.update(wildlife.animals, focus, elapsed)
       land.update(focus.x, focus.z, elapsed, weather)
       sky.update(clock.hour, view.camera, focus, weather)
@@ -80,7 +81,8 @@ async function start() {
         audio.update(player, sky.day, dt, { weather, animals: wildlife.animals, yaw: view.yaw })
       water.update(focus, sky, elapsed, weather)
       atmosphere.update(player, sky.day, elapsed, dt, weather)
-      film.render(scene, view.camera, sky)
+      film.render(scene, view.camera, sky, elapsed, reducedMotion.matches ? 0 : player.trailEffect)
+      controls.recordFrame(now)
       dirty = false
     }
     if (now > nextDraw) {

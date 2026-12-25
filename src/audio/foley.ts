@@ -44,7 +44,11 @@ export class Foley {
     source.connect(gain)
     gain.connect(this.movement)
     this.voices++
-    source.onended = () => this.voices--
+    source.onended = () => {
+      source.disconnect()
+      gain.disconnect()
+      this.voices--
+    }
     source.start(context.currentTime + delay, start + duration * variant, duration)
   }
 

@@ -69,7 +69,7 @@ export class CallScheduler {
     let caller: Animal | undefined
     for (const a of animals) {
       const kind = a.herd.species
-      if (!this.available(kind) || a.action === 'rest' || a.action === 'stalk') continue
+      if (!this.available(kind) || a.action === 'stalk' || (a.action === 'rest' && kind !== 'hyena')) continue
       const d = distance(a, player.focus)
       if (d > reach[kind] * 0.9) continue
       const interest = a.action === 'alert' || a.action === 'flee' ? 1.5 : 1
@@ -99,8 +99,8 @@ export class CallScheduler {
 export function spatialCall(singer: Species, origin: Point, focus: Point, yaw: number) {
   const d = distance(origin, focus)
   const right = (origin.x - focus.x) * Math.cos(yaw) - (origin.z - focus.z) * Math.sin(yaw)
-  const level =
-    (singer === 'gazelle' || singer === 'giraffe' ? 0.18 : 0.26) * (1 - smooth(3, reach[singer], d))
+  const gain = singer === 'lion' ? 0.52 : singer === 'gazelle' || singer === 'giraffe' ? 0.18 : 0.26
+  const level = gain * (1 - smooth(3, reach[singer], d))
   return { level, pan: clamp(right / Math.max(3, d), -0.88, 0.88) }
 }
 
@@ -165,6 +165,7 @@ export class AnimalVoices {
     source.connect(this.volume)
     this.current = call
     source.onended = () => {
+      source.disconnect()
       this.current = undefined
       this.scheduler.end()
     }

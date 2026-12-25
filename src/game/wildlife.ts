@@ -183,7 +183,7 @@ export function populate(ix: number, iz: number) {
       if (herd.lake) p = shore(herd, herd.lake, spread * (elephant ? 0.34 : 0.22), elephant ? 1.048 : 1.074)
       const position = herd.positions?.[i]
       if (position) p = { ...position }
-      if (!predator) move(p, 0, 0, 0)
+      if (!predator) move(p, 0, 0)
       confine(p, 0.98)
       const yaw = herd.lake
         ? drinkFacing(p, herd.lake, herd.species)

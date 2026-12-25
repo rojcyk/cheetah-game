@@ -1,11 +1,13 @@
 import * as T from 'three'
 import type { Weather } from '../game/weather.ts'
 import { makeTrees } from './trees.ts'
+import { outcropMesh, graniteMaterial } from './outcrops.ts'
 import { clamp, randomSeed, smooth, TAU } from '../game/math.ts'
 import {
   cell,
   moisture,
   ground,
+  soil,
   lakeDistance,
   rockCover,
   region,
@@ -17,7 +19,7 @@ import {
 } from '../game/terrain.ts'
 import { faded, range, shadowFade, streamOrigin } from './fade.ts'
 import { Grid } from '../game/grid.ts'
-import { Forms, matte, shade, type Vec } from '../models/forms.ts'
+import { Forms, matte, type Vec } from '../models/forms.ts'
 
 const dampSoil = matte.clone()
 
@@ -46,7 +48,16 @@ function sway<M extends T.Material>(material: M) {
   return material
 }
 
-function surface(area: Region) {
+const resolution = 96
+function terrainPlane() {
+  const plane = new T.PlaneGeometry(REGION, REGION, resolution, resolution)
+  plane.rotateX(-Math.PI / 2)
+  const count = plane.getAttribute('position').count
+  plane.setAttribute('color', new T.BufferAttribute(new Float32Array(count * 3), 3))
+  return plane
+}
+
+function surface(area: Region, g: T.PlaneGeometry) {
   const sand = new T.Color(0xe5ac70),
     path = new T.Color(0xd99c61)
   const yellow = new T.Color(0xb18742),
@@ -54,11 +65,8 @@ function surface(area: Region) {
     stone = new T.Color(0x92644b)
   const grassland = new T.Color(0x77953a),
     clay = new T.Color(0xcf8c52)
-  const resolution = 96
-  const g = new T.PlaneGeometry(REGION, REGION, resolution, resolution)
-  g.rotateX(-Math.PI / 2)
   const pos = g.getAttribute('position')
-  const colors = new T.BufferAttribute(new Float32Array(pos.count * 3), 3)
+  const colors = g.getAttribute('color')
   const c = new T.Color()
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i) + area.x,
@@ -79,23 +87,28 @@ function surface(area: Region) {
       .lerp(stone, rockCover(x, z))
       .multiplyScalar(0.86 + 0.24 * jitter)
     colors.setXYZ(i, c.r, c.g, c.b)
-    pos.setY(i, ground(x, z) - 0.014)
+    pos.setY(i, soil(x, z) - 0.014)
   }
-  g.setAttribute('color', colors)
-  g.computeVertexNormals()
-  // One-sided triangle normals would leave a line at the tile boundaries.
+  pos.needsUpdate = colors.needsUpdate = true
+  g.boundingSphere = null
+  // Use the heights already in the grid. Shared boundaries take samples
+  // from both sides so the lighting meets exactly on adjoining tiles.
   const normals = g.getAttribute('normal'),
-    step = REGION / resolution
+    step = REGION / resolution,
+    row = resolution + 1
   const normal = new T.Vector3()
   for (let i = 0; i < pos.count; i++) {
-    if (Math.abs(pos.getX(i)) < REGION / 2 && Math.abs(pos.getZ(i)) < REGION / 2) continue
-    const x = pos.getX(i) + area.x,
-      z = pos.getZ(i) + area.z
-    normal
-      .set(ground(x - step, z) - ground(x + step, z), step * 2, ground(x, z - step) - ground(x, z + step))
-      .normalize()
+    if (Math.abs(pos.getX(i)) < REGION / 2 && Math.abs(pos.getZ(i)) < REGION / 2) {
+      normal.set(pos.getY(i - 1) - pos.getY(i + 1), step * 2, pos.getY(i - row) - pos.getY(i + row))
+    } else {
+      const x = pos.getX(i) + area.x,
+        z = pos.getZ(i) + area.z
+      normal.set(soil(x - step, z) - soil(x + step, z), step * 2, soil(x, z - step) - soil(x, z + step))
+    }
+    normal.normalize()
     normals.setXYZ(i, normal.x, normal.y, normal.z)
   }
+  normals.needsUpdate = true
   const tile = new T.Mesh(g, dampSoil)
   tile.receiveShadow = true
   return tile
@@ -103,8 +116,9 @@ function surface(area: Region) {
 
 function landscape(scene: T.Scene) {
   const shapes = makeTrees()
+  const planes: T.PlaneGeometry[] = []
   const matrix = new T.Matrix4()
-  const distant = faded(matte, range.landscape)
+  const distant = faded(graniteMaterial(), range.landscape)
   const shadows = shadowFade(range.landscape)
   const canopy = sway(faded(matte, range.landscape))
   const canopyShadow = sway(shadowFade(range.landscape))
@@ -114,7 +128,7 @@ function landscape(scene: T.Scene) {
       const area = region(ix, iz)
       const group = new T.Group()
       group.position.set(area.x, 0, area.z)
-      group.add(surface(area))
+      group.add(surface(area, planes.pop() ?? terrainPlane()))
       shapes.forEach(({ shape, variant, kind }) => {
         const instances = area.trees.filter((tree) => tree.kind === kind && tree.variant === variant)
         if (!instances.length) return
@@ -126,20 +140,12 @@ function landscape(scene: T.Scene) {
           mesh.setMatrixAt(index, matrix)
         })
         mesh.castShadow = mesh.receiveShadow = true
+        mesh.computeBoundingBox()
         group.add(mesh)
       })
-      if (area.rocks.length) {
+      if (area.kopje) {
         const rand = randomSeed(seedAt(ix, iz, 85))
-        const boulders = new Forms()
-        for (const p of area.rocks) {
-          boulders.oval(
-            [p.x - area.x, ground(p.x, p.z) - 0.09, p.z - area.z],
-            [p.radius, p.height, p.radius * 0.92],
-            shade(0x97644b, rand() * 0.59 + 0.64),
-            1,
-            [rand() * 0.3, rand() * TAU, rand() * 0.3],
-          )
-        }
+        const boulders = outcropMesh(area.kopje, area.x, area.z, rand)
         boulders.build(group, distant).customDepthMaterial = shadows
       }
       scene.add(group)
@@ -148,8 +154,11 @@ function landscape(scene: T.Scene) {
     (group) => {
       group.removeFromParent()
       for (const child of group.children) {
-        // Only dispose per-cell data. Trunks and canopies share templates.
+        // Refill terrain buffers, retire per-cell instances and release
+        // unique rock geometry. Trunks and canopies share templates.
         if (child instanceof T.InstancedMesh) child.dispose()
+        else if (child instanceof T.Mesh && child.geometry instanceof T.PlaneGeometry)
+          planes.push(child.geometry)
         else if (child instanceof T.Mesh) child.geometry.dispose()
       }
     },
@@ -157,6 +166,22 @@ function landscape(scene: T.Scene) {
 }
 
 const fieldSize = 18
+// Cull entire batches only after their last vertex has faded. The margin
+// includes foliage bending in gusts and plants overhanging a field edge.
+function withinRange(
+  x: number,
+  z: number,
+  left: number,
+  right: number,
+  near: number,
+  far: number,
+  radius: number,
+) {
+  const dx = Math.max(left - x, 0, x - right)
+  const dz = Math.max(near - z, 0, z - far)
+  return dx * dx + dz * dz < radius * radius
+}
+
 function tuftGeometry(seed: number) {
   const rand = randomSeed(seed)
   const f = new Forms()
@@ -222,51 +247,97 @@ straw.onBeforeCompile = (shader) => {
 }
 
 const blades = faded(straw, range.groundCover)
-const pebbles = faded(matte, range.groundCover)
+const details = faded(matte, range.groundCover)
 const detailShadow = shadowFade(range.groundCover)
 
-function aloe(f: Forms, x: number, y: number, z: number, scale: number, rand: () => number) {
+function aloeGeometry() {
+  const rand = randomSeed(916)
+  const f = new Forms()
   for (let i = 0; i < 18; i++) {
     const a = i * 2.4,
-      r = (0.18 + rand() * 0.44) * scale,
-      w = 0.084 * scale
-    const h = (0.22 + 0.23 * rand()) * scale + 0.32 * (scale - r)
+      r = 0.18 + rand() * 0.44
+    const h = 0.22 + 0.23 * rand() + 0.32 * (1 - r)
     const c = Math.cos(a),
       s = Math.sin(a)
-    const tip: Vec = [x + c * r, y + h, z + s * r]
-    const root: Vec = [x, y - 0.041, z]
-    const mid: Vec = [x + c * r * 0.33, y + h * 0.63, z + s * r * 0.33]
+    const tip: Vec = [c * r, h, s * r]
+    const root: Vec = [0, -0.041, 0]
+    const mid: Vec = [c * r * 0.33, h * 0.63, s * r * 0.33]
     for (const side of [-1, 1]) {
-      const edge: Vec = [mid[0] + s * w * side, mid[1] - 0.06 * scale, mid[2] - c * w * side]
+      const edge: Vec = [mid[0] + s * 0.084 * side, mid[1] - 0.06, mid[2] - c * 0.084 * side]
       const tint = side === 1 ? 0x869e39 : 0x557331
       f.tri(root, edge, mid, 0x535125, tint, tint)
       f.tri(mid, edge, tip, tint, tint, 0xc0be52)
     }
   }
+  return f.geometry()
 }
 
-// Reuse a fixed grid of grass buffers as the player crosses the plains.
+function flowerGeometry() {
+  const f = new Forms()
+  f.rod([0, 0, 0], [0, 0.38, 0], 0.009, 0.008, 0x668540, 3)
+  f.oval([0, 0.38, 0], [0.058, 0.038, 0.057], 0xffffff, 0)
+  return f.geometry()
+}
+
+// Each field owns a small, fixed block of transforms and colours. The
+// underlying vertex data is shared across the whole streaming window.
+const tuft = tuftGeometry(143)
+const aloe = aloeGeometry()
+const flower = flowerGeometry()
+const pebble = new Forms()
+pebble.oval([0, 0, 0], [1, 1, 1], 0xffffff, 0)
+const stone = pebble.geometry()
+const strawTint = new T.Color(0xfff4dd),
+  leafTint = new T.Color(0x96bf60)
+const stoneTint = new T.Color(0xad7951)
+const gold = new T.Color(0xffc329),
+  coral = new T.Color(0xff6634)
+
+class Patch extends T.InstancedMesh {
+  constructor(shape: T.BufferGeometry, capacity: number) {
+    super(shape, shape === tuft ? blades : details, capacity)
+    this.receiveShadow = true
+    this.castShadow = shape !== tuft
+    this.customDepthMaterial = detailShadow
+    this.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    this.count = 0
+  }
+
+  plant(matrix: T.Matrix4, tint?: T.Color) {
+    if (this.count === this.instanceMatrix.count) return
+    if (tint) this.setColorAt(this.count, tint)
+    this.setMatrixAt(this.count++, matrix)
+  }
+
+  refresh() {
+    this.visible = this.count > 0
+    this.instanceMatrix.needsUpdate = true
+    if (this.instanceColor) this.instanceColor.needsUpdate = true
+    this.boundingSphere = null
+  }
+}
+
 class Field {
-  mesh: T.InstancedMesh
-  detail: T.Mesh
-  constructor(scene: T.Scene, shape: T.BufferGeometry) {
-    this.mesh = new T.InstancedMesh(shape, blades, 1270)
-    this.mesh.receiveShadow = true
-    this.detail = new T.Mesh(new T.BufferGeometry(), pebbles)
-    this.detail.customDepthMaterial = detailShadow
-    this.detail.receiveShadow = this.detail.castShadow = true
-    scene.add(this.mesh, this.detail)
+  readonly root = new T.Group()
+  private grass = new Patch(tuft, 1270)
+  private flowers = new Patch(flower, 320)
+  private plants = new Patch(aloe, 40)
+  private stones = new Patch(stone, 256)
+  private patches = [this.grass, this.flowers, this.plants, this.stones]
+
+  constructor(scene: T.Scene) {
+    this.root.add(...this.patches)
+    scene.add(this.root)
   }
   fill(ix: number, iz: number) {
     const rand = randomSeed(seedAt(ix, iz, 71))
     const ox = ix * fieldSize,
       oz = iz * fieldSize
-    this.mesh.position.set(ox, 0, oz)
-    this.detail.position.copy(this.mesh.position)
-    const f = new Forms(),
-      m = new T.Matrix4(),
-      scale = new T.Vector3()
-    let count = 0
+    this.root.position.set(ox, 0, oz)
+    for (const patch of this.patches) patch.count = 0
+    const m = new T.Matrix4(),
+      scale = new T.Vector3(),
+      tint = new T.Color()
     for (let i = 0; i < 1270; i++) {
       const x = (ix + rand() - 0.5) * fieldSize,
         z = (iz + rand() - 0.5) * fieldSize
@@ -288,38 +359,36 @@ class Field {
         m.makeRotationY(rand() * TAU)
           .scale(scale.set(size, h, size))
           .setPosition(x - ox, y - 0.018, z - oz)
-        const tint = new T.Color(0xfff4dd).lerp(new T.Color(0x96bf60), clamp(green, 0, 1))
-        this.mesh.setColorAt(count, tint.multiplyScalar(0.85 + rand() * 0.47))
-        this.mesh.setMatrixAt(count++, m)
+        tint.copy(strawTint).lerp(leafTint, clamp(green, 0, 1))
+        this.grass.plant(m, tint.multiplyScalar(0.85 + rand() * 0.47))
       }
-      if (rand() < 0.009 && h > 0.35) aloe(f, x - ox, y, z - oz, 0.72 + rand() * 0.98, rand)
+      if (rand() < 0.009 && h > 0.35) {
+        const size = 0.72 + rand() * 0.98
+        m.makeRotationY(rand() * TAU)
+          .scale(scale.setScalar(size))
+          .setPosition(x - ox, y, z - oz)
+        this.plants.plant(m)
+      }
       if (rand() < 0.016 && h > 0.26) {
-        const tint = rand() < 0.63 ? 0xffc329 : 0xff6634
+        const colour = rand() < 0.63 ? gold : coral
         for (let j = 0; j < 8; j++) {
           const bx = x - ox + rand() * 0.74,
-            bz = z - oz + rand() * 0.71,
-            by = y + 0.19 + rand() * 0.29
-          f.rod([bx, y - 0.04, bz], [bx, by, bz], 0.009, 0.008, 0x67642a, 3)
-          f.oval([bx, by, bz], [0.058, 0.038, 0.057], tint, 0)
+            bz = z - oz + rand() * 0.71
+          m.makeScale(1, (0.23 + rand() * 0.29) / 0.38, 1).setPosition(bx, y - 0.04, bz)
+          this.flowers.plant(m, colour)
         }
       }
-      if (rand() < (trail < 0 ? 0.29 : 0.043)) {
+      if (rand() < (trail < 0 ? 0.29 : 0.043) && !rockCover(x, z)) {
         const size = trail < 0 ? 0.022 + rand() ** 3 * 0.087 : 0.07 + rand() ** 3 * 0.35
-        f.oval(
-          [x - ox, y + 0.004, z - oz],
-          [size, size * (0.21 + rand() * 0.48), size * 0.69],
-          shade(0xad7951, 0.51 + rand() * 0.87),
-          0,
-          [0, rand() * TAU, 0],
-        )
+        scale.set(size, size * (0.21 + rand() * 0.48), size * 0.69)
+        tint.copy(stoneTint).multiplyScalar(0.51 + rand() * 0.87)
+        m.makeRotationY(rand() * TAU)
+          .scale(scale)
+          .setPosition(x - ox, y + 0.004, z - oz)
+        this.stones.plant(m, tint)
       }
     }
-    this.mesh.count = count
-    this.mesh.instanceMatrix.needsUpdate = true
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true
-    this.mesh.computeBoundingSphere()
-    this.detail.geometry.dispose()
-    this.detail.geometry = f.geometry()
+    for (const patch of this.patches) patch.refresh()
   }
 }
 
@@ -328,18 +397,16 @@ export class Land {
   private fields: Grid<Field>
   constructor(scene: T.Scene) {
     this.terrain = landscape(scene)
-    const geometry = tuftGeometry(143)
     const spare: Field[] = []
     this.fields = new Grid(
       3,
       (ix, iz) => {
-        const field = spare.pop() ?? new Field(scene, geometry)
+        const field = spare.pop() ?? new Field(scene)
         field.fill(ix, iz)
-        field.mesh.visible = field.detail.visible = true
         return field
       },
       (field) => {
-        field.mesh.visible = field.detail.visible = false
+        field.root.visible = false
         spare.push(field)
       },
     )
@@ -350,5 +417,32 @@ export class Land {
     dampSoil.color.setRGB(1 - weather.wet * 0.36, 1 - weather.wet * 0.24, 1 - weather.wet * 0.11)
     this.terrain.update(cell(x), cell(z), 1)
     this.fields.update(cell(x, fieldSize), cell(z, fieldSize), 1)
+    for (const tile of this.terrain.values()) {
+      for (const batch of tile.children) {
+        if (!(batch instanceof T.InstancedMesh)) continue
+        const { min, max } = batch.boundingBox!
+        batch.visible = withinRange(
+          x - tile.position.x,
+          z - tile.position.z,
+          min.x,
+          max.x,
+          min.z,
+          max.z,
+          range.landscape[1] + 5,
+        )
+      }
+    }
+    const r = fieldSize / 2
+    for (const { root } of this.fields.values()) {
+      root.visible = withinRange(
+        x - root.position.x,
+        z - root.position.z,
+        -r,
+        r,
+        -r,
+        r,
+        range.groundCover[1] + 2,
+      )
+    }
   }
 }

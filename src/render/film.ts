@@ -20,11 +20,31 @@ const bloom = `
     }
     gl_FragColor=vec4(glow*.187,1.);
   }`
+const grain = `
+  float grain(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711056,.00583715))));}
+`
+// Light shafts carry the same low-frequency detail as the bloom texture.
+// Accumulate them there, reusing the first blur target once its work is done.
+const shafts = `
+  varying vec2 vUv;
+  uniform sampler2D bloom;
+  uniform vec2 source;
+  uniform float sunlight;
+  ${grain}
+  void main(){
+    vec2 delta=(source-vUv)*(.924/32.);
+    vec2 at=vUv+grain(gl_FragCoord.xy)*delta;
+    vec3 rays=vec3(0.);
+    for(int i=0;i<32;i++) {
+      rays+=min(texture2D(bloom,at).rgb,vec3(2.))*float(32-i)/528.;
+      at+=delta;
+    }
+    gl_FragColor=vec4(texture2D(bloom,vUv).rgb+sunlight*rays*(.147/.18),1.);
+  }`
 const grade = `
   varying vec2 vUv;
   uniform sampler2D frame, bloom;
-  uniform vec2 source;
-  uniform float sunlight;
+  uniform float boost, time;
   uniform sampler2D depth;
   uniform vec2 texel, clipRange;
   float linearZ(vec2 uv) {return clipRange.x/(1.-(1.-clipRange.x/clipRange.y)*texture2D(depth,uv).r);}
@@ -32,17 +52,10 @@ const grade = `
     float dz=center-linearZ(uv);
     return clamp(dz*22.,-1.,1.)*(1.-smoothstep(.095,.58,abs(dz)));
   }
-  float grain(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711056,.00583715))));}
+  ${grain}
   void main(){
     vec3 c=texture2D(frame,vUv).rgb;
     vec3 glow=texture2D(bloom,vUv).rgb;
-    vec2 delta=(source-vUv)*.042;
-    vec2 at=vUv+grain(gl_FragCoord.xy)*delta;
-    vec3 rays=vec3(0.);
-    for(int i=0;i<22;i++) {
-      rays+=min(texture2D(bloom,at).rgb,vec3(2.))*float(22-i)/253.;
-      at+=delta;
-    }
     float center=linearZ(vUv);
     if(center<42.) {
       float ao=0.;
@@ -54,8 +67,24 @@ const grade = `
       }
       c*=1.-min(.53,ao*.055)*(1.-smoothstep(20.,42.,center));
     }
-    c+=glow*.18+sunlight*rays*.147;
+    c+=glow*.18;
     vec2 d=vUv-.5;
+    if(boost>.001 && distance(d,vec2(0.,.04))>.29) {
+      vec2 ray = d-vec2(0.,.04);
+      float edge = smoothstep(.29,.57,length(ray));
+      vec2 drift = ray*.009*boost*edge;
+      vec3 smear = texture2D(frame,vUv-drift).rgb+texture2D(frame,vUv-2.*drift).rgb+texture2D(frame,vUv-3.*drift).rgb;
+      c=mix(c,smear/3.,boost*edge*.43);
+      // Short, tapered sunlit trails flow outwards in the periphery.
+      float angle=(atan(ray.y,ray.x)+3.141593)*36.92395;
+      float seed=fract(sin(floor(angle)*78.233)*43758.54);
+      float radius=length(ray);
+      float head=fract(seed*58.+time*(1.3+seed*1.6))*.68+.2;
+      float tail = (head-radius)/(.075+.18*seed);
+      float shape=smoothstep(0.,.26,tail)*(1.-smoothstep(.26,1.,tail));
+      float streak=1.-smoothstep(.012,.11,abs(fract(angle)-.5)*(.5+tail*tail));
+      c+=vec3(1.,.79,.48)*boost*edge*shape*streak*.56*smoothstep(.33,.9,seed);
+    }
     c*=1.02-.65*dot(d,d);
     // Filmic shoulder, cool shadow tint and a fine screen-space dither.
     c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);
@@ -85,6 +114,15 @@ export class Film {
       cutoff: { value: 0.7 },
     },
   })
+  private rays = new T.ShaderMaterial({
+    vertexShader,
+    fragmentShader: shafts,
+    uniforms: {
+      bloom: { value: this.vertical.texture },
+      source: { value: new T.Vector2() },
+      sunlight: { value: 1 },
+    },
+  })
   private finish = new T.ShaderMaterial({
     vertexShader,
     fragmentShader: grade,
@@ -94,8 +132,8 @@ export class Film {
       clipRange: { value: new T.Vector2() },
       depth: { value: this.hdr.depthTexture },
       texel: { value: new T.Vector2() },
-      source: { value: new T.Vector2() },
-      sunlight: { value: 1 },
+      boost: { value: 0 },
+      time: { value: 0 },
     },
   })
   private quad = new T.Mesh(new T.PlaneGeometry(2, 2), this.blur)
@@ -121,7 +159,7 @@ export class Film {
     this.horizontal.setSize(Math.ceil(w / 4), Math.ceil(h / 4))
     this.vertical.setSize(this.horizontal.width, this.horizontal.height)
   }
-  render(scene: T.Scene, camera: T.PerspectiveCamera, sky: Sky) {
+  render(scene: T.Scene, camera: T.PerspectiveCamera, sky: Sky, time: number, boost: number) {
     const r = this.renderer
     r.setRenderTarget(this.hdr)
     r.render(scene, camera)
@@ -138,10 +176,19 @@ export class Film {
     r.setRenderTarget(this.vertical)
     r.render(this.quad, this.screen)
     const projected = sky.sun.clone().add(camera.position).project(camera)
+    const sunlight = projected.z < 1 && sky.sun.y > 0 ? sky.day * sky.sunVisibility : 0
+    if (sunlight > 0) {
+      this.rays.uniforms.source!.value.set(projected.x * 0.5 + 0.5, projected.y * 0.5 + 0.5)
+      this.rays.uniforms.sunlight!.value = sunlight
+      this.quad.material = this.rays
+      r.setRenderTarget(this.horizontal)
+      r.render(this.quad, this.screen)
+    }
     const u = this.finish.uniforms
+    u.bloom!.value = sunlight > 0 ? this.horizontal.texture : this.vertical.texture
+    u.time!.value = time
+    u.boost!.value = boost
     u.clipRange!.value.set(camera.near, camera.far)
-    u.source!.value.set(projected.x * 0.5 + 0.5, projected.y * 0.5 + 0.5)
-    u.sunlight!.value = projected.z < 1 && sky.sun.y > 0 ? sky.day * sky.sunVisibility : 0
     this.quad.material = this.finish
     r.setRenderTarget(null)
     r.render(this.quad, this.screen)

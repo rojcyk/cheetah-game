@@ -59,3 +59,29 @@ test('rider follows the moving saddle and stays connected through a banked strid
     }
   }
 })
+
+test('the hair stays rooted and responds to riding speed and crosswinds', () => {
+  const rider = new Rider(),
+    cat = new Cheetah(),
+    p = new Player()
+  p.cat.yaw = 0
+  const mesh = rider.root.getObjectByProperty('isSkinnedMesh', true)
+  assert.ok(mesh instanceof T.SkinnedMesh)
+  const root = mesh.skeleton.bones[1]!
+  const anchor = root.position.clone()
+  let t = 0
+  function pose(speed: number, wind: number) {
+    p.cat.speed = speed
+    for (let i = 0; i < 60; i++) {
+      t += 1 / 60
+      rider.update(p, cat.update(p, t), t, wind)
+    }
+    assert.ok(root.position.equals(anchor))
+    return root.rotation.clone()
+  }
+  const rest = pose(0, 0)
+  assert.ok(pose(15, 0).x < rest.x - 0.2)
+  assert.ok(pose(0, 1).z > rest.z + 0.15)
+  const calm = pose(0, 0)
+  assert.ok(Math.abs(calm.x - rest.x) < 0.03 && Math.abs(calm.z - rest.z) < 0.03)
+})

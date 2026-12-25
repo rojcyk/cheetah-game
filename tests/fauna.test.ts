@@ -6,6 +6,24 @@ import { Fauna } from '../src/models/animals.ts'
 import { shapes } from '../src/models/wildlifeArt.ts'
 import type { Species } from '../src/game/wildlife.ts'
 
+test('excess animal rigs release bone textures without disposing the shared geometry', () => {
+  const scene = new T.Scene()
+  const fauna = new Fauna(scene)
+  const sample = populate(0, 0)[0]!
+  const herd = Array.from({ length: 12 }, (_, x) => ({ ...sample, x, male: false }))
+  let released = 0
+  fauna.update(herd, sample, 0)
+  scene.traverse((part) => {
+    if (!(part instanceof T.SkinnedMesh)) return
+    part.geometry.addEventListener('dispose', () => assert.fail('species geometry was released'))
+    part.skeleton.computeBoneTexture()
+    part.skeleton.boneTexture!.addEventListener('dispose', () => released++)
+  })
+  fauna.update([], sample, 1)
+  assert.equal(released, 8)
+  assert.equal(scene.children.length, 0)
+})
+
 test('each wildlife variant shares a coat, animates independently and returns to the pool', () => {
   const scene = new T.Scene()
   const fauna = new Fauna(scene)

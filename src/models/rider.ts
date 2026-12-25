@@ -1,8 +1,10 @@
 import * as T from 'three'
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
 import { mix, smooth, TAU } from '../game/math.ts'
 import type { Player } from '../game/player.ts'
 import type { SaddlePose } from './cheetah.ts'
 import { Forms, joint, type Vec } from './forms.ts'
+import { Hair } from './hair.ts'
 
 const copper = 0xee5715,
   orange = 0xff7720,
@@ -16,6 +18,21 @@ const turquoise = 0x19b9ae,
   brass = 0xffc859,
   denim = 0x285173,
   red = 0xe63220
+
+// Bake a little of the original faceting back into smooth normals. The crease
+// keeps the brim, cuffs and ends of the locks crisp. Hair skinning uses the
+// same vertex order and transforms these normals along with the strands.
+function soften(mesh: T.Mesh, amount: number) {
+  const flat = mesh.geometry.getAttribute('normal')
+  const normals = toCreasedNormals(mesh.geometry, Math.PI / 3).getAttribute('normal')
+  const face = new T.Vector3(),
+    curve = new T.Vector3()
+  for (let i = 0; i < flat.count; i++) {
+    curve.fromBufferAttribute(normals, i)
+    face.fromBufferAttribute(flat, i).lerp(curve, amount).normalize()
+    normals.setXYZ(i, face.x, face.y, face.z)
+  }
+}
 
 function hat(f: Forms) {
   // A rolled brim and a pinched crown, with a turquoise stone in the hatband.
@@ -104,7 +121,7 @@ function makeHead(parent: T.Group) {
   f.oval([-0.072, 0.149, -0.167], [0.169, 0.065, 0.044], orange, 1, [0, -0.27, 0.39])
   hat(f)
   f.build(head)
-  const hair = joint(head, 0, 0.065, 0.106)
+  const hair = new Hair()
   const h = new Forms()
   h.oval([0, -0.128, 0.074], [0.24, 0.249, 0.136], copper)
   for (let i = -4; i <= 4; i++) {
@@ -112,6 +129,7 @@ function makeHead(parent: T.Group) {
       z = 0.102 - i * i * 0.006
     const tint = [0xd6420d, copper, orange, 0xf96916, 0xe5440c][(i + 5) % 5]!
     const l = 0.59 - 0.008 * i * i + 0.034 * Math.sin(i * 4)
+    hair.lock(h.count, x, z, l)
     h.loft(
       [
         [x * 0.75 + 0.066, -l, z + 0.232, 0.004],
@@ -127,7 +145,7 @@ function makeHead(parent: T.Group) {
     )
     if (i % 3 === 0) h.rod([x, -0.179, z + 0.143], [x + 0.035, -l + 0.052, z + 0.2], 0.013, 0.003, amber)
   }
-  h.build(hair)
+  hair.bind(h, joint(head, 0, 0.065, 0.106))
   return { head, hair }
 }
 function limb(parent: T.Group, upper: T.Group, side: number) {
@@ -218,8 +236,12 @@ export class Rider {
     f.oval([0, 0.409, -0.087], [0.092, 0.107, 0.079], red)
     f.oval([-0.152, 0.372, 0.16], [0.056, 0.037, 0.164], red, 0, [0.4, -0.78, 0])
     f.build(this.upper)
+    this.root.traverse((part) => {
+      if (part instanceof T.Mesh)
+        soften(part, part.parent === this.face.head ? 0.77 : part instanceof T.SkinnedMesh ? 0.63 : 0.52)
+    })
   }
-  update(player: Player, saddle: SaddlePose, t: number) {
+  update(player: Player, saddle: SaddlePose, t: number, wind = 0.14) {
     const { girl, cat, seat } = player
     const pose = player.riderPose(saddle)
     const walking = (1 - seat) * smooth(0, 1.3, girl.speed)
@@ -240,8 +262,15 @@ export class Rider {
     this.upper.rotation.x = lean - 0.7 * pitch - 0.03 * load + 0.018 * Math.sin(t * 2.7)
     this.face.head.rotation.y = (-0.24 * Math.sin(t * 0.84) - 0.12) * (1 - running)
     this.face.head.rotation.x = 0.18 * running + 0.22 * sprint - 0.27 * pitch - 0.065 * extension
-    this.face.hair.rotation.x = -0.03 - running * 0.54 + 0.08 * load + 0.057 * Math.sin(t * 2.5)
-    this.face.hair.rotation.z = 0.054 * Math.cos(t * 2.8) - saddle.roll * 0.42 * seat
+    this.face.hair.update(
+      t,
+      pose.yaw + this.face.head.rotation.y,
+      player.focus.speed,
+      player.steering,
+      pose.y,
+      wind,
+      player.focus.stride,
+    )
     for (const arm of this.limbs) {
       const { shoulder, elbow, hip, knee, side } = arm
       const stride = walking * Math.sin(girl.stride) * side

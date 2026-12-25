@@ -1,7 +1,7 @@
 import * as T from 'three'
-import { distance, mix, smooth, type Point } from '../game/math.ts'
+import { mix, smooth, type Point } from '../game/math.ts'
 import { faded, range, shadowFade } from '../render/fade.ts'
-import { ground } from '../game/terrain.ts'
+import { footing } from '../game/terrain.ts'
 import type { Animal, Species } from '../game/wildlife.ts'
 import { coat, matte, type Vec } from './forms.ts'
 import { Sculpt, rig, sides, weights } from './sculpt.ts'
@@ -111,6 +111,7 @@ const shadow = shadowFade(range.wildlife)
 
 class AnimalModel {
   readonly root = new T.Group()
+  readonly skeleton: T.Skeleton
   private bones: T.Bone[]
   constructor(species: Species, male: boolean) {
     const key = species + (male ? 'M' : 'F')
@@ -127,8 +128,9 @@ class AnimalModel {
       bones[parent]!.add(bone)
     }
     this.bones = bones
-    rig(this.root, geometry, geometry.hasAttribute('pattern') ? marked : plain, bones).customDepthMaterial =
-      shadow
+    const skin = rig(this.root, geometry, geometry.hasAttribute('pattern') ? marked : plain, bones)
+    skin.customDepthMaterial = shadow
+    this.skeleton = skin.skeleton
   }
   pose(a: Animal, t: number) {
     const species = a.herd.species
@@ -142,9 +144,10 @@ class AnimalModel {
       neck = this.bones[1]!,
       head = this.bones[2]!,
       tail = this.bones[3]!
-    this.root.position.set(a.x, ground(a.x, a.z), a.z)
+    const support = footing(a, a.yaw, shapes[species].length * 0.66 * a.scale)
+    this.root.position.set(a.x, support.y, a.z)
     this.root.scale.setScalar(a.scale)
-    this.root.rotation.y = a.yaw
+    this.root.rotation.set(support.pitch, a.yaw, 0, 'YXZ')
     body.position.y =
       mix(hip, depth * 1.013, a.lying) + 0.03 * gait * Math.cos(a.stride * 2) + 0.009 * Math.sin(sway)
     // Upper, lower and foot triplets follow the four axial joints.
@@ -194,6 +197,7 @@ class AnimalModel {
 export class Fauna {
   private models = new Map<Animal, AnimalModel>()
   private spare = new Map<string, AnimalModel[]>()
+  private readonly visible = new Set<Animal>()
   private scene: T.Scene
   constructor(scene: T.Scene) {
     this.scene = scene
@@ -205,12 +209,22 @@ export class Fauna {
     return pool
   }
   update(animals: Animal[], focus: Point, t: number) {
-    const visible = new Set(animals.filter((a) => distance(a, focus) < 95))
+    const visible = this.visible
+    visible.clear()
+    for (const a of animals) {
+      const dx = a.x - focus.x,
+        dz = a.z - focus.z
+      if (dx * dx + dz * dz < 95 * 95) visible.add(a)
+    }
     for (const [a, model] of this.models) {
       if (visible.has(a)) continue
       this.models.delete(a)
       model.root.removeFromParent()
-      this.pool(a).push(model)
+      // Keep a small reserve of each design. Bone textures are
+      // private to a rig, unlike the species geometry and materials.
+      const spare = this.pool(a)
+      if (spare.length < (a.male ? 2 : 4)) spare.push(model)
+      else model.skeleton.dispose()
     }
     for (const a of visible) {
       let model = this.models.get(a)

@@ -46,7 +46,7 @@ test('trails can be followed far outside the original clearing in every directio
   for (const z of [-1e6, -1200, 1200, 1e6]) {
     const x = trailX(z, 2)
     const p = { x, z }
-    move(p, 0.1, 0.1, 0)
+    move(p, 0.1, 0.1)
     assert.ok(Math.abs(p.x - x) < 50 && Math.abs(p.z - z) < 50)
     assert.ok(Number.isFinite(ground(p.x, p.z)))
   }

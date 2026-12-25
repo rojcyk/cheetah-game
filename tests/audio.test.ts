@@ -11,6 +11,7 @@ import { Player } from '../src/game/player.ts'
 function fixture(t: TestContext) {
   const starts: { file: string; offset: number; when: number; level: () => number; end: () => void }[] = []
   const requests: string[] = []
+  const disconnected = { sources: 0, gains: 0 }
   let running = false
   class Context {
     currentTime = 0
@@ -32,7 +33,7 @@ function fixture(t: TestContext) {
     }
     createGain() {
       const gain = { value: 1, setTargetAtTime: (to: number) => (gain.value = to) }
-      return { context: this, gain, connect: (node: unknown) => node }
+      return { context: this, gain, connect: (node: unknown) => node, disconnect: () => disconnected.gains++ }
     }
     createBufferSource() {
       let level = () => 0
@@ -40,6 +41,7 @@ function fixture(t: TestContext) {
         buffer: '',
         playbackRate: { value: 1 },
         onended: () => {},
+        disconnect: () => disconnected.sources++,
         connect(node: GainNode) {
           level = () => node.gain.value
         },
@@ -66,7 +68,7 @@ function fixture(t: TestContext) {
   const weather = new Weather(() => 0.5)
   const animals: ReturnType<typeof populate> = []
   const update = (day = 1, dt = 1 / 60) => sound.update(player, day, dt, { weather, animals, yaw: 0 })
-  return { sound, player, update, requests, starts, weather, animals, running: () => running }
+  return { sound, player, update, requests, starts, weather, animals, disconnected, running: () => running }
 }
 
 test('audio unlock is idempotent and preserves the mix through a pause', async (t) => {
@@ -133,7 +135,7 @@ test('music plays every piece before reshuffling and leaves 15–35 seconds betw
 })
 
 test('paw pairs follow stride, leave the ground during jumps, and splash at the bank', async (t) => {
-  const { sound, player, update, starts } = fixture(t)
+  const { sound, player, update, starts, disconnected } = fixture(t)
   sound.unlock()
   await setImmediate()
   starts.length = 0
@@ -147,6 +149,7 @@ test('paw pairs follow stride, leave the ground during jumps, and splash at the 
   }
   const fore = stride()
   const hind = stride()
+  assert.deepEqual(disconnected, { sources: 4, gains: 4 })
   for (const pair of [fore, hind]) {
     assert.equal(pair.length, 2)
     assert.ok(pair.every((hit) => hit.offset < 1.5))

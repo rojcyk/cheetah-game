@@ -3,6 +3,7 @@ import type { DayClock } from '../game/clock.ts'
 import type { Input, Player } from '../game/player.ts'
 import type { ChaseCamera } from '../render/camera.ts'
 import { Atlas } from './map.ts'
+import { visibilityControls } from './visibility.ts'
 
 export const element = (id: string) => document.getElementById(id)!
 const forecast: Record<Condition, string> = {
@@ -20,6 +21,9 @@ export class Controls {
   private sprint = false
   private lastForwardTap = -Infinity
   private panel: Panel = null
+  private readonly fps = element('fps')
+  private sampleStart?: number
+  private frames = 0
   private stick = { x: 0, y: 0 }
   get paused() {
     return this.panel !== null
@@ -30,6 +34,7 @@ export class Controls {
   constructor(view: ChaseCamera, clock: DayClock, weather: Weather, pauseAudio: (paused: boolean) => void) {
     this.weather = weather
     this.pauseAudio = pauseAudio
+    visibilityControls(() => this.show('pause'))
     element('weather').onclick = () => weather.cycle()
     const skip = () => {
       clock.skip()
@@ -134,8 +139,10 @@ export class Controls {
   }
 
   private show(panel: Panel) {
+    this.sampleStart = undefined
     this.clearKeys()
     this.jump = this.mount = false
+    this.stick = { x: 0, y: 0 }
     this.panel = panel
     this.pauseAudio(this.paused)
     element('overlay').hidden = !panel
@@ -158,20 +165,46 @@ export class Controls {
     return input
   }
 
+  // Count rendered frames using wall time, independent of simulation substeps.
+  recordFrame(now: number) {
+    if (this.fps.hidden || this.paused) return
+    if (this.sampleStart === undefined) {
+      this.sampleStart = now
+      this.frames = 0
+      return
+    }
+    this.frames++
+    const elapsed = now - this.sampleStart
+    if (elapsed < 750) return
+    this.fps.textContent = Math.round((1000 * this.frames) / elapsed) + ' FPS'
+    this.sampleStart = now
+    this.frames = 0
+  }
+
   draw(player: Player, clock: DayClock, yaw: number) {
+    if (this.panel === 'pause') return
+    if (this.panel === 'map') {
+      this.atlas.update(player, yaw, true)
+      return
+    }
+    this.atlas.update(player, yaw, false)
+    if (element('hud').hidden) return
     const title = player.mounted ? 'Dismount' : 'Mount'
-    element('ride').textContent = element('ride-button').textContent = title
-    element('jump-hint').hidden = element('jump-button').hidden = !player.mounted
+    if (element('ride').textContent !== title) {
+      element('ride').textContent = element('ride-button').textContent = title
+      element('jump-hint').hidden = element('jump-button').hidden = !player.mounted
+    }
     const button = element('weather')
     if (button.dataset.kind !== this.weather.kind) {
       button.dataset.kind = this.weather.kind
       element('forecast').textContent = forecast[this.weather.kind]
       button.setAttribute('aria-label', forecast[this.weather.kind] + '. Change weather')
     }
-    element('clock').textContent = clock.time
-    element('period').textContent = clock.period
-    element('moon').toggleAttribute('hidden', clock.daylight)
-    element('sun').toggleAttribute('hidden', !clock.daylight)
-    if (this.panel !== 'pause') this.atlas.update(player, yaw, this.panel === 'map')
+    if (element('clock').textContent !== clock.time) {
+      element('clock').textContent = clock.time
+      element('period').textContent = clock.period
+      element('moon').toggleAttribute('hidden', clock.daylight)
+      element('sun').toggleAttribute('hidden', !clock.daylight)
+    }
   }
 }

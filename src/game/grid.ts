@@ -45,4 +45,7 @@ export class Grid<T> {
   get size() {
     return this.cells.size
   }
+  values() {
+    return this.cells.values()
+  }
 }

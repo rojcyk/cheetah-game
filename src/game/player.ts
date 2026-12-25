@@ -1,6 +1,6 @@
 import { clamp, damp, distance, mix, smooth, turn, type Point } from './math.ts'
-import { animalStep, course, freeTravel, hasSpace, pathClearance } from './navigation.ts'
-import { ground, move } from './terrain.ts'
+import { animalStep, assistedStep, course, freeTravel, hasSpace, pathClearance } from './navigation.ts'
+import { ground, move, trailDistance, trailWidth } from './terrain.ts'
 
 export interface Actor extends Point {
   readonly clearance: number
@@ -35,12 +35,19 @@ export class Player {
   private verticalSpeed = 0
   private velocity = 0
   steering = 0
+  private trailBonus = 0
+  private sprinting = false
   private readonly trail: Point[] = []
   private flank = -1
   lift = 0
 
   get focus() {
     return this.mounted ? this.cat : this.girl
+  }
+  get trailEffect() {
+    return this.mounted && this.sprinting
+      ? smooth(0.02, 0.19, this.trailBonus) * smooth(8, 15, this.cat.speed)
+      : 0
   }
   get hopping() {
     return this.transition > 0
@@ -63,13 +70,13 @@ export class Player {
     if (this.mounted) {
       // Prefer the near side, but try the opposite flank when next to a tree or lake.
       this.syncRider()
-      const side = [1, -1].find(
-        (s) => freeTravel(this.girl, this.cat.yaw - (s * Math.PI) / 2, 1.12, 0, animals) >= 1.12,
+      const offset = [0.5, -0.5, 0.75, -0.75, 0.25, -0.25].find(
+        (s) => freeTravel(this.girl, this.cat.yaw - s * Math.PI, 1.12, animals) >= 1.12,
       )
-      if (!side) return
-      this.girl.x += Math.cos(this.cat.yaw) * side * 1.12
-      this.girl.z -= Math.sin(this.cat.yaw) * side * 1.12
-      this.flank = -side
+      if (!offset) return
+      this.girl.x -= Math.sin(this.cat.yaw - offset * Math.PI) * 1.12
+      this.girl.z -= Math.cos(this.cat.yaw - offset * Math.PI) * 1.12
+      this.flank = -Math.sign(offset)
     }
     this.trail.length = 0
     this.velocity = this.steering = this.girl.speed = this.cat.speed = 0
@@ -78,6 +85,7 @@ export class Player {
   }
 
   update(dt: number, input: Input, animals: readonly Actor[] = []) {
+    this.sprinting = input.sprint && input.forward > 0
     if (input.mount) this.toggleMount(animals)
     if (this.hopping) {
       this.transition = Math.max(0, this.transition - dt)
@@ -90,7 +98,14 @@ export class Player {
 
     const a = this.focus
     const throttle = clamp(input.forward, -1, 1)
-    const forwardSpeed = this.mounted ? (input.sprint ? 15 : 5.2) : input.sprint ? 5.2 : 2.45
+    const lane = trailDistance(a.x, a.z) - trailWidth(a.x, a.z)
+    const onTrail = this.mounted && throttle > 0 ? smooth(0.35, -0.25, lane) : 0
+    this.trailBonus = damp(this.trailBonus, onTrail * 0.2, onTrail ? 3.2 : 5, dt)
+    const forwardSpeed = this.mounted
+      ? (input.sprint ? 15 : 5.2) * (1 + this.trailBonus)
+      : input.sprint
+        ? 5.2
+        : 2.45
     const reverseSpeed = this.mounted ? 2.4 : 1.65
     const target = throttle * (throttle < 0 ? reverseSpeed : forwardSpeed)
     this.velocity = damp(this.velocity, target, this.lift ? 2 : 10, dt)
@@ -103,12 +118,10 @@ export class Player {
     const heading = a.yaw + turnStep / 2 + (this.velocity < 0 ? Math.PI : 0)
     a.yaw += turnStep
     const step = a.speed * dt
-    const travel = step > 0 ? freeTravel(a, heading, step, this.lift, animals) : 0
-    a.x -= Math.sin(heading) * travel
-    a.z -= Math.cos(heading) * travel
+    const travel = assistedStep(a, heading, step, this.steering, animals)
     const cadence = this.mounted ? catCadence(a.speed) : a.speed * mix(5.1, 3.7, smooth(2, 5, a.speed))
     if (step > 0) a.stride += dt * Math.sign(this.velocity) * cadence * (travel / step)
-    if (travel < step) a.speed = this.velocity = 0
+    if (dt > 0) a.speed = travel / dt
     if (this.mounted) this.syncRider()
     else this.follow(dt, animals)
   }
@@ -122,7 +135,6 @@ export class Player {
       beside,
       Math.cos(girl.yaw) * this.flank * 1.17,
       -Math.sin(girl.yaw) * this.flank * 1.17,
-      0,
       pathClearance(cat),
     )
     const last = trail.at(-1)

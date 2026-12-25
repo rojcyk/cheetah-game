@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { clamp, mix, smooth } from '../game/math.ts'
-import { ground } from '../game/terrain.ts'
+import { footing, ground } from '../game/terrain.ts'
 import type { Player, Pose } from '../game/player.ts'
 import { coat, joint, type Vec } from './forms.ts'
 import { Sculpt, ink, ivory, rig, sides, weights } from './sculpt.ts'
@@ -398,8 +398,10 @@ export class Cheetah {
     const gait = sampleGait(cat.stride, cat.speed, lift)
     const { sprint, extension, load, leap, bounce, spine } = gait
     const bank = player.mounted ? -player.steering * smooth(0, 12, cat.speed) * 0.19 : 0
-    this.root.position.set(cat.x, ground(cat.x, cat.z) + lift, cat.z)
-    this.root.rotation.y = cat.yaw
+    const support = footing(cat, cat.yaw, 0.68)
+    const tilt = support.pitch * (1 - smooth(0, 0.65, lift))
+    this.root.position.set(cat.x, support.y + lift, cat.z)
+    this.root.rotation.set(tilt, cat.yaw, 0, 'YXZ')
     this.body.position.y = 0.932 + 0.009 * Math.sin(t * 2.7) * (1 - action) + bounce
     this.spine.pose(gait)
     this.saddle.rotation.z = bank
@@ -414,7 +416,7 @@ export class Cheetah {
       const { reach, height, pitch, x } = pawTarget(gait, front, side)
       const z = socket.z + reach
       const slope = clamp(
-        ground(cat.x + c * x + s * z, cat.z - s * x + c * z) - this.root.position.y + lift,
+        ground(cat.x + c * x + s * z, cat.z - s * x + c * z) - support.y + Math.sin(tilt) * z,
         -0.21,
         0.21,
       )
@@ -433,6 +435,6 @@ export class Cheetah {
         (i === 0 ? -0.14 : 0.102 * Math.sin(t * 1.85 - i * 0.24) - 0.052) * (1 - sprint * 0.65) - bank * 0.35
     }
     const { x, y, z } = this.seat.getWorldPosition(this.seatPosition)
-    return { x, y, z, yaw: cat.yaw, pitch: spine.back.pitch, roll: bank, sprint, extension, load }
+    return { x, y, z, yaw: cat.yaw, pitch: spine.back.pitch + tilt, roll: bank, sprint, extension, load }
   }
 }

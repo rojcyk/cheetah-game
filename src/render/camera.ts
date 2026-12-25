@@ -11,6 +11,7 @@ export class ChaseCamera {
   private radius = this.zoom
   private anchor = new T.Vector3(0, 1.78, 0)
   private fov = 49
+  private lift = 0
   private followPitch = 0
   private following = false
   private dragging = false
@@ -33,7 +34,7 @@ export class ChaseCamera {
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
   }
-  update(player: Player, dt: number) {
+  update(player: Player, dt: number, boost = 0) {
     const { cat, girl, seat, focus } = player
     const moving = focus.speed > 0.08 || Math.abs(player.steering) > 0.01
     if (!this.dragging) {
@@ -67,7 +68,7 @@ export class ChaseCamera {
     const a = this.anchor
     for (let i = cell(x - 16); i <= cell(x + 16); i++)
       for (let j = cell(z - 16); j <= cell(z + 16); j++) {
-        const { trees, rocks } = region(i, j)
+        const { trees } = region(i, j)
         for (const tree of trees) {
           if (Math.abs(tree.x - x) > 13 || Math.abs(tree.z - z) > 13) continue
           const clearance = Math.max(0.64, trunkRadius(tree) + 0.23)
@@ -79,24 +80,23 @@ export class ChaseCamera {
           )
             target = Math.max(1.2, d - clearance)
         }
-        for (const b of rocks) {
-          if (Math.abs(b.x - x) > 14 || Math.abs(b.z - z) > 14) continue
-          const d = (b.x - a.x) * dir.x + (b.z - a.z) * dir.z
-          if (
-            d > 0 &&
-            d < target + b.radius &&
-            a.y + dir.y * d < ground(b.x, b.z) + b.height + 0.25 &&
-            Math.hypot(a.x + dir.x * d - b.x, a.z + dir.z * d - b.z) < b.radius
-          )
-            target = Math.max(1.5, d - b.radius)
-        }
       }
+    // Raise the view over ledges behind the rider. The same surface also
+    // supports the paws, so standing on a slab never collapses the zoom.
+    let up = dir.y
+    for (let d = 1.2; d < target; d += 0.38) {
+      const top = ground(a.x + dir.x * d, a.z + dir.z * d) + 0.26
+      up = Math.max(up, (top - a.y) / d)
+    }
+    this.lift = damp(this.lift, clamp(up - dir.y, 0, 1.1), 14, dt)
+    dir.y += this.lift
+    dir.normalize()
     this.radius = damp(this.radius, target, 14, dt)
     const cam = this.camera
     cam.position.copy(a).addScaledVector(dir, this.radius)
     cam.position.y = Math.max(cam.position.y, ground(cam.position.x, cam.position.z) + 0.37)
     cam.lookAt(a)
-    this.fov = damp(this.fov, 49 + focus.speed * 0.38, 6, dt)
+    this.fov = damp(this.fov, 49 + focus.speed * 0.38 + boost * 4, 6, dt)
     cam.fov = this.fov + Math.max(0, 1 - cam.aspect) * 23
     cam.updateProjectionMatrix()
   }

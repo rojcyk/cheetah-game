@@ -1,4 +1,5 @@
 import { clamp, distance, mix, randomSeed, smooth, TAU, type Point } from './math.ts'
+import { formation, rockHeight, type Kopje } from './rocks.ts'
 
 export const REGION = 72
 export const BASIN = REGION * 2
@@ -18,19 +19,10 @@ export interface Tree extends Point {
   seed: number
   variant: number
 }
-export interface Stone extends Point {
-  radius: number
-  height: number
-}
-export interface Kopje extends Point {
-  r: number
-  h: number
-}
 export interface Region {
   x: number
   z: number
   trees: Tree[]
-  rocks: Stone[]
   kopje?: Kopje
 }
 
@@ -140,16 +132,17 @@ export function lakeDistance(x: number, z: number) {
 }
 
 const outcrop = cachedCells((ix, iz): Kopje | undefined => {
-  if (!ix && !iz) return { x: 14, z: -24, r: 5, h: 2.4 }
+  const shape = randomSeed(seedAt(ix, iz, 56))
+  if (!ix && !iz) return formation({ x: 14, z: -24, r: 5, h: 2.4 }, shape, soil)
   const rand = randomSeed(seedAt(ix, iz, 54))
   if (rand() > 0.42) return
   const x = ix * REGION + (rand() - 0.5) * 36,
     z = iz * REGION + (rand() - 0.5) * 36
   if (lakeDistance(x, z) < 2.35 || trailDistance(x, z) < 5) return
-  return { x, z, r: 4.2 + rand() * 4.1, h: 1.9 + rand() * 3.4 }
+  return formation({ x, z, r: 4.2 + rand() * 4.1, h: 1.9 + rand() * 3.4 }, shape, soil)
 })
 
-export function ground(x: number, z: number) {
+export function soil(x: number, z: number) {
   let y = plains(x, z)
   const lake = localLake(x, z)
   if (lake) {
@@ -159,13 +152,37 @@ export function ground(x: number, z: number) {
       y = mix(bank, y, smooth(1.05, 1.75, d))
     }
   }
-  const rock = outcrop(cell(x), cell(z))
-  return rock ? y + rock.h * (1 - smooth(0.45, 1.2, Math.hypot(x - rock.x, z - rock.z) / rock.r)) : y
+  return y
+}
+
+export function ground(x: number, z: number) {
+  const k = outcrop(cell(x), cell(z))
+  const y = soil(x, z)
+  return k ? Math.max(y, rockHeight(k, x, z)) : y
 }
 
 export function rockCover(x: number, z: number) {
-  const rock = outcrop(cell(x), cell(z))
-  return rock ? smooth(1.04, 0.58, Math.hypot(x - rock.x, z - rock.z) / rock.r) : 0
+  const k = outcrop(cell(x), cell(z))
+  if (!k) return 0
+  const top = rockHeight(k, x, z)
+  return Number.isFinite(top) ? smooth(-0.2, 0.02, top - soil(x, z)) : 0
+}
+
+// Average the front and back contacts across short ledges. This keeps
+// the body clear of a step while the rear feet are still climbing it.
+export function footing(p: Point, yaw: number, span: number) {
+  const y = ground(p.x, p.z)
+  const k = outcrop(cell(p.x), cell(p.z))
+  if (!k || Math.abs(p.x - k.x) > 2 * k.r + span || Math.abs(p.z - k.z) > 2 * k.r + span)
+    return { y, pitch: 0 }
+  const x = Math.sin(yaw) * span,
+    z = Math.cos(yaw) * span
+  const front = ground(p.x - x, p.z - z),
+    rear = ground(p.x + x, p.z + z)
+  return {
+    y: Math.max(y - 0.045, 0.25 * y + 0.375 * (front + rear)),
+    pitch: clamp(Math.atan2(front - rear, span * 2), -0.49, 0.49),
+  }
 }
 
 export const TRAIL_X = 129,
@@ -194,28 +211,14 @@ export function trailWidth(x: number, z: number) {
   return 1.22 + 0.26 * Math.cos(z * 0.76) + 0.17 * Math.cos(x * 1.91 + z * 1.45)
 }
 
-function boulders(k: Kopje, rand: () => number) {
-  const rocks: Stone[] = []
-  for (let i = 0; i < 20; i++) {
-    const a = (TAU * i) / 20
-    const r = k.r * (0.62 + rand() * 0.54),
-      radius = (0.17 + rand() * 0.23) * k.r
-    rocks.push({
-      x: k.x + Math.cos(a) * r,
-      z: k.z + Math.sin(a) * r,
-      radius,
-      height: radius * (0.55 + rand() * 0.6),
-    })
-  }
-  return rocks
-}
-
 export const region = cachedCells((ix, iz): Region => {
   const x = ix * REGION,
     z = iz * REGION
   const kopje = outcrop(ix, iz)
   const rand = randomSeed(seedAt(ix, iz, 70))
-  const rocks = kopje ? boulders(kopje, rand) : []
+  // Preserve the established tree locations in cells that previously
+  // consumed 20 sets of three random samples for boulders.
+  if (kopje) for (let i = 0; i < 60; i++) rand()
   const trees: Tree[] = []
   if (!ix && !iz) {
     trees.push(
@@ -256,7 +259,7 @@ export const region = cachedCells((ix, iz): Region => {
       variant: Math.floor((seedAt(ix, iz, 110 + i) / 4294967296) * treeVariants[kind]),
     })
   }
-  return { x, z, kopje, trees, rocks }
+  return { x, z, kopje, trees }
 })
 
 // A large animal can be in reach of a trunk across a region boundary.
@@ -297,13 +300,9 @@ function fits(p: Point, trunk: Tree, clearance: number, shoreline: number) {
   return true
 }
 
-export function move(p: Point, dx: number, dz: number, lift: number, clearance = 0.29, shoreline = 0.938) {
+export function move(p: Point, dx: number, dz: number, clearance = 0.29, shoreline = 0.938) {
   p.x += dx
   p.z += dz
-  const area = region(cell(p.x), cell(p.z))
-  for (const rock of area.rocks) {
-    if (lift < rock.height && Math.abs(rock.x - p.x) < 4) pushOut(p, rock, rock.radius * 0.8 + 0.17)
-  }
   confine(p, shoreline)
   clearTrunks(p, clearance, shoreline)
 }

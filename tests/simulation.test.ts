@@ -114,12 +114,12 @@ test('movement respects shorelines and tree trunks in distant regions', () => {
     const lake = basin(i, i)
     if (!lake) continue
     const p = { x: lake.x, z: lake.z + lake.rz * 1.2 }
-    for (let i = 0; i < 120; i++) move(p, 0, -0.1, 0)
+    for (let i = 0; i < 120; i++) move(p, 0, -0.1)
     assert.ok(lakeRadius(lake, p.x, p.z) > 0.935)
   }
   const tree = region(0, 0).trees[0]!
   const p = { x: tree.x, z: tree.z + 1 }
-  move(p, 0, -0.95, 0)
+  move(p, 0, -0.95)
   assert.ok(distance(tree, p) > 0.5)
 })
 

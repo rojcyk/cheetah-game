@@ -8,6 +8,8 @@ import {
   localLake,
   nearbyTrees,
   region,
+  ground,
+  soil,
   trunkRadius,
 } from '../src/game/terrain.ts'
 import { populate, Wildlife } from '../src/game/wildlife.ts'
@@ -106,27 +108,23 @@ test('herds stay clear of trees in a dense grove', () => {
 
 const sprint = { forward: 1, right: 0, sprint: true, mount: false, jump: false }
 
-test('hitting a trunk off-centre stops the player until they steer or reverse', () => {
+test('a head-on approach curves around the trunk without steering or clipping', () => {
   for (const mounted of [true, false]) {
     const p = new Player()
     p.mounted = mounted
-    const x = baobab.x + 0.94
+    const x = baobab.x
     Object.assign(p.focus, { x, z: baobab.z + 6, yaw: 0 })
-    for (let frame = 0; frame < 135; frame++) p.update(dt, sprint)
-    const stop = p.focus.z,
-      stride = p.focus.stride
-    assert.ok(Math.abs(distance(p.focus, baobab) - trunkRadius(baobab) - p.focus.clearance) < 1e-6)
-    for (let frame = 0; frame < 60; frame++) p.update(dt, sprint)
-    assert.equal(p.focus.x, x)
-    assert.equal(p.focus.z, stop)
-    assert.equal(p.focus.speed, 0)
-    assert.equal(p.focus.stride, stride)
-    for (let frame = 0; frame < 40; frame++) p.update(dt, { ...sprint, forward: -1 })
-    assert.ok(p.focus.z > stop + 0.75)
+    for (let frame = 0; frame < (mounted ? 65 : 165); frame++) {
+      p.update(dt, sprint)
+      assert.ok(distance(p.focus, baobab) >= trunkRadius(baobab) + p.focus.clearance - 1e-6)
+    }
+    assert.ok(p.focus.z < baobab.z - 2)
+    assert.equal(p.focus.yaw, 0)
+    assert.ok(p.focus.speed > 4)
   }
 })
 
-test('a sprint stops at a grazing animal without pushing it or sliding past', () => {
+test('a sprint goes around a grazing animal without pushing it', () => {
   const p = new Player()
   Object.assign(p.cat, { x: 0, z: 28, yaw: 0 })
   const elephant = populate(0, 0).find((a) => a.herd.species === 'elephant')!
@@ -136,23 +134,62 @@ test('a sprint stops at a grazing animal without pushing it or sliding past', ()
   for (let i = 0; i < 120; i++) {
     p.update(dt, sprint, w.animals)
     w.update(dt, p.focus, false)
+    assert.ok(distance(p.cat, elephant) >= elephant.clearance + p.cat.clearance - 1e-6)
   }
-  assert.equal(p.cat.x, 0)
-  assert.equal(p.cat.speed, 0)
+  assert.ok(p.cat.z < 15)
+  assert.ok(p.cat.speed > 10)
   assert.equal(elephant.x, 1.1)
   assert.equal(elephant.z, 20)
-  assert.ok(Math.abs(distance(p.cat, elephant) - elephant.clearance - p.cat.clearance) < 1e-6)
-  for (let i = 0; i < 80; i++) p.update(dt, { ...sprint, right: -1 }, w.animals)
-  assert.ok(p.cat.x < -2)
 })
 
-test('the rider can wade at the shore without being steered along the bank', () => {
+test('the rider skirts a curved bank without entering deep water', () => {
   const p = new Player()
   Object.assign(p.cat, { x: -11, z: -2, yaw: 0 })
-  for (let i = 0; i < 120; i++) p.update(dt, sprint)
-  assert.equal(p.cat.x, -11)
-  assert.equal(p.cat.speed, 0)
-  assert.ok(Math.abs(lakeDistance(p.cat.x, p.cat.z) - 0.975) < 0.001)
+  for (let i = 0; i < 120; i++) {
+    p.update(dt, sprint)
+    assert.ok(lakeDistance(p.cat.x, p.cat.z) >= 0.937)
+  }
+  assert.ok(p.cat.z < -18 && p.cat.speed > 5)
+})
+
+test('the girl and cheetah can cross the whole kopje without jumping', () => {
+  for (const mounted of [true, false]) {
+    const p = new Player()
+    p.mounted = mounted
+    Object.assign(p.focus, { x: 14, z: -14, yaw: 0 })
+    let highest = 0
+    for (let i = 0; i < 300; i++) {
+      p.update(dt, { ...sprint, sprint: !mounted })
+      const { x, z } = p.focus
+      highest = Math.max(highest, ground(x, z) - soil(x, z))
+      assert.equal(p.lift, 0)
+    }
+    assert.ok(highest > 2 && p.focus.z < -32)
+  }
+})
+
+test('trails boost mounted movement, with speed effects exclusive to sprinting', () => {
+  for (const [mounted, fast] of [
+    [true, true],
+    [true, false],
+    [false, true],
+  ] as const) {
+    const p = new Player()
+    p.mounted = mounted
+    p.focus.yaw = -0.496
+    const forward = { ...sprint, sprint: fast }
+    for (let i = 0; i < (mounted && fast ? 45 : 120); i++) p.update(dt, forward)
+    const target = mounted ? (fast ? 18 : 6.24) : 5.2
+    assert.ok(Math.abs(p.focus.speed - target) < 0.45)
+    if (mounted && fast) assert.ok(p.trailEffect > 0.95)
+    else assert.equal(p.trailEffect, 0)
+    p.update(dt, { ...forward, sprint: false })
+    assert.equal(p.trailEffect, 0)
+    Object.assign(p.focus, { x: 20, z: 0, yaw: 0 })
+    for (let i = 0; i < 60; i++) p.update(dt, forward)
+    assert.equal(p.trailEffect, 0)
+    assert.ok(Math.abs(p.focus.speed - (mounted && fast ? 15 : 5.2)) < 0.06)
+  }
 })
 
 test('the unmounted cheetah goes around a resting animal between her and the girl', () => {

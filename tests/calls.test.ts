@@ -57,7 +57,17 @@ test('an active animal call finishes before the cheetah growls', () => {
   p.cat.x += 1.5
   assert.equal(calls.update(p, animals, 0, 0, 0.1)?.singer, 'cheetah')
 })
-test('calls track the listener, fade with distance and exclude distant herds and resting animals', () => {
+test('nearby lions roar at double the usual gain and resting hyenas can cackle', () => {
+  const p = new Player()
+  const origin = { x: 2, z: 0 }
+  const gain = (kind: 'lion' | 'elephant') => spatialCall(kind, origin, p.focus, 0).level
+  assert.equal(gain('lion'), 2 * gain('elephant'))
+  const resting = populate(0, 0).find((a) => a.action === 'rest')!
+  const hyena = { ...resting, herd: { ...resting.herd, species: 'hyena' as const } }
+  assert.equal(new CallScheduler().update(p, [hyena], 0, 0, 9)?.singer, 'hyena')
+})
+
+test('calls track the listener, fade with distance and exclude distant herds and resting lions', () => {
   const p = new Player()
   const animals = populate(0, 0)
   for (const a of animals) if (a.action !== 'rest') a.x = 300

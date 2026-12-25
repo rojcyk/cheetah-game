@@ -1,6 +1,6 @@
 import { clamp, distance, smooth, type Point } from './math.ts'
 import type { Actor } from './player.ts'
-import { cell, lakeDistance, move, nearbyTrees, region, trunkRadius } from './terrain.ts'
+import { ground, lakeDistance, move, nearbyTrees, rockCover, trunkRadius } from './terrain.ts'
 
 // Leave space for the body to finish turning before a physical collision.
 export const pathClearance = (actor: Actor) => actor.clearance + 0.32
@@ -96,7 +96,7 @@ export function animalStep(
   shoreline: number,
 ) {
   const p = { x: actor.x, z: actor.z }
-  move(p, -Math.sin(yaw) * step, -Math.cos(yaw) * step, 0, actor.clearance, shoreline)
+  move(p, -Math.sin(yaw) * step, -Math.cos(yaw) * step, actor.clearance, shoreline)
   const travelled = distance(actor, p)
   // Radial corrections along a curved shore can lengthen the step. Allow
   // the animal to round the bend without feeding that extra distance into
@@ -107,9 +107,8 @@ export function animalStep(
   return Math.min(travelled, step)
 }
 
-// Sweep a straight line in the exact direction the player chose. Limit
-// travel to first contact, without projecting the rider sideways along it.
-export function freeTravel(actor: Actor, yaw: number, step: number, lift: number, animals: readonly Actor[]) {
+// A probe for the rider and dismounts. Stone is walkable terrain.
+export function freeTravel(actor: Actor, yaw: number, step: number, animals: readonly Actor[]) {
   const dx = -Math.sin(yaw),
     dz = -Math.cos(yaw)
   let travel = step
@@ -125,23 +124,73 @@ export function freeTravel(actor: Actor, yaw: number, step: number, lift: number
   }
   for (const tree of nearbyTrees(actor, step + actor.clearance))
     limit(tree, trunkRadius(tree) + actor.clearance)
-  for (const rock of region(cell(actor.x), cell(actor.z)).rocks)
-    if (lift < rock.height) limit(rock, rock.radius + actor.clearance * 0.72)
   for (const animal of animals) {
     if (Math.abs(animal.x - actor.x) <= step + actor.clearance + animal.clearance)
       limit(animal, actor.clearance + animal.clearance)
   }
   if (travel < 1e-8) return 0
   const bank = (d: number) => lakeDistance(actor.x + dx * d, actor.z + dz * d)
-  const depth = bank(travel)
-  if (depth < 0.975 && depth < bank(0)) {
-    let low = 0
+  const start = bank(0)
+  // A long probe can cross a small inlet and end back on dry ground.
+  if (start > 1.65) return travel
+  const segments = Math.ceil(travel / 0.18)
+  for (let i = 1; i <= segments; i++) {
+    const end = (travel * i) / segments
+    const depth = bank(end)
+    if (depth >= 0.938 || depth >= start) continue
+    let low = (travel * (i - 1)) / segments
+    travel = end
     for (let i = 0; i < 10; i++) {
       const mid = (low + travel) / 2
-      if (bank(mid) >= 0.975) low = mid
+      if (bank(mid) >= 0.938) low = mid
       else travel = mid
     }
     return low
   }
   return travel
+}
+
+// Probe an arc, favouring the smallest detour and the side the player is
+// steering towards. Only the step changes, so the camera stays on course.
+export function assistedStep(
+  actor: Actor,
+  heading: number,
+  step: number,
+  steering: number,
+  animals: readonly Actor[],
+) {
+  if (step <= 0) return 0
+  const ahead = Math.max(step, 0.45 + actor.speed * 0.105)
+  let travel = freeTravel(actor, heading, ahead, animals)
+  let angle = 0
+  if (travel < ahead) {
+    let best = travel / ahead
+    for (let i = 1; i <= 10; i++) {
+      const offset = (i * Math.PI) / 18
+      if (1 - 0.26 * offset < best) break
+      for (const sign of [-1, 1]) {
+        const detour = sign * offset
+        const room = freeTravel(actor, heading + detour, ahead, animals)
+        const score = room / ahead - 0.26 * offset - 0.12 * Math.max(0, sign * steering)
+        if (score <= best || room < step) continue
+        angle = detour
+        best = score
+        travel = room
+      }
+    }
+  }
+  let moved = Math.min(travel, step * (0.65 + 0.35 * Math.cos(angle)))
+  const dx = -Math.sin(heading + angle),
+    dz = -Math.cos(heading + angle)
+  const x = actor.x + dx * moved,
+    z = actor.z + dz * moved
+  if (moved && (rockCover(x, z) || rockCover(actor.x, actor.z))) {
+    // Measure the step along the surface so steep ledges take a little
+    // longer to scramble up without ever becoming an impassable wall.
+    const rise = ground(x, z) - ground(actor.x, actor.z)
+    moved *= Math.max(0.22, moved / Math.hypot(moved, rise))
+  }
+  actor.x += dx * moved
+  actor.z += dz * moved
+  return moved
 }
