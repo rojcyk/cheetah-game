@@ -53,7 +53,6 @@ async function start() {
     elapsed = 0,
     nextDraw = 0
   function frame(now: number) {
-    requestAnimationFrame(frame)
     const dt = Math.max(0, Math.min(0.1, (now - last) / 1000))
     last = now
     if (!controls.paused) {
@@ -79,14 +78,15 @@ async function start() {
       atmosphere.update(player, sky.day, elapsed, dt)
       film.render(scene, view.camera, sky)
       dirty = false
-      loading.finish()
     }
     if (now > nextDraw) {
       controls.draw(player, clock, view.yaw)
       nextDraw = now + 50
     }
+    requestAnimationFrame(frame)
   }
-  requestAnimationFrame(frame)
+  frame(last)
+  loading.finish()
 }
 
 void start().catch((error) => {

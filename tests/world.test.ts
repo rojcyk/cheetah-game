@@ -2,7 +2,18 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Grid } from '../src/game/grid.ts'
 import { Player } from '../src/game/player.ts'
-import { REGION, basin, cell, ground, lakeDistance, region, trailX, move } from '../src/game/terrain.ts'
+import {
+  REGION,
+  basin,
+  cell,
+  ground,
+  lakeDistance,
+  region,
+  trailX,
+  move,
+  treeVariants,
+  trunkRadius,
+} from '../src/game/terrain.ts'
 import { herdHomes, populate, Wildlife } from '../src/game/wildlife.ts'
 
 test('terrain, herds and landmarks regenerate in either hemisphere after cache eviction', () => {
@@ -97,4 +108,23 @@ test('the simulation releases old herds while crossing large distances', () => {
       assert.ok(lakeDistance(a.x, a.z) > 0.97)
     }
   }
+})
+
+test('all tree variants grow away from the start, with fan palms on dry banks', () => {
+  const variants = new Set<string>()
+  for (let ix = 5; ix < 20; ix++)
+    for (let iz = -20; iz < 0; iz++) {
+      for (const tree of region(ix, iz).trees) {
+        const d = lakeDistance(tree.x, tree.z)
+        assert.ok(d >= 1.17)
+        if (tree.kind === 'fanPalm') assert.ok(d < 1.9)
+        assert.ok(tree.variant >= 0 && tree.variant < treeVariants[tree.kind])
+        assert.ok(trunkRadius(tree) > 0)
+        variants.add(tree.kind + tree.variant)
+      }
+    }
+  assert.equal(
+    variants.size,
+    Object.values(treeVariants).reduce((a, b) => a + b, 0),
+  )
 })

@@ -447,9 +447,6 @@ dd {
   }
 }
 @media (max-width: 360px) {
-  header img {
-    display: none;
-  }
   #pause {
     padding: 18px;
   }

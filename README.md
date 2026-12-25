@@ -27,10 +27,11 @@ Open the local address Vite prints. The game builds its models and scenery proce
 | M | Open the map. Drag to pan, select dry land to set a waypoint, select again to clear it |
 | T | Advance to the next lighting preset |
 | H | Toggle the interface |
+| F | Enter or exit fullscreen where the browser supports it |
 | V | Mute or unmute all audio |
 | Esc | Pause, adjust music and effects, or resume |
 
-The camera follows your heading on foot and in the saddle. The arrow keys work like WASD. Drag to look around without changing direction. The camera returns behind you as you move.
+The four-corner button at the top right also toggles fullscreen on supported devices. The camera follows your heading on foot and in the saddle. The arrow keys work like WASD. Drag to look around without changing direction. The camera returns behind you as you move.
 
 On a touchscreen, push the left stick forward or back and steer it left or right, drag the scenery to look around, and tap the buttons on the right to sprint, jump, or switch between walking and riding. The pause menu also lets you change the time.
 
@@ -40,7 +41,11 @@ A full day takes 24 minutes of play. The map has no fixed edge. The radar turns 
 
 A key press, click or tap enables audio. The speaker button and V toggle sound. In the pause menu, adjust **Music** and **Effects** independently. Effects include environmental sound. The game remembers these settings in the browser when local storage is available.
 
-The original score starts with *Far Country*. *Paper Sun* and *After Rain* are more sparse. Long quiet intervals leave room for the wind, birds, crickets and water. Pausing, opening the map or switching tabs pauses the soundscape.
+The first piece, *Far Country*, begins after 5–10 seconds of active play with audio enabled. *After Rain* and *Paper Sun* follow. Gaps of two to five minutes leave room for the wind, birds, crickets and water. Pausing, opening the map or switching tabs pauses the soundscape.
+
+## Vegetation
+
+Umbrella acacias and baobabs rise above the grass. Look for fan palms by water, pale fever trees in greener areas, and candelabra trees on dry ground. Marulas have a rounded, dense crown. The trees, boulders, grasses and animals fade into view as you approach them.
 
 ## Wildlife
 
@@ -62,7 +67,7 @@ The world streams in 72 m regions around the player. A 144 m basin can contain a
 - `src/game/terrain.ts` defines elevations, paths, water, trees and rocks. `grid.ts` manages the loaded regions for terrain, ground cover and wildlife.
 - `src/game/wildlife.ts` defines herds and behavioral transitions. Each species has matching proportions and geometry in `src/models/animals.ts`.
 - `src/models/` contains the procedural shapes, coats, articulated rigs and animation. `gallop.ts` samples the stride for the spine and paws. `spine.ts` binds the coat to the moving bones. The rider follows the saddle pose from `cheetah.ts` and uses inverse kinematics to stay in contact with the pommel.
-- `src/render/` contains the camera, grass, reflections, sky, lights, particles and post-processing.
+- `src/render/` contains the camera, grass, reflections, sky, lights, particles and post-processing. `fade.ts` controls distance fades across the scene, reflections and shadow passes.
 - `src/audio/` controls the Web Audio mix, timing and effects. The browser loads the game audio from `public/audio/`.
 - `src/ui/` contains keyboard and touch input, sound controls, the HUD and the two map views.
 - `.codex/agents/animal_designer.toml` holds the character art direction and rigging brief. `.codex/agents/savanna_composer.toml` holds the audio direction, research links and mixing guidelines. Both use GPT-6.3 Astra with extra-high reasoning.

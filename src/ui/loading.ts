@@ -1,5 +1,4 @@
 const panel = document.getElementById('loading')!
-let finished = false
 function progress(value: number) {
   panel.style.setProperty('--ready', String(value))
 }
@@ -11,8 +10,6 @@ export const loading = {
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
   },
   finish() {
-    if (finished) return
-    finished = true
     progress(1)
     panel.classList.add('ready')
     panel.setAttribute('aria-hidden', 'true')
