@@ -1,9 +1,10 @@
 import { damp, distance, randomSeed, smooth, TAU, turn, type Point } from './math.ts'
-import { animalStep, course, hasSpace, pathClearance } from './navigation.ts'
+import { animalStep, course, hasSpace, offRocks, pathClearance, skirtRocks } from './navigation.ts'
 import { centreOf, fleeTogether, herdSpeed, leadHerd, walkTo, wary } from './herds.ts'
 import {
   cell,
   cellKey,
+  cachedCells,
   clearTrunks,
   confine,
   region,
@@ -20,6 +21,7 @@ import {
   type Lake,
 } from './terrain.ts'
 import { Companion } from './companion.ts'
+import { browseCycle, browseSite, type Bough } from './browse.ts'
 import { Grid } from './grid.ts'
 import type { Actor, Player } from './player.ts'
 
@@ -42,6 +44,7 @@ export interface Animal extends Actor {
   reaction: number
   target: Point
   follow?: Point
+  bough?: Bough
   phase: number
   headDown: number
   roarTime?: number
@@ -135,7 +138,7 @@ export function herdHomes(ix: number, iz: number) {
         trailDistance(p.x, p.z) < 3 ||
         herds.some((h) => distance(p, h) < 25) ||
         (area.cave && distance(area.cave, p) < 16) ||
-        (area.kopje && distance(area.kopje, p) < 15)
+        (area.kopje && distance(area.kopje, p) < Math.max(15, area.kopje.footprint + 2.5))
       )
         continue
       const count =
@@ -154,15 +157,16 @@ export function herdHomes(ix: number, iz: number) {
 // Only needed on placement or when an existing group first meets a newly
 // streamed one. Normal walking never displaces a stationary neighbour.
 function makeRoom(a: Animal, neighbours: readonly Actor[]) {
-  if (hasSpace(a, a, neighbours)) return
+  if (hasSpace(a, a, neighbours) && offRocks(a, a)) return
   const p = { x: a.x, z: a.z }
   for (const other of neighbours) {
     if (other !== a) pushOut(p, other, a.clearance + other.clearance + 0.06)
   }
   for (let attempt = 0; attempt < 96; attempt++) {
+    skirtRocks(a, p)
     confine(p, 0.978)
     clearTrunks(p, a.clearance)
-    if (hasSpace(a, p, neighbours)) {
+    if (offRocks(a, p) && hasSpace(a, p, neighbours)) {
       a.x = p.x
       a.z = p.z
       return
@@ -234,17 +238,56 @@ export function populate(ix: number, iz: number) {
   return animals
 }
 
-const patients = ['zebra', 'gazelle', 'lion', 'hyena'] as const
+export const patients = ['zebra', 'gazelle', 'lion', 'hyena'] as const
+export interface SavedCompanion {
+  species: (typeof patients)[number]
+  male: boolean
+  ix: number
+  iz: number
+}
+
+function rescueAnimal(
+  p: Point,
+  species: SavedCompanion['species'],
+  male: boolean,
+  yaw: number,
+  phase: number,
+  action: 'sick' | 'alert',
+): Animal {
+  const predator = species === 'lion' || species === 'hyena'
+  const scale = 0.96
+  return {
+    ...p,
+    herd: { ...p, species, count: 1, range: 10 },
+    predator,
+    male,
+    scale,
+    clearance: clearance[species] * scale,
+    action,
+    target: p,
+    yaw,
+    speed: 0,
+    stride: 0,
+    reaction: 0,
+    timer: 0,
+    phase,
+    headDown: action === 'sick' ? (predator ? 0.14 : 0.42) : 0,
+    lying: action === 'sick' ? 1 : 0,
+  }
+}
 
 // At most one encounter per 144 m square. Use a separate random stream so
 // finding or healing an animal never rerolls the resident herds.
-export function sickAnimal(ix: number, iz: number, residents: readonly Animal[]): Animal | undefined {
+export function sickAnimal(ix: number, iz: number, residents?: readonly Animal[]): Animal | undefined {
   const bx = Math.floor(ix / 2),
     bz = Math.floor(iz / 2)
   const start = bx === 0 && bz === 0
   const rand = randomSeed(seedAt(bx, bz, 92))
-  const slot = start ? 0 : Math.floor(rand() * 6)
+  // Keep the original four locations and fill the two formerly empty rolls.
+  const roll = start ? 0 : Math.floor(rand() * 6)
+  const slot = roll < 4 ? roll : Math.floor(rand() * 4)
   if (slot !== ix - 2 * bx + 2 * (iz - 2 * bz)) return
+  residents ??= populate(ix, iz)
   const area = region(ix, iz)
   const species = start ? 'zebra' : patients[Math.floor(rand() * patients.length)]!
   for (let i = 0; i < 24; i++) {
@@ -256,34 +299,22 @@ export function sickAnimal(ix: number, iz: number, residents: readonly Animal[])
     if (
       lakeDistance(x, z) < 1.28 ||
       trailDistance(x, z) < trailWidth(x, z) + 1.5 ||
-      (area.kopje && distance(area.kopje, p) < area.kopje.r + 4) ||
+      (area.kopje && distance(area.kopje, p) < Math.max(area.kopje.r + 4, area.kopje.footprint + 1)) ||
       (area.cave && distance(area.cave, p) < 14) ||
       residents.some((a) => distance(p, a) < a.clearance + 4) ||
       [...obstacles(p, 5)].some((o) => distance(o, p) < obstacleRadius(o) + 3.5)
     )
       continue
-    const predator = species === 'lion' || species === 'hyena'
-    const scale = 0.96
-    return {
-      ...p,
-      herd: { ...p, species, count: 1, range: 10 },
-      predator,
-      male: rand() < 0.5,
-      scale,
-      clearance: clearance[species] * scale,
-      action: 'sick',
-      target: p,
-      yaw: start ? 0.94 : rand() * TAU,
-      speed: 0,
-      stride: 0,
-      reaction: 0,
-      timer: 0,
-      phase: rand() * TAU,
-      headDown: predator ? 0.14 : 0.42,
-      lying: 1,
-    }
+    return rescueAnimal(p, species, rand() < 0.5, start ? 0.94 : rand() * TAU, rand() * TAU, 'sick')
   }
 }
+
+// Survey distant map cells without retaining their herds or advancing the
+// simulation. The same seed and placement checks apply when they stream in.
+const patientSite = cachedCells((ix, iz) => {
+  const a = sickAnimal(ix, iz)
+  if (a) return { x: a.x, z: a.z }
+})
 
 export class Wildlife {
   animals: Animal[] = []
@@ -320,8 +351,26 @@ export class Wildlife {
         }
     },
   )
-  constructor() {
-    this.grid.update(0, 0)
+  constructor(focus?: Actor, saved?: SavedCompanion) {
+    // Reserve the original encounter before streaming any regions. Restoring
+    // a companion must not replay the reward or spawn a second, sick copy.
+    if (saved && focus) this.healed.add(cellKey(saved.ix, saved.iz))
+    this.grid.update(cell(focus?.x ?? 0), cell(focus?.z ?? 0))
+    if (saved && focus) {
+      // The starting camera looks across the trail. Keep the companion on
+      // the far shoulder so it stays in frame without obscuring the rider.
+      const p = offset(focus, focus.yaw - Math.PI / 2 + 0.34, clearance[saved.species] + 1.53)
+      const animal = rescueAnimal(p, saved.species, saved.male, lookAt(p, focus), 0, 'alert')
+      makeRoom(animal, [focus, ...this.animals])
+      this.animals.push(animal)
+      this.companion = new Companion(animal, focus)
+    }
+  }
+
+  patientAt(ix: number, iz: number): Point | undefined {
+    if (this.healed.has(cellKey(ix, iz))) return
+    const group = this.grid.get(ix, iz)
+    return group ? group.find((a) => a.action === 'sick') : patientSite(ix, iz)
   }
 
   healable(player: Player) {
@@ -368,6 +417,15 @@ export class Wildlife {
 
   private decide(a: Animal, night: boolean, group: readonly Animal[], centre: Point) {
     const { herd } = a
+    const browsed = !!a.bough
+    a.bough = undefined
+    // Let the herd settle before it considers returning to its grazing
+    // patch. A predator closing the gap can still trigger another escape.
+    if (a.action === 'flee' && !a.predator) {
+      a.action = 'alert'
+      a.timer = 3 + this.rand() * 4
+      return
+    }
     if (a.follow) {
       walkTo(a, a.follow)
       return
@@ -398,8 +456,16 @@ export class Wildlife {
     if (!a.predator && distance(a, centre) > 10) {
       const p = offset(centre, lookAt(a, centre), a.clearance + 2.2)
       clearTrunks(p, pathClearance(a))
-      if (lakeDistance(p.x, p.z) > 1.02) {
+      if (lakeDistance(p.x, p.z) > 1.02 && offRocks(a, p)) {
         walkTo(a, p)
+        return
+      }
+    }
+    if (herd.species === 'elephant' && !browsed && roll < 0.38) {
+      const site = browseSite(a, group)
+      if (site) {
+        leadHerd(a, site.stance, group, this.rand)
+        a.bough = site.leaves
         return
       }
     }
@@ -411,21 +477,25 @@ export class Wildlife {
       if (tree) {
         const p = offset(tree, lookAt(a, tree), 2.6 * tree.size)
         clearTrunks(p, pathClearance(a))
-        leadHerd(a, p, group, this.rand)
-        return
+        if (offRocks(a, p)) {
+          leadHerd(a, p, group, this.rand)
+          return
+        }
       }
     }
     if (herd.lake && roll < 0.45) {
       const p = shore(herd, herd.lake, this.rand() * 0.8 - 0.4, herd.species === 'elephant' ? 1.043 : 1.032)
       clearTrunks(p, pathClearance(a))
-      leadHerd(a, p, group, this.rand)
-      return
+      if (offRocks(a, p)) {
+        leadHerd(a, p, group, this.rand)
+        return
+      }
     }
     if (roll < 0.67 || a.predator || distance(a, herd) > herd.range + 3) {
       for (let i = 0; i < 8; i++) {
         const p = offset(herd, this.rand() * TAU, herd.range * (0.21 + this.rand()) * (a.predator ? 2.3 : 1))
         clearTrunks(p, pathClearance(a))
-        if (lakeDistance(p.x, p.z) > 1.05) {
+        if (lakeDistance(p.x, p.z) > 1.05 && offRocks(a, p)) {
           leadHerd(a, p, group, this.rand)
           return
         }
@@ -461,26 +531,33 @@ export class Wildlife {
         if (d < 26 && (!this.patient || d < distance(this.patient, focus))) this.patient = a
         continue
       }
+      // Grazers keep their distance even from predators at rest. A sick
+      // animal can still be approached to heal it without scattering a herd.
+      if (a.predator && (a.action !== 'recover' || a.lying === 0)) threats.push(a)
       if (a === this.follower || a.action === 'recover') continue
       if (d > 112) continue
       const group = groups.get(a.herd)
       if (group) group.push(a)
       else groups.set(a.herd, [a])
-      if (a.action === 'stalk') threats.push(a)
     }
     this.companion?.update(dt, focus, neighbours)
     for (const [{ species }, group] of groups) {
       const centre = centreOf(group)
       const skittish = wary(species)
-      if (skittish) fleeTogether(group, centre, threats)
+      fleeTogether(group, centre, threats, companion ?? focus)
       for (const a of group) {
         const gap = distance(a, focus)
         makeRoom(a, neighbours)
         a.timer -= dt
         if (a.timer <= 0) this.decide(a, night, group, centre)
         a.reaction = Math.max(0, a.reaction - dt)
-        if (!skittish && gap < (species === 'buffalo' || species === 'rhino' ? 6 : 3.8)) {
+        if (
+          !skittish &&
+          a.action !== 'flee' &&
+          gap < (species === 'buffalo' || species === 'rhino' ? 6 : 3.8)
+        ) {
           a.action = 'alert'
+          a.bough = undefined
           a.target = focus
           a.follow = undefined
           a.timer = 2
@@ -491,7 +568,12 @@ export class Wildlife {
           moving &&
           (remaining < 0.49 ||
             (a.action === 'walk' && remaining < a.clearance + 1.6 && !hasSpace(a, a.target, neighbours)))
-        if (arriving) {
+        if (arriving && a.bough && remaining < 0.5) {
+          a.action = 'browse'
+          a.phase = 0
+          a.timer = 2 * browseCycle
+        } else if (arriving) {
+          a.bough = undefined
           a.action =
             a.herd.lake && lakeDistance(a.x, a.z) < 1.065
               ? 'drink'
@@ -504,6 +586,7 @@ export class Wildlife {
         }
         if (a.action === 'drink' && a.herd.lake)
           a.yaw = turn(a.yaw, drinkFacing(a, a.herd.lake, species), 3, dt)
+        if (a.action === 'browse' && a.bough) a.yaw = turn(a.yaw, lookAt(a, a.bough), 5, dt)
         let alignment = 1
         if (moving && !arriving && a.reaction === 0) {
           const { heading, pace: traffic } = course(a, a.target, neighbours)
@@ -518,7 +601,8 @@ export class Wildlife {
         }
         const drinking = a.action === 'drink'
         const grazing = a.action === 'graze' || a.action === 'browse'
-        a.phase += (dt * (drinking ? 0.98 : grazing ? 1.19 : 0.67)) / a.scale
+        a.phase +=
+          a.bough && a.action === 'browse' ? dt : (dt * (drinking ? 0.98 : grazing ? 1.19 : 0.67)) / a.scale
         // Several bites per patch, followed by a slower lift to chew. At
         // the bank, hold contact with the water between swallows.
         const cycle = Math.sin(a.phase)

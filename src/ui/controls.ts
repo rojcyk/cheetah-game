@@ -199,10 +199,10 @@ export class Controls {
   draw(player: Player, clock: DayClock, yaw: number, wildlife: Wildlife) {
     if (this.panel === 'pause') return
     if (this.panel === 'map') {
-      this.atlas.update(player, yaw, true)
+      this.atlas.update(player, yaw, true, wildlife)
       return
     }
-    this.atlas.update(player, yaw, false)
+    this.atlas.update(player, yaw, false, wildlife)
     const room = player.dungeon
     const patient = wildlife.healable(player)
     const prompt = patient ? 'Heal the ' + patient.herd.species : this.caves.prompt(player)

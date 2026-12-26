@@ -17,7 +17,35 @@ import { Dungeon } from '../src/game/dungeon.ts'
 
 const dt = 1 / 60
 
-test('patients are sparse, deterministic, and have clear space to stand up', () => {
+test('map markers match the encounter after streaming, then stay gone after healing and revisiting', () => {
+  for (const x of [-30, 40]) {
+    const w = new Wildlife()
+    const p = new Player()
+    const count = w.animals.length
+    const sites = []
+    for (let i = x; i < x + 2; i++)
+      for (let j = -18; j < -16; j++) {
+        const point = w.patientAt(i, j)
+        if (point) sites.push(point)
+      }
+    assert.equal(sites.length, 1)
+    assert.equal(w.animals.length, count)
+    const point = sites[0]!
+    const ix = cell(point.x),
+      iz = cell(point.z)
+    p.relocate({ x: point.x - 3, z: point.z }, 0)
+    w.update(dt, p.focus, false)
+    assert.equal(distance(point, w.healable(p)!), 0)
+    assert.ok(w.heal(p))
+    assert.equal(w.patientAt(ix, iz), undefined)
+    p.relocate({ x: 0, z: 0 }, 0)
+    w.update(dt, p.focus, false)
+    assert.equal(w.patientAt(ix, iz), undefined)
+    assert.equal(w.animals.length, count + 1)
+  }
+})
+
+test('each sampled 144 m square has one deterministic patient with clear space to stand up', () => {
   const blocks = new Set<string>()
   const species = new Set<string>()
   for (let ix = -12; ix < 12; ix++)
@@ -38,7 +66,7 @@ test('patients are sparse, deterministic, and have clear space to stand up', () 
       for (const o of obstacles(a, 5)) assert.ok(distance(a, o) >= obstacleRadius(o) + 3.5)
       assert.ok(group.every((b) => distance(a, b) >= b.clearance + 4))
     }
-  assert.ok(blocks.size > 60 && blocks.size < 120)
+  assert.equal(blocks.size, 144)
   assert.deepEqual(species, new Set(['zebra', 'gazelle', 'lion', 'hyena']))
 })
 

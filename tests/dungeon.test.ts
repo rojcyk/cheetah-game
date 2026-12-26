@@ -110,7 +110,8 @@ test('short routes have two turns, distinct landmarks and brief dead ends', () =
       }
     }
   }
-  assert.equal(orders.size, 12)
+  assert.equal(orders.size, 20)
+  assert.ok(orders.has('spring,mushrooms') && orders.has('mushrooms,spring'))
   assert.ok(Math.max(...lengths) - Math.min(...lengths) > 18)
 })
 
@@ -235,12 +236,15 @@ test('all rescue species can escape without steering or a guide, including past 
     const actor = Object.assign(new Player().cat, { x: room.plan.gate.x, z: room.plan.gate.z + 2.38 })
     room.freed = true
     const animal = room.animals[0]!
+    let peak = 0
     for (let i = 0; i < 4200; i++) {
       const out = room.advance(dt, [actor])
+      peak = Math.max(peak, animal.speed)
       if (out) break
       assert.ok(distance(animal, actor) >= actor.clearance + animal.clearance - 1e-6)
       assert.ok(animal.z < tunnelEnd && (animal.z >= 6 || room.plan.inside(animal.x, animal.z, 0.25)))
     }
+    assert.ok(peak > 8.9 && peak <= 9)
     assert.equal(room.animals.length, 0, animal.herd.species)
   }
 })

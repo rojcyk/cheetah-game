@@ -152,7 +152,7 @@ function landscape(scene: T.Scene, fire: TorchFire) {
         boulders.build(group, distant).customDepthMaterial = shadows
       }
       scene.add(group)
-      return { group, torches }
+      return { group, torches, caveId: area.cave?.id }
     },
     ({ group, torches }) => {
       for (const torch of torches) fire.remove(torch)
@@ -403,7 +403,9 @@ export class Land {
   private terrain: ReturnType<typeof landscape>
   private fire: TorchFire
   private fields: Grid<Field>
-  constructor(scene: T.Scene) {
+  private readonly cleared: ReadonlySet<string>
+  constructor(scene: T.Scene, cleared: ReadonlySet<string> = new Set()) {
+    this.cleared = cleared
     this.fire = new TorchFire(scene, false)
     this.terrain = landscape(scene, this.fire)
     const spare: Field[] = []
@@ -426,8 +428,11 @@ export class Land {
     dampSoil.color.setRGB(1 - weather.wet * 0.36, 1 - weather.wet * 0.24, 1 - weather.wet * 0.11)
     this.terrain.update(cell(x), cell(z), 1)
     this.fields.update(cell(x, fieldSize), cell(z, fieldSize), 1)
-    this.fire.update(x, z, t, weather.wind)
-    for (const { group: tile } of this.terrain.values()) {
+    for (const { group: tile, torches, caveId } of this.terrain.values()) {
+      if (caveId && torches.length && this.cleared.has(caveId)) {
+        for (const torch of torches) this.fire.remove(torch)
+        torches.length = 0
+      }
       for (const batch of tile.children) {
         if (!(batch instanceof T.InstancedMesh)) continue
         const { min, max } = batch.boundingBox!
@@ -442,6 +447,7 @@ export class Land {
         )
       }
     }
+    this.fire.update(x, z, t, weather.wind)
     const r = fieldSize / 2
     for (const { root } of this.fields.values()) {
       root.visible = withinRange(

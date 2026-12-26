@@ -1,11 +1,12 @@
 import * as T from 'three'
 import { mix, smooth, type Point } from '../game/math.ts'
+import { browseCycle } from '../game/browse.ts'
 import { SipRipples } from '../render/sips.ts'
 import { faded, range, shadowFade } from '../render/fade.ts'
 import { slope } from '../game/passage.ts'
 import { footing } from '../game/terrain.ts'
 import type { Animal, Species } from '../game/wildlife.ts'
-import { coat, matte, type Vec } from './forms.ts'
+import { coat, Forms, matte, type Vec } from './forms.ts'
 import { Sculpt, rig, sides, weights } from './sculpt.ts'
 import { feedingPose, roar } from './wildlifeMotion.ts'
 import { predatorFace } from './faces.ts'
@@ -131,12 +132,30 @@ const marked = faded(coat, range.wildlife, 1.5)
 const plain = faded(matte, range.wildlife, 1.5)
 const shadow = shadowFade(range.wildlife)
 
+// A single shared sprig rides the last trunk joint between pluck and bite.
+function sprig() {
+  const f = new Forms()
+  for (let i = 0; i < 7; i++) {
+    const r = i * 2.4
+    f.oval(
+      [Math.cos(r) * 0.18, Math.sin(r) * 0.18, 0],
+      [0.29, 0.102, 0.073],
+      i % 2 ? 0x7d9e27 : 0xb5c64c,
+      0,
+      [0.38, 0, r],
+    )
+  }
+  return f.geometry()
+}
+const leaves = sprig()
+
 class AnimalModel {
   readonly root = new T.Group()
   readonly skeleton: T.Skeleton
   readonly height: number
   private bones: T.Bone[]
   private readonly legEnd: number
+  private bite?: T.Mesh
   constructor(species: Species, male: boolean) {
     const key = species + (male ? 'M' : 'F')
     let model = designs.get(key)
@@ -237,6 +256,17 @@ class AnimalModel {
     } else if (bird) neck.rotation.x = 0.066 * Math.sin(sway) - 2.51 * a.headDown
     const jaw = this.bones[this.legEnd]
     feedingPose(a, neck, head, jaw, this.bones[this.legEnd + 1], support.y)
+    if (a.bough && a.action === 'browse') {
+      if (!this.bite) {
+        this.bite = new T.Mesh(leaves, plain)
+        this.bite.position.set(0, -0.61, -0.287)
+        this.bones[this.legEnd + 1]!.add(this.bite)
+      }
+      const time = a.phase % browseCycle
+      const amount = smooth(1.79, 2.01, time) * smooth(3.73, 3.2, time)
+      this.bite.visible = amount > 0
+      this.bite.scale.setScalar(amount)
+    } else if (this.bite) this.bite.visible = false
     if (call && jaw) {
       neck.rotation.x += (0.27 - 0.64 * support.pitch) * brace
       neck.rotation.y *= 1 - 0.79 * brace

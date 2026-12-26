@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { distance, randomSeed } from '../src/game/math.ts'
 import { leadHerd } from '../src/game/herds.ts'
 import { Player } from '../src/game/player.ts'
-import { Wildlife, populate } from '../src/game/wildlife.ts'
+import { Wildlife, populate, type Species } from '../src/game/wildlife.ts'
 
 const dt = 1 / 60
 
@@ -80,6 +80,126 @@ test('an alarm spreads beyond the nearest grazer with a short reaction delay', (
   assert.ok(near.z > 24 && far.z > 26)
   assert.ok(Math.cos(near.yaw - far.yaw) > 0.8)
   assert.notEqual(near.speed, far.speed)
+})
+
+function resident(world: Wildlife, species: Species, x: number, z: number) {
+  const a = world.animals.find((a) => a.herd.species === species && a.action !== 'sick')!
+  Object.assign(a, { x, z, yaw: Math.PI, timer: 30 })
+  return a
+}
+
+for (const predator of ['lion', 'hyena'] as const) {
+  test(`all wild grazers move away from a resting ${predator}`, () => {
+    const player = new Player()
+    const species = ['elephant', 'rhino', 'buffalo', 'zebra', 'gazelle', 'giraffe', 'ostrich'] as const
+    for (const kind of species) {
+      const world = new Wildlife()
+      const hunter = resident(world, predator, 0, 10)
+      const grazer = resident(world, kind, 0, 16)
+      world.animals = [hunter, grazer]
+      world.update(dt, player.focus, false)
+      assert.equal(grazer.action, 'flee', kind)
+      assert.ok(grazer.target.z > grazer.z, kind)
+      for (let frame = 0; frame < 60; frame++) world.update(dt, player.focus, false)
+      assert.ok(distance(hunter, grazer) > 8, kind)
+      assert.equal(hunter.action, 'rest')
+    }
+  })
+}
+
+test('a stalking predator raises the alarm earlier, without alarming another carnivore', () => {
+  const world = new Wildlife()
+  const player = new Player()
+  const lion = resident(world, 'lion', 0, 11)
+  const hyena = resident(world, 'hyena', 0, 7)
+  const zebra = resident(world, 'zebra', 0, 23)
+  zebra.action = 'graze'
+  world.animals = [lion, hyena, zebra]
+  world.update(dt, player.focus, false)
+  assert.equal(zebra.action, 'graze')
+  assert.equal(lion.action, 'rest')
+  assert.equal(hyena.action, 'rest')
+  lion.action = 'stalk'
+  lion.target = zebra
+  world.update(dt, player.focus, true)
+  assert.equal(zebra.action, 'flee')
+  assert.equal(hyena.action, 'rest')
+  assert.equal(lion.action, 'stalk')
+})
+
+test('a herd splits away from a predator between its members', () => {
+  const world = new Wildlife()
+  const player = new Player()
+  const lion = resident(world, 'lion', 0, 17)
+  const left = resident(world, 'gazelle', -5, 17)
+  const right = { ...left, x: 5 }
+  world.animals = [lion, left, right]
+  world.update(dt, player.focus, false)
+  assert.ok(left.target.x < left.x && right.target.x > right.x)
+})
+
+test('a grazer pauses after fleeing and moves again if the hunter catches up', () => {
+  const world = new Wildlife()
+  const player = new Player()
+  const lion = resident(world, 'lion', 0, 10)
+  const zebra = resident(world, 'zebra', 0, 16)
+  world.animals = [lion, zebra]
+  for (let frame = 0; frame < 240; frame++) world.update(dt, player.focus, false)
+  assert.equal(zebra.action, 'alert')
+  assert.ok(zebra.speed < 0.3)
+  lion.z = zebra.z - 10
+  world.update(dt, player.focus, false)
+  assert.equal(zebra.action, 'flee')
+  assert.ok(zebra.target.z > zebra.z)
+})
+
+test('a flanked grazer escapes between two predators', () => {
+  const world = new Wildlife()
+  const player = new Player()
+  const lion = resident(world, 'lion', -5, 17)
+  const hyena = resident(world, 'hyena', 5, 17)
+  const gazelle = resident(world, 'gazelle', 0, 17)
+  world.animals = [lion, hyena, gazelle]
+  for (let frame = 0; frame < 120; frame++) {
+    world.update(dt, player.focus, false)
+    assert.ok(distance(gazelle, lion) >= 5 && distance(gazelle, hyena) >= 5)
+  }
+  assert.ok(distance(gazelle, lion) > 11 && distance(gazelle, hyena) > 11)
+})
+
+test('an elephant steps away from a passing cheetah without being pushed by the rider', () => {
+  const world = new Wildlife()
+  const player = new Player()
+  Object.assign(player.cat, { x: 0, z: 28, yaw: 0 })
+  const elephant = resident(world, 'elephant', 1.1, 20)
+  elephant.action = 'graze'
+  world.animals = [elephant]
+  const sprint = { forward: 1, right: 0, sprint: true, mount: false, jump: false }
+  for (let i = 0; i < 120; i++) {
+    const { x, z } = elephant
+    player.update(dt, sprint, world.animals)
+    assert.equal(elephant.x, x)
+    assert.equal(elephant.z, z)
+    world.update(dt, player.focus, false)
+    assert.ok(distance(player.cat, elephant) >= elephant.clearance + player.cat.clearance - 1e-6)
+  }
+  assert.ok(elephant.stride > 0 && distance(elephant, { x: 1.1, z: 20 }) > 1)
+  assert.ok(player.cat.z < 15 && player.cat.speed > 10)
+})
+
+test('large grazers distinguish the girl on foot from her following cheetah', () => {
+  const world = new Wildlife()
+  const player = new Player()
+  player.mounted = false
+  const buffalo = resident(world, 'buffalo', 0, 4)
+  world.animals = [buffalo]
+  player.cat.z = 16
+  world.update(dt, player.focus, false, player.cat)
+  assert.equal(buffalo.action, 'alert')
+  player.cat.z = 8
+  world.update(dt, player.focus, false, player.cat)
+  assert.equal(buffalo.action, 'flee')
+  assert.ok(buffalo.target.z < buffalo.z)
 })
 
 test('mixed herds retain body clearance through grazing, movement and night-time stalking', () => {

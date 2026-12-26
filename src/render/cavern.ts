@@ -10,6 +10,15 @@ import { rescueHeart, type HeartTarget } from './rescueHeart.ts'
 import { TorchFire } from './fire.ts'
 import { streamOrigin } from './fade.ts'
 import { gallerySize, galleries } from './galleries.ts'
+import { springTime } from './spring.ts'
+
+const skylightTints = {
+  roots: 0xfff4bc,
+  quartz: 0xb1dcff,
+  mushrooms: 0xffdfbd,
+  bones: 0xffd5a5,
+  spring: 0xb8ffef,
+}
 
 // A timber hurdle across the final alcove. Its two halves swing away
 // into the rock as the animal starts for the opening.
@@ -195,6 +204,7 @@ export class Cavern {
         this.fire.add(x, floorY(z) + torchHeight, z, z <= plan.gate.z ? 26 : 46)
     }
     this.galleries.update(Math.floor(focus.x / gallerySize), Math.floor(focus.z / gallerySize), 1)
+    springTime.value = t
     this.life.update(focus, t)
     this.fire.update(focus.x, focus.z, t)
     // Only one fork can be close enough to illuminate. The light falls
@@ -210,15 +220,7 @@ export class Cavern {
         floorY(outcrop.z) + 6.5,
         outcrop.z + Math.cos(facing) * 4,
       )
-      this.skylight.color.setHex(
-        kind === 'roots'
-          ? 0xfff4bc
-          : kind === 'quartz'
-            ? 0xb1dcff
-            : kind === 'mushrooms'
-              ? 0xffdfbd
-              : 0xffd5a5,
-      )
+      this.skylight.color.setHex(skylightTints[kind])
       this.skylight.intensity = (kind === 'roots' ? 124 + day * 90 : 152) * smooth(24, 11, d)
     }
     this.chamberLight.intensity = 0

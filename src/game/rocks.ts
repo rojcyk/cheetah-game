@@ -6,6 +6,7 @@ interface Hill extends Point {
 }
 export interface Kopje extends Hill {
   rocks: Stone[]
+  footprint: number
 }
 
 // Each rim point also stores the plane of the edge to its neighbour.
@@ -51,6 +52,7 @@ export function rockHeight(k: Kopje, x: number, z: number) {
 
 export function formation(hill: Hill, rand: () => number, soil: (x: number, z: number) => number): Kopje {
   const rocks: Stone[] = []
+  let footprint = 0
   const axis = rand() * TAU,
     c = Math.cos(axis),
     s = Math.sin(axis)
@@ -79,7 +81,9 @@ export function formation(hill: Hill, rand: () => number, soil: (x: number, z: n
       const dx = scale * (localX * width * ca - localZ * depth * sa) + leanX
       const dz = scale * (localX * width * sa + localZ * depth * ca) + leanZ
       rim.push({ x: dx, z: dz, nx: 0, nz: 0 })
-      bounds = Math.max(bounds, Math.abs(dx), Math.abs(dz))
+      // Include loose boulders beyond the crown when routing wildlife.
+      footprint = Math.max(footprint, Math.hypot(x + dx - hill.x, z + dz - hill.z))
+      bounds = Math.max(bounds, Math.hypot(dx, dz))
       base = Math.min(base, soil(x + dx, z + dz) - tiltX * dx - tiltZ * dz - 0.09)
     }
     for (const [i, p] of rim.entries()) {
@@ -135,5 +139,5 @@ export function formation(hill: Hill, rand: () => number, soil: (x: number, z: n
       )
     }
   }
-  return { ...hill, rocks }
+  return { ...hill, rocks, footprint }
 }

@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import { populate } from '../src/game/wildlife.ts'
+import { populate, Wildlife } from '../src/game/wildlife.ts'
+import { Player } from '../src/game/player.ts'
+import { browseCycle } from '../src/game/browse.ts'
 import { Fauna } from '../src/models/animals.ts'
 import { shapes } from '../src/models/wildlifeArt.ts'
 import type { Species } from '../src/game/wildlife.ts'
@@ -84,6 +86,32 @@ test('drinking curls the trunk and sends ripples from its tip only while touchin
   a.headDown = 1
   fauna.update([a], a, 4)
   assert.equal(water.parent, scene)
+})
+
+test('a waterhole elephant walks to a reachable branch, plucks leaves and curls its trunk to eat', () => {
+  const w = new Wildlife()
+  const player = new Player()
+  const elephant = w.animals.find((a) => a.male && a.herd.species === 'elephant' && a.herd.lake?.x === -13)!
+  for (let i = 0; i < 60 * 90 && elephant.action !== 'browse'; i++) w.update(1 / 60, player.focus, false)
+  assert.equal(elephant.action, 'browse')
+  const branch = elephant.bough!
+  assert.ok(branch)
+  const scene = new T.Scene()
+  const fauna = new Fauna(scene)
+  const tipAt = (time: number) => {
+    while (elephant.phase < time) w.update(1 / 60, player.focus, false)
+    fauna.update([elephant], elephant, time)
+    const mesh = scene.getObjectByProperty('isSkinnedMesh', true) as T.SkinnedMesh
+    const tip = mesh.skeleton.bones.at(-1)!
+    return tip.localToWorld(new T.Vector3(0, -0.613, -0.287))
+  }
+  const reach = tipAt(1.55)
+  assert.ok(reach.distanceTo(new T.Vector3(branch.x, branch.y, branch.z)) < 0.7)
+  const bite = tipAt(3.35)
+  assert.ok(bite.y < reach.y - 1)
+  assert.ok(Math.hypot(bite.x - elephant.x, bite.z - elephant.z) < 2.6)
+  for (let i = 0; i < 2 * browseCycle * 60; i++) w.update(1 / 60, player.focus, false)
+  assert.notEqual(elephant.action, 'browse')
 })
 
 test('the lion raises its head and opens its jaw on the roar, then relaxes without affecting a grazer', () => {

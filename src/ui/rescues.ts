@@ -1,6 +1,45 @@
+import { cell } from '../game/terrain.ts'
+import { patients, type Animal, type SavedCompanion } from '../game/wildlife.ts'
 import { rescueTiming, type HeartTarget, type Rescue } from '../render/rescueHeart.ts'
 
 const key = 'acacia.rescues'
+const companionKey = 'acacia.companion'
+
+export function readCompanion(): SavedCompanion | undefined {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(companionKey) ?? 'null')
+    if (!saved || typeof saved !== 'object') return
+    const { species, male, ix, iz } = saved as Partial<SavedCompanion>
+    if (
+      species &&
+      patients.includes(species) &&
+      typeof male === 'boolean' &&
+      typeof ix === 'number' &&
+      Number.isSafeInteger(ix) &&
+      typeof iz === 'number' &&
+      Number.isSafeInteger(iz)
+    )
+      return { species, male, ix, iz }
+  } catch {
+    // Missing or damaged companion data does not affect the rescue total.
+  }
+}
+
+export function saveCompanion(animal: Animal) {
+  const species = patients.find((kind) => kind === animal.herd.species)
+  if (!species) return
+  const record: SavedCompanion = {
+    species,
+    male: animal.male,
+    ix: cell(animal.herd.x),
+    iz: cell(animal.herd.z),
+  }
+  try {
+    localStorage.setItem(companionKey, JSON.stringify(record))
+  } catch {
+    // The animal can still follow for this session when storage is disabled.
+  }
+}
 
 function readTotal() {
   try {

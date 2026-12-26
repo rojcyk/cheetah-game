@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { mix, randomSeed, TAU } from '../game/math.ts'
 import { treeVariants, type TreeKind } from '../game/terrain.ts'
+import { lowBranches } from '../game/browse.ts'
 import { Forms, shade, type Vec } from '../models/forms.ts'
 
 export function makeTrees() {
@@ -13,11 +14,30 @@ export function makeTrees() {
   )
 }
 
+function lowFoliage(f: Forms, kind: TreeKind, variant: number, fork: Vec, wood: number) {
+  for (const { x, y, z } of lowBranches(kind, variant)) {
+    const bend: Vec = [x * 0.71, y - 0.65, z * 0.71]
+    f.rod(fork, bend, 0.14, 0.08, wood)
+    f.rod(bend, [x, y, z], 0.09, 0.045, wood)
+    const h = kind === 'marula' ? 0.65 : 0.4
+    f.oval([x, y, z], [1.22, h, 1.08], 0x547c30, 1)
+    for (const side of [-1, 1]) {
+      f.oval(
+        [x + side * 0.56, y + side * 0.08, z - 0.21],
+        [0.83, h * 0.86, 0.82],
+        side < 0 ? 0x65893a : 0x74953b,
+        0,
+      )
+    }
+    f.oval([x, y + h * 0.61, z], [1.05, h * 0.68, 0.95], 0x899f3a, 0)
+  }
+}
+
 function treeShape(kind: TreeKind, seed: number) {
   const rand = randomSeed(177 + seed * 2796)
   if (kind === 'fanPalm') return fanPalm(rand)
   if (kind === 'candelabra') return candelabra(rand)
-  if (kind === 'marula' || kind === 'fever') return woodland(kind, rand)
+  if (kind === 'marula' || kind === 'fever') return woodland(kind, rand, seed)
   const f = new Forms()
   const wood = 0x4c3021
   const crown = (p: Vec, r: number) => {
@@ -77,6 +97,7 @@ function treeShape(kind: TreeKind, seed: number) {
   }
   const tilt = rand() * 1.7 - 0.85
   const fork: Vec = [tilt, 2.4 + rand() * 0.69, 0]
+  lowFoliage(f, kind, seed, fork, wood)
   f.rod([0, -0.34, 0], [tilt * 0.18, 1.15, 0.12], 0.39, 0.242, wood, 8)
   f.rod([tilt * 0.18, 1.05, 0.12], fork, 0.254, 0.177, wood, 7)
   for (let i = 0; i < 6; i++) {
@@ -157,11 +178,12 @@ function fanPalm(rand: () => number) {
   return f.geometry()
 }
 
-function woodland(kind: 'marula' | 'fever', rand: () => number) {
+function woodland(kind: 'marula' | 'fever', rand: () => number, variant: number) {
   const fever = kind === 'fever'
   const f = new Forms(),
     bark = fever ? 0xcaca76 : 0x69402c
   const fork: Vec = [0.17, fever ? 2.54 : 1.95, -0.13]
+  lowFoliage(f, kind, variant, fork, bark)
   const radius = fever ? 0.24 : 0.42
   f.loft(
     [

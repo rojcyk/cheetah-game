@@ -1,8 +1,11 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { Dungeon } from '../src/game/dungeon.ts'
-import { region } from '../src/game/terrain.ts'
-import { RescueCounter } from '../src/ui/rescues.ts'
+import { cell, region } from '../src/game/terrain.ts'
+import { readCompanion, RescueCounter, saveCompanion } from '../src/ui/rescues.ts'
+import { Wildlife, type Animal } from '../src/game/wildlife.ts'
+import { distance } from '../src/game/math.ts'
+import { Player } from '../src/game/player.ts'
 import { rescueTiming } from '../src/render/rescueHeart.ts'
 
 function fixture(t: TestContext, initial: string, blocked = false) {
@@ -39,6 +42,52 @@ function fixture(t: TestContext, initial: string, blocked = false) {
   }
   return { room, advance, bounds, icon, count, saved, create: () => new RescueCounter(canvas) }
 }
+
+test('reopening restores only the last companion and reserves its encounter without another reward', (t) => {
+  const { saved } = fixture(t, '7')
+  const player = new Player()
+  const w = new Wildlife()
+  const heal = (patient: Animal) => {
+    player.relocate({ x: patient.x - 3, z: patient.z }, 0)
+    w.update(1 / 60, player.focus, false)
+    assert.equal(w.heal(player), patient)
+    saveCompanion(patient)
+    const reloaded = new Player()
+    const world = new Wildlife(reloaded.focus, readCompanion())
+    const friend = world.follower!
+    assert.equal(friend.herd.species, patient.herd.species)
+    assert.equal(friend.male, patient.male)
+    assert.equal(friend.lying, 0)
+    assert.equal(world.rescuedAnimal, undefined)
+    assert.equal(saved.get('acacia.rescues'), '7')
+    assert.ok(distance(friend, reloaded.focus) < 3)
+    assert.ok(distance(friend, reloaded.focus) > friend.clearance + reloaded.focus.clearance)
+    assert.equal(world.animals.filter((a) => a === friend).length, 1)
+    reloaded.relocate({ x: 900, z: 0 }, 0)
+    world.update(1 / 60, reloaded.focus, false)
+    reloaded.relocate(patient, 0)
+    world.update(1 / 60, reloaded.focus, false)
+    assert.equal(world.healable(reloaded), undefined)
+    assert.ok(distance(friend, reloaded.focus) < 30)
+  }
+  heal(w.animals.find((a) => a.action === 'sick' && cell(a.x) === 0 && cell(a.z) === 0)!)
+  heal(w.animals.find((a) => a.action === 'sick' && a.herd.species !== 'zebra')!)
+})
+
+test('bad or unavailable companion storage leaves the game playable', (t) => {
+  const { saved } = fixture(t, '3')
+  for (const bad of [
+    '{',
+    'null',
+    '[]',
+    '{"species":"lion","male":true,"ix":1.5,"iz":0}',
+    '{"species":"bat","male":true,"ix":1,"iz":0}',
+  ]) {
+    saved.set('acacia.companion', bad)
+    assert.equal(readCompanion(), undefined)
+  }
+  assert.equal(saved.get('acacia.rescues'), '3')
+})
 
 test('rescue credit is durable before the counter pulses once at particle arrival', (t) => {
   const { create, room, advance, bounds, icon, count, saved } = fixture(t, '12')
@@ -83,6 +132,9 @@ test('a hidden icon or reduced motion skips flight without losing rescue credit'
 
 test('blocked storage keeps a session total even if the player leaves immediately', (t) => {
   const { create, count } = fixture(t, '0', true)
+  const world = new Wildlife(new Player().focus, readCompanion())
+  assert.equal(world.follower, undefined)
+  saveCompanion(world.animals.find((a) => a.action === 'sick')!)
   const counter = create()
   for (let i = 0; i < 2; i++) {
     counter.credit()

@@ -382,6 +382,32 @@ dd {
   background: #ffd085;
   color: #332313;
 }
+.settings-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.settings-actions button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.settings-actions svg {
+  width: 18px;
+  color: #ffd085;
+}
+.settings-actions button[aria-pressed='true'] {
+  background: #ffd0851a;
+  border-color: #ffd085;
+}
 #fullscreen[aria-pressed='false'] .shrink,
 #fullscreen[aria-pressed='true'] .expand,
 #mute[aria-pressed='true'] .waves,
@@ -655,6 +681,19 @@ dd {
     padding-block: 10px;
   }
 }
+@media (max-height: 620px) and (max-width: 639px) {
+  #pause h2 {
+    font-size: 24px;
+    margin: 4px 0;
+  }
+  #pause .interface,
+  #pause details {
+    padding-block: 7px;
+  }
+  .settings-actions {
+    margin-bottom: 0;
+  }
+}
 @media (max-height: 530px) and (min-width: 640px) {
   #pause:not([hidden]) {
     display: grid;
@@ -899,6 +938,19 @@ dd {
 #cave-legend span + span {
   margin-left: 12px;
   color: #72ddbd;
+}
+#cave-legend svg {
+  margin-left: 12px;
+}
+@media (max-width: 420px) {
+  #cave-legend {
+    gap: 4px;
+    font-size: 12px;
+  }
+  #cave-legend span + span,
+  #cave-legend svg {
+    margin-left: 6px;
+  }
 }
 #chart.indoor {
   cursor: default;

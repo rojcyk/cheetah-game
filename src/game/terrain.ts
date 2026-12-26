@@ -44,7 +44,7 @@ export function seedAt(ix: number, iz: number, stream: number) {
   return (n ^ (n >>> 16)) >>> 0
 }
 
-function cachedCells<T>(generate: (x: number, z: number) => T) {
+export function cachedCells<T>(generate: (x: number, z: number) => T) {
   const cache = new Map<string, T>()
   let lastX = NaN,
     lastZ = NaN,
@@ -140,7 +140,7 @@ export function lakeDistance(x: number, z: number) {
   return lake ? lakeRadius(lake, x, z) : Infinity
 }
 
-const outcrop = cachedCells((ix, iz): Kopje | undefined => {
+export const outcrop = cachedCells((ix, iz): Kopje | undefined => {
   const shape = randomSeed(seedAt(ix, iz, 56))
   if (!ix && !iz) return formation({ x: 14, z: -24, r: 5, h: 2.4 }, shape, soil)
   const rand = randomSeed(seedAt(ix, iz, 54))

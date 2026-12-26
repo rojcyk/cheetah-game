@@ -1,7 +1,9 @@
+import type { Group } from 'three'
 import { randomSeed, TAU } from '../game/math.ts'
 import { floorY, type Junction } from '../game/passage.ts'
 import { Forms, shade, type Vec } from '../models/forms.ts'
 import { crag } from './caveMouth.ts'
+import { spring, springWater } from './spring.ts'
 
 type Random = ReturnType<typeof randomSeed>
 type At = (x: number, y: number, z: number) => Vec
@@ -316,14 +318,24 @@ function mushroomShelf(f: Forms, p: At, rand: Random) {
   }
 }
 
-export function landmark(f: Forms, { kind, outcrop, facing }: Junction, rand: Random) {
+export function landmark(group: Group, f: Forms, { kind, outcrop, facing }: Junction, rand: Random) {
   const sin = Math.sin(facing),
     cos = Math.cos(facing)
   const p: At = (x, y, z) => {
     const depth = outcrop.z + z * cos - x * sin
     return [outcrop.x + x * cos + z * sin, floorY(depth) + y, depth]
   }
-  if (kind === 'roots') rootGarden(f, p, rand)
+  if (kind === 'spring') {
+    spring(f, p, rand).build(group, springWater, false)
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 9; i++) {
+        const x = side * (1.46 + rand() * 0.88)
+        const z = 0.59 + rand() * 1.03
+        f.oval(p(x, 0.09, z), [0.65, 0.42, 0.48], i % 2 ? 0x577442 : 0x55515a, 0)
+        fronds(f, p, rand, x, 0.21, z, 0.47 + rand() * 0.77)
+      }
+    }
+  } else if (kind === 'roots') rootGarden(f, p, rand)
   else if (kind === 'quartz') mineralBed(f, p, rand)
   else if (kind === 'mushrooms') mushroomShelf(f, p, rand)
   else skeleton(f, p, rand)

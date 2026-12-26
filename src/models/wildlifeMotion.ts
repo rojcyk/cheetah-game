@@ -1,5 +1,6 @@
 import type { Bone } from 'three'
-import { clamp, mix, smooth } from '../game/math.ts'
+import { clamp, distance, mix, smooth } from '../game/math.ts'
+import { browseCycle } from '../game/browse.ts'
 import type { Animal } from '../game/wildlife.ts'
 import { ground } from '../game/terrain.ts'
 
@@ -29,6 +30,24 @@ export function feedingPose(
   const chew = 0.5 + 0.5 * Math.sin(8.7 * p + 0.72 * Math.sin(p * 3))
   const tug = smooth(0.5, 1, Math.cos(5.4 * p)) * down
   if (species === 'elephant' && jaw && tip) {
+    if (a.action === 'browse' && a.bough) {
+      // Extend towards this branch, hook the tip around the leaves, then
+      // fold the lower joints in first so the bite travels under the chin.
+      const time = p % browseCycle
+      const lift = smooth(0.25, 1.48, time) * smooth(3.21, 2.04, time)
+      const hook = smooth(1.56, 1.93, time) * smooth(2.42, 2.05, time)
+      const curl = smooth(1.98, 3.13, time) * smooth(4.79, 3.85, time)
+      const rise = (a.bough.y - supportY) / a.scale - 2.6
+      const reach = distance(a, a.bough) / a.scale - 2.13
+      const pitch = 1.27 + Math.atan2(rise, reach)
+      neck.rotation.x = 0.34 * lift + 0.1 * curl
+      neck.rotation.y = Math.sin(time * 4) * 0.036 * lift
+      head.rotation.x = mix(0.28, pitch - 0.42, lift) + 0.39 * curl
+      head.rotation.z = 0.04 * Math.sin(time * 3.5)
+      jaw.rotation.x = 0.06 * lift - 1.87 * curl
+      tip.rotation.x = 0.17 * lift + 0.48 * hook - 1.68 * curl
+      return
+    }
     // The trunk bends at the base, middle and tip. Scoop first, then
     // fold the tip back under the mouth as the head lifts.
     const curl = feeding ? smooth(0.76, 0.06, down) : 0

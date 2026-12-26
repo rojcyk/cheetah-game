@@ -86,7 +86,8 @@ export class Dungeon {
     const edge = next.radius - a.clearance
     x = clamp(x, next.x - edge, next.x + edge)
     a.yaw = turn(a.yaw, Math.atan2(a.x - x, -3), 9, dt)
-    a.speed = damp(a.speed, 7.2 + 4 * smooth(gateZ, gateZ + 18, a.z), 3.8, dt)
+    // Ease past the rider at the gate, then build to a 9 m/s run.
+    a.speed = damp(a.speed, 5.8 + 3.2 * smooth(gateZ, gateZ + 18, a.z), 3.8, dt)
     const step = a.speed * dt
     a.x -= Math.sin(a.yaw) * step
     a.z -= Math.cos(a.yaw) * step

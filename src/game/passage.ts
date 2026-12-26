@@ -14,7 +14,8 @@ export const slope = (actor: Actor) => ({
 })
 
 type Section = Point & { radius: number }
-type Landmark = 'roots' | 'quartz' | 'bones' | 'mushrooms'
+const landmarks = ['roots', 'quartz', 'bones', 'spring', 'mushrooms'] as const
+type Landmark = (typeof landmarks)[number]
 export const bracketLength = 2
 export const torchHeight = 2.24
 
@@ -82,7 +83,7 @@ function layout(rand: () => number) {
     section(gate.x, gate.z + 9, 6),
     gate,
   ]
-  const kinds: Landmark[] = ['roots', 'quartz', 'bones', 'mushrooms']
+  const kinds = [...landmarks]
   const junctions: JunctionPlan[] = [first, second].map((origin, i) => {
     const kind = kinds.splice(Math.floor(rand() * kinds.length), 1)[0]!
     const fork = i === 0 ? -side * range(1.05, 1.35) : side * range(1.57, 1.86)

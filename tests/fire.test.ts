@@ -4,6 +4,8 @@ import * as T from 'three'
 import { TorchFire } from '../src/render/fire.ts'
 import { galleries } from '../src/render/galleries.ts'
 import { cavePlan } from '../src/game/passage.ts'
+import { region } from '../src/game/terrain.ts'
+import { springWater } from '../src/render/spring.ts'
 
 function fireScene(underground: boolean) {
   const scene = new T.Scene()
@@ -57,19 +59,27 @@ test('the fire batch and light pool are reused across a long passage and release
   assert.ok(lights.every((l) => l.intensity === 0))
 })
 
-test('leaving a set of galleries disposes their geometry and keeps the streaming window bounded', () => {
+test('leaving the galleries disposes the waterfall and keeps the streaming window bounded', () => {
   const scene = new T.Scene()
-  const grid = galleries(scene, cavePlan(42))
+  const grid = galleries(scene, cavePlan(region(0, 0).cave!.seed))
   grid.update(0, 0)
   const count = grid.size
   let meshes = 0,
-    disposed = 0
+    disposed = 0,
+    springs = 0
   scene.traverse((o) => {
     if (!(o instanceof T.Mesh)) return
+    if (o.material === springWater) {
+      springs++
+      const flow = o.geometry.getAttribute('pattern')
+      assert.equal(flow.count, o.geometry.getAttribute('position').count)
+      assert.ok(flow.array.some((value: number) => value > 0))
+      assert.ok(flow.array.some((value: number) => value < 0))
+    }
     meshes++
     o.geometry.addEventListener('dispose', () => disposed++)
   })
-  assert.ok(meshes > 0)
+  assert.equal(springs, 1)
   // Move the entire window off the original tiles, even in a short cave.
   grid.update(0, -5)
   assert.equal(grid.size, count)

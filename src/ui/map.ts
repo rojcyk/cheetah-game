@@ -15,6 +15,7 @@ import { distance, randomSeed, TAU, type Point } from '../game/math.ts'
 import type { Caves, Dungeon } from '../game/dungeon.ts'
 import type { CavePlan } from '../game/passage.ts'
 import type { Player } from '../game/player.ts'
+import type { Wildlife } from '../game/wildlife.ts'
 
 const radius = 158
 const ink = '#4d371f'
@@ -125,6 +126,34 @@ function marker(ctx: CanvasRenderingContext2D, x: number, z: number) {
   ctx.fillRect(-6, -6, 12, 12)
   ctx.fillStyle = '#ae481d'
   ctx.fillRect(-4, -4, 8, 8)
+  ctx.restore()
+}
+
+function patientIcon(ctx: CanvasRenderingContext2D, x: number, z: number, r: number, heading: number) {
+  ctx.save()
+  ctx.translate(x, z)
+  ctx.rotate(-heading)
+  ctx.scale(r / 12, r / 12)
+  ctx.lineJoin = 'round'
+  ctx.beginPath()
+  ctx.moveTo(0, -6)
+  ctx.bezierCurveTo(-8, -16, -18, -5, -9, 3)
+  ctx.lineTo(0, 11)
+  ctx.lineTo(9, 3)
+  ctx.bezierCurveTo(18, -5, 8, -16, 0, -6)
+  ctx.closePath()
+  ctx.lineWidth = 2.5
+  ctx.strokeStyle = '#57263a'
+  ctx.fillStyle = '#ff78ad'
+  ctx.fill()
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.moveTo(0, -6)
+  ctx.lineTo(-2, -1)
+  ctx.lineTo(2, 0)
+  ctx.lineTo(-1, 6)
+  ctx.lineWidth = 2.1
+  ctx.stroke()
   ctx.restore()
 }
 
@@ -291,7 +320,8 @@ export class Atlas {
   private hud = document.getElementById('hud')!
   private mini = document.getElementById('mini')!
   private hint = document.querySelector<HTMLElement>('#waypoint')!
-  private goal?: Point
+  private goal?: Point & { patient?: boolean }
+  private readonly patients: Point[] = []
   private readonly caves: Caves
   private indoor = false
   constructor(caves: Caves) {
@@ -329,9 +359,14 @@ export class Atlas {
         z: drag.origin.z + ((e.clientY - rect.top) / rect.height - 0.5) * 2 * radius,
       }
       const site = region(cell(p.x), cell(p.z)).cave
-      if (site && distance(site.mouth, p) < 9) Object.assign(p, site.mouth)
+      const caveDistance = site ? distance(site.mouth, p) : Infinity
+      const patient = this.patients.find((a) => distance(a, p) < Math.min(caveDistance, 9))
+      if (patient) {
+        p.x = patient.x
+        p.z = patient.z
+      } else if (site && caveDistance < 9) Object.assign(p, site.mouth)
       this.wet = !this.goal && lakeDistance(p.x, p.z) < 1
-      this.goal = this.goal || this.wet ? undefined : p
+      this.goal = this.goal || this.wet ? undefined : { ...p, patient: !!patient }
     }
   }
 
@@ -359,7 +394,7 @@ export class Atlas {
       }
     }
   }
-  update(player: Player, yaw: number, large: boolean) {
+  update(player: Player, yaw: number, large: boolean, wildlife: Wildlife) {
     const focus = player.focus
     const room = player.dungeon
     if (!!room !== this.indoor) {
@@ -370,7 +405,13 @@ export class Atlas {
       document.getElementById('recenter')!.hidden = this.indoor
       document.getElementById('cave-legend')!.hidden = this.indoor
     }
-    if (!room && this.goal && distance(focus, this.goal) < 2) this.goal = undefined
+    if (
+      !room &&
+      this.goal &&
+      (distance(focus, this.goal) < 2 ||
+        (this.goal.patient && !wildlife.patientAt(cell(this.goal.x), cell(this.goal.z))))
+    )
+      this.goal = undefined
     if (!large) {
       this.center = undefined
       this.wet = false
@@ -402,8 +443,11 @@ export class Atlas {
     else {
       this.paint(ctx, center, large ? radius : 32, scale)
       const reach = large ? radius : 84
+      this.patients.length = 0
       for (let i = cell(center.x - reach); i <= cell(center.x + reach); i++)
         for (let j = cell(center.z - reach); j <= cell(center.z + reach); j++) {
+          const patient = wildlife.patientAt(i, j)
+          if (patient && (large || distance(center, patient) <= 55)) this.patients.push(patient)
           const cave = region(i, j).cave
           if (!cave) continue
           const d = distance(center, cave.mouth)
@@ -419,15 +463,35 @@ export class Atlas {
             heading,
           )
         }
+      for (const p of this.patients) {
+        if (this.goal?.patient && this.goal.x === p.x && this.goal.z === p.z) continue
+        const dx = p.x - center.x,
+          dz = p.z - center.z
+        const d = Math.hypot(dx, dz)
+        const rim = dz < 0 && Math.abs(dx) < d * 0.26 ? 99 : 126
+        const factor = large ? 1 : Math.min(1, rim / (scale * d))
+        patientIcon(
+          ctx,
+          (center.x + dx * factor) * scale,
+          (center.z + dz * factor) * scale,
+          large ? 8 : 22,
+          heading,
+        )
+      }
     }
     if (!room && this.goal) {
       // Pin distant waypoints to the edge of the radar on narrow screens.
       const factor = large ? 1 : Math.min(1, 134 / (scale * distance(focus, this.goal)))
-      marker(
-        ctx,
-        (focus.x + (this.goal.x - focus.x) * factor) * scale,
-        (focus.z + (this.goal.z - focus.z) * factor) * scale,
-      )
+      const x = (focus.x + (this.goal.x - focus.x) * factor) * scale
+      const z = (focus.z + (this.goal.z - focus.z) * factor) * scale
+      if (this.goal.patient) {
+        ctx.save()
+        ctx.translate(x, z)
+        const r = large ? 11 : 25
+        disc(ctx, r, '#562735', '#ffefac', large ? 1.6 : 3)
+        patientIcon(ctx, 0, 0, r * 0.78, heading)
+        ctx.restore()
+      } else marker(ctx, x, z)
     }
     if (!player.mounted) {
       ctx.save()

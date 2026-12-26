@@ -1,5 +1,5 @@
 import { clamp, damp, distance, smooth, turn, type Point } from './math.ts'
-import { animalStep, course, hasSpace, pathClearance } from './navigation.ts'
+import { animalStep, course, hasSpace, offRocks, pathClearance, skirtRocks } from './navigation.ts'
 import type { Actor } from './player.ts'
 import { clearTrunks, confine } from './terrain.ts'
 import type { Animal } from './wildlife.ts'
@@ -28,6 +28,7 @@ export class Companion {
     if (a.lying > 0) return
     if (!last || Math.hypot(x - last.x, z - last.z) > 0.68) {
       const p = { x, z }
+      skirtRocks(a, p)
       confine(p, 0.96)
       clearTrunks(p, pathClearance(a), 0.96)
       if (!last || distance(last, p) > 0.45) this.trail.push(p)
@@ -37,9 +38,10 @@ export class Companion {
     if (gap > 96) {
       this.trail.length = 0
       const p = { x: focus.x + sin * 24, z: focus.z + cos * 24 }
+      skirtRocks(a, p)
       confine(p, 0.96)
       clearTrunks(p, pathClearance(a), 0.96)
-      if (hasSpace(a, p, neighbours)) {
+      if (offRocks(a, p) && hasSpace(a, p, neighbours)) {
         a.x = p.x
         a.z = p.z
         a.yaw = focus.yaw

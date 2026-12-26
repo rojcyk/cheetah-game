@@ -40,7 +40,7 @@ To host the game, run `npm run build` and serve the contents of `dist/` at an HT
 | V | Mute or unmute all audio |
 | Esc | Pause, adjust the interface or sound, or resume |
 
-The four-corner button at the top right also toggles fullscreen on supported devices. The camera follows your heading on foot and in the saddle. The arrow keys work like WASD. Drag to look around without changing direction. The camera returns behind you as you move.
+Open **Pause** for the sound and fullscreen buttons. Fullscreen appears on supported devices. The camera follows your heading on foot and in the saddle. The arrow keys work like WASD. Drag to look around without changing direction. The camera returns behind you as you move.
 
 On a touchscreen, push the left stick forward or back and steer it left or right. Drag the scenery to look around. The runner toggles sprint, the upward arrow jumps, and the paw with a downward arrow dismounts. On foot the paw arrow points up to mount again. The pause menu also lets you change the time.
 
@@ -56,23 +56,23 @@ A full day takes 24 minutes of play. The map has no fixed edge. The radar turns 
 
 ## Savanna rescues
 
-Listen for a sad call and look for a small broken heart above an animal lying in the grass. From the start, ride straight toward the cave and look to the right for the first zebra. Elsewhere, sick zebras, gazelles, lions and hyenas appear occasionally on open ground.
+Listen for a sad call and look for a small broken heart above an animal lying in the grass. Find the same pink symbol on the minimap or select it on the full map to set a waypoint. Healing the animal clears its symbol and waypoint. From the start, ride straight toward the cave and look to the right for the first zebra. Each 144 × 144 metre area has a sick zebra, gazelle, lion or hyena wherever there is enough clear ground.
 
 Walk or ride within about four metres and press **Enter** or tap **Heal**. The animal stands up and gives a happy call. Its pink crystal heart dissolves into sparks that fly to the same counter as cave rescues. Each animal can be healed once per session.
 
-The last animal you heal follows you across the savanna, whether you walk or ride. It waits outside while you explore a cave. Healing another animal lets the previous one return to the wild. Reloading starts a new session and keeps your rescue total.
+The last animal you heal follows you across the savanna, whether you walk or ride. It waits outside while you explore a cave. Healing another animal lets the previous one return to the wild. When you reopen the game, your latest companion starts beside you, and its original rescue spot stays empty.
 
 ## Cave rescues
 
 Follow the gold cave symbols on the minimap or open **M** to see all entrances in the displayed area. Select a symbol to place a waypoint. From a fresh start, hold **W** for about 25 metres to reach the first pair of torches. Walk or ride between the torches to enter automatically.
 
-Each entrance leads to a procedurally generated cave. The main passage runs downhill for about 95 metres and turns twice. Each turn has one short dead end and a different landmark. Look for a root garden, blue quartz, a horned skeleton or orange shelf mushrooms. The corridor lengths, widths, vaults, rock colours and side chambers vary from cave to cave and stay the same on repeat visits. The minimap and **M** map follow the contours of the passages, chambers and rock pillars.
+Each entrance leads to a procedurally generated cave. The main passage runs downhill for about 95 metres and turns twice. Each turn has one short dead end and a different landmark. Look for a root garden, blue quartz, a horned skeleton, orange shelf mushrooms or a waterfall spilling into limestone pools. The corridor lengths, widths, vaults, rock colours and side chambers vary from cave to cave and stay the same on repeat visits. The minimap and **M** map follow the contours of the passages, chambers and rock pillars.
 
 Watch for small lizards darting across the floor and bats circling overhead. They leave the passage open for the rider and the rescued animal.
 
 At the gate, press **Enter** or tap the rescue prompt. The animal calls out as the gate opens and runs back up the main passage on its own. A pink crystal heart rises over the gate and dissolves into sparks that fly to the heart beside the weather. The counter updates when they arrive. You can hide it with **Pause → Interface → Rescues**.
 
-The game saves your total in local storage as soon as you heal or free an animal. A green check marks each rescued cave on the outdoor map for the rest of the session. Reloading resets the encounters and keeps the total. If local storage is unavailable, the counter works for the current session.
+The game saves your total in local storage as soon as you heal or free an animal. Only healing a savanna animal changes your saved companion. After a cave rescue, the entrance torches go out and a green check marks the cave on the map for the rest of the session. The torches inside stay lit. If local storage is unavailable, the counter and companion still work for the current session.
 
 ## Weather
 
@@ -82,7 +82,7 @@ Gusts move the grass, treetops, clouds and water. The rider's hair lifts at spee
 
 ## Sound
 
-A key press, click or tap enables audio. The speaker button and V toggle sound. In the pause menu, adjust **Music** and **Effects** independently. Effects include environmental sound. The game remembers these settings in the browser when local storage is available.
+A key press, click or tap enables audio. Use **Mute sound** in the pause menu or press **V** to toggle sound. Adjust **Music** and **Effects** independently in the same menu. Effects include environmental sound. The game remembers these settings in the browser when local storage is available.
 
 On the savanna, the first piece begins after 5–10 seconds of active play with audio enabled. *Far Country*, *Little River*, *After Rain*, *Woven Light*, *Paper Sun* and *Blue Hour* each play once per shuffle, with 15–35 seconds of space between pieces. Pausing, opening the map or switching tabs pauses the soundscape.
 
@@ -98,9 +98,11 @@ Umbrella acacias and baobabs rise above the grass. Look for fan palms by water, 
 
 Look for elephants, buffalo and zebras at waterholes and out on the plains. Giraffes browse near acacias. Gazelles and ostriches favour open grass. Only one herd starts at each waterhole. Buffalo move in groups, while rhinos graze alone. Lions and hyenas rest on rocky outcrops during the day and stalk nearby prey at night. These are simplified behaviors for exploration. Predators do not injure the player or other animals.
 
-Watch for elephants curling their trunks after a sip, ripples at the waterline and grazers lifting their heads to chew. A roaring lion braces and opens its jaw in time with its call.
+Elephants, gazelles and giraffes go around rocky outcrops. Elephants sometimes reach up to pluck leaves from low acacia and marula branches and curl their trunks to eat. Watch for ripples at the waterline and grazers lifting their heads to chew. A roaring lion braces and opens its jaw in time with its call.
 
-Herd members set out at different times for nearby grazing spots. Stragglers catch up, and a startled grazer can send the group running together. Wildlife and your following cheetah steer around trees and one another. They leave room for larger animals and slow down to let others cross.
+Wild grazers keep their distance from your cheetah and even resting lions and hyenas. They react sooner to a stalking predator. A startled grazer can send the whole herd running, with elephants, buffalo and rhinos retreating more slowly. Carnivores don't scare one another. Your healed companion stays with you.
+
+Herd members set out at different times for nearby grazing spots. Stragglers catch up. Wildlife and your following cheetah steer around trees and one another. They leave room for larger animals and slow down to let others cross.
 
 ## Development
 

@@ -261,7 +261,7 @@ export function galleries(scene: T.Scene, plan: CavePlan) {
       for (const fork of plan.junctions) {
         const { x, z } = fork.outcrop
         if (x >= x0 && x < x0 + gallerySize && z >= z0 && z < z0 + gallerySize)
-          landmark(details, fork, randomSeed(seedAt(x, z, plan.seed)))
+          landmark(group, details, fork, randomSeed(seedAt(x, z, plan.seed)))
       }
       for (const [i, { x, z, dx, dz }] of plan.torchSites.entries()) {
         if (x < x0 || x >= x0 + gallerySize || z < z0 || z >= z0 + gallerySize) continue

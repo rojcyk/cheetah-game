@@ -18,7 +18,7 @@ import { rescueHeart } from './render/rescueHeart.ts'
 import { Sky } from './render/sky.ts'
 import { Pools } from './render/water.ts'
 import { Controls } from './ui/controls.ts'
-import { RescueCounter } from './ui/rescues.ts'
+import { readCompanion, RescueCounter, saveCompanion } from './ui/rescues.ts'
 import { Soundscape } from './audio/soundscape.ts'
 import { audioControls } from './ui/audio.ts'
 import { fullscreenControls } from './ui/fullscreen.ts'
@@ -36,13 +36,13 @@ async function start() {
   const clock = new DayClock()
   const weather = new Weather()
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
-  const wildlife = new Wildlife()
+  const wildlife = new Wildlife(player.focus, readCompanion())
   const caves = new Caves()
   let cavern: Cavern | undefined
   const sky = new Sky(scene)
   const atmosphere = new Atmosphere(scene)
   await loading.stage(0.38)
-  const land = new Land(scene)
+  const land = new Land(scene, caves.cleared)
   const water = new Pools(scene)
   const fauna = new Fauna(scene)
   const fieldHeart = rescueHeart(scene, ground)
@@ -96,6 +96,7 @@ async function start() {
           caves.update(step, player, wildlife, interact) ??
           (interact && !room ? wildlife.heal(player) : undefined)
         if (rescued) {
+          if (rescued === wildlife.follower) saveCompanion(rescued)
           rescues.credit()
           void audio.rescue(rescued, player, view.yaw)
         }

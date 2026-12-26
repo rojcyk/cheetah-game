@@ -1,13 +1,48 @@
 import { clamp, distance, smooth, type Point } from './math.ts'
 import type { Actor } from './player.ts'
-import { ground, entrance, lakeDistance, move, obstacles, rockCover, obstacleRadius } from './terrain.ts'
+import {
+  cell,
+  ground,
+  entrance,
+  lakeDistance,
+  move,
+  obstacles,
+  outcrop,
+  pushOut,
+  rockCover,
+  obstacleRadius,
+} from './terrain.ts'
+import type { Animal } from './wildlife.ts'
+
+type Walker = Actor & { herd?: Animal['herd'] }
+
+function barrier(a: Walker, p: Point) {
+  const species = a.herd?.species
+  if (species === 'elephant' || species === 'gazelle' || species === 'giraffe')
+    return outcrop(cell(p.x), cell(p.z))
+}
+
+// Steer around the whole hill, but let the animal use clear ground between
+// the edge of the rubble and a nearby tree when the gap is narrow.
+export function offRocks(a: Walker, p: Point) {
+  const k = barrier(a, p)
+  const padding = a.clearance * 0.45
+  if (!k || distance(p, k) >= k.footprint + padding - 1e-6) return true
+  for (const s of k.rocks) if ((s.x - p.x) ** 2 + (s.z - p.z) ** 2 < (s.bounds + padding) ** 2) return false
+  return true
+}
+
+export function skirtRocks(a: Walker, p: Point) {
+  const k = barrier(a, p)
+  if (k) pushOut(p, k, k.footprint + a.clearance * 0.45)
+}
 
 // Leave space for the body to finish turning before a physical collision.
 export const pathClearance = (actor: Actor) => actor.clearance + 0.32
 
 // Aim beside the first obstruction. Keep the destination so an animal can
 // resume its route once the path is clear.
-export function course(actor: Actor, target: Point, neighbours: readonly Actor[]) {
+export function course(actor: Walker, target: Point, neighbours: readonly Actor[]) {
   const length = distance(actor, target)
   if (length < 0.001) return { heading: actor.yaw, pace: 0 }
   const dx = (target.x - actor.x) / length
@@ -17,9 +52,9 @@ export function course(actor: Actor, target: Point, neighbours: readonly Actor[]
   const margin = pathClearance(actor)
   const ahead = Math.min(length, 2.4 + actor.speed * 0.68 + margin)
   let nearest = ahead
-  function avoid(x: number, z: number, radius: number, passing = false) {
+  function avoid(x: number, z: number, radius: number, kind: 'tree' | 'rock' | 'animal' = 'tree') {
     const along = x * dx + z * dz
-    if (along <= 0 || along > length) return
+    if (along <= 0 || (kind !== 'rock' && along > length)) return
     const side = z * dx - x * dz
     if (Math.abs(side) >= radius) return
     const entry = along - Math.sqrt(radius * radius - side * side)
@@ -27,8 +62,10 @@ export function course(actor: Actor, target: Point, neighbours: readonly Actor[]
     nearest = entry
     const angle = Math.asin(Math.min(1, radius / Math.hypot(x, z)))
     // Both animals keep right in a head-on encounter.
-    heading = Math.atan2(-x, -z) + (side >= (passing ? 0.12 : 0) ? angle : -angle)
+    heading = Math.atan2(-x, -z) + (side >= (kind === 'animal' ? 0.12 : 0) ? angle : -angle)
   }
+  const k = barrier(actor, actor)
+  if (k) avoid(k.x - actor.x, k.z - actor.z, k.footprint + actor.clearance * 0.45 + 0.42, 'rock')
   for (const tree of obstacles(actor, ahead + margin)) {
     avoid(tree.x - actor.x, tree.z - actor.z, margin + obstacleRadius(tree))
   }
@@ -69,7 +106,7 @@ export function course(actor: Actor, target: Point, neighbours: readonly Actor[]
     const rx = dx * speed - vx
     const rz = dz * speed - vz
     const time = clamp((rx * x + rz * z) / (rx * rx + rz * rz + 0.01), 0, 1)
-    avoid(x + vx * time, z + vz * time, radius, true)
+    avoid(x + vx * time, z + vz * time, radius, 'animal')
   }
   return { heading, pace }
 }
@@ -89,7 +126,7 @@ export function hasSpace(actor: Actor, p: Point, neighbours: readonly Actor[], e
 // Check the final position after terrain corrections, too. When there is no
 // space to pass, wait instead of shoving another animal through the herd.
 export function animalStep(
-  actor: Actor,
+  actor: Walker,
   yaw: number,
   step: number,
   neighbours: readonly Actor[],
@@ -97,6 +134,7 @@ export function animalStep(
 ) {
   const p = { x: actor.x, z: actor.z }
   move(p, -Math.sin(yaw) * step, -Math.cos(yaw) * step, actor.clearance, shoreline)
+  if (!offRocks(actor, p)) return 0
   const travelled = distance(actor, p)
   // Radial corrections along a curved shore can lengthen the step. Allow
   // the animal to round the bend without feeding that extra distance into

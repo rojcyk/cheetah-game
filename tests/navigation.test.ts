@@ -8,6 +8,7 @@ import {
   localLake,
   nearbyTrees,
   region,
+  rockCover,
   ground,
   soil,
   trunkRadius,
@@ -16,6 +17,40 @@ import { populate, Wildlife } from '../src/game/wildlife.ts'
 
 const dt = 1 / 60
 const baobab = region(0, 0).trees.find((t) => t.kind === 'baobab')!
+
+test('elephants, giraffes and gazelles route around the outcrop and reach the far side', () => {
+  const hill = region(0, 0).kopje!
+  const player = new Player()
+  for (const kind of ['elephant', 'giraffe', 'gazelle']) {
+    const world = new Wildlife()
+    const a = world.animals.find((a) => a.herd.species === kind)!
+    const target = { x: hill.x + 13, z: hill.z }
+    Object.assign(a, { x: hill.x - 12, z: hill.z, target, yaw: -Math.PI / 2, timer: 50, action: 'walk' })
+    world.animals = [a]
+    for (let i = 0; i < 45 / dt && distance(a, target) > 0.5; i++) {
+      world.update(dt, player.focus, false)
+      assert.equal(rockCover(a.x, a.z), 0, kind)
+      assert.ok(distance(a, hill) > hill.r + a.clearance)
+    }
+    assert.ok(distance(a, target) < 0.5, kind)
+  }
+})
+
+test('a saved gazelle stays below the rocks when the rider climbs, then catches up', () => {
+  const player = new Player()
+  const world = new Wildlife(player.focus, { species: 'gazelle', male: false, ix: 0, iz: 0 })
+  const a = world.follower!
+  world.animals = [a]
+  const k = region(0, 0).kopje!
+  for (const dest of [k, { x: k.x + 13, z: k.z }]) {
+    player.relocate(dest, -Math.PI / 2)
+    for (let i = 0; i < 720; i++) {
+      world.update(dt, player.focus, false)
+      assert.equal(rockCover(a.x, a.z), 0)
+    }
+  }
+  assert.ok(distance(a, player.focus) < 4.2)
+})
 
 test('an elephant turns before reaching a baobab and continues to the same destination', () => {
   const wildlife = new Wildlife()
@@ -124,16 +159,14 @@ test('a head-on approach curves around the trunk without steering or clipping', 
   }
 })
 
-test('a sprint goes around a grazing animal without pushing it', () => {
+test('a sprint clears a stationary animal without pushing it', () => {
   const p = new Player()
   Object.assign(p.cat, { x: 0, z: 28, yaw: 0 })
   const elephant = populate(0, 0).find((a) => a.herd.species === 'elephant')!
   Object.assign(elephant, { x: 1.1, z: 20, action: 'graze' })
-  const w = new Wildlife()
-  w.animals = [elephant]
+  // Isolate player steering. A live elephant will also step away from the cat.
   for (let i = 0; i < 120; i++) {
-    p.update(dt, sprint, w.animals)
-    w.update(dt, p.focus, false)
+    p.update(dt, sprint, [elephant])
     assert.ok(distance(p.cat, elephant) >= elephant.clearance + p.cat.clearance - 1e-6)
   }
   assert.ok(p.cat.z < 15)

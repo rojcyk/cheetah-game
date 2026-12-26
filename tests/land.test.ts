@@ -7,6 +7,33 @@ import { Land } from '../src/render/land.ts'
 import { outcropMesh } from '../src/render/outcrops.ts'
 import { randomSeed } from '../src/game/math.ts'
 
+test('a cleared cave keeps its outdoor braziers dark even when streamed back in', () => {
+  const scene = new T.Scene()
+  const cleared = new Set<string>()
+  const land = new Land(scene, cleared)
+  const weather = new Weather()
+  const cave = region(0, 0).cave!
+  const lights = scene.children.filter((obj): obj is T.PointLight => obj instanceof T.PointLight)
+  const fire = scene.children.find(
+    (o) => o instanceof T.Mesh && o.geometry instanceof T.InstancedBufferGeometry,
+  ) as T.Mesh<T.InstancedBufferGeometry>
+  function check(lit: boolean, t: number) {
+    land.update(cave.mouth.x, cave.mouth.z, t, weather)
+    assert.equal(lights.filter((l) => l.intensity > 0).length, lit ? 2 : 0)
+    const centers = fire.geometry.getAttribute('center')
+    let active = false
+    for (let i = 0; i < fire.geometry.instanceCount; i++) {
+      if (Math.hypot(centers.getX(i) - cave.mouth.x, centers.getZ(i) - cave.mouth.z) < 4) active = true
+    }
+    assert.equal(active, lit)
+  }
+  check(true, 0)
+  cleared.add(cave.id)
+  check(false, 1)
+  land.update(1000, 1000, 2, weather)
+  check(false, 3)
+})
+
 test('the climbable surface matches the granite faces including overlapping slabs', () => {
   const k = region(0, 0).kopje!
   const rock = new T.Mesh(
