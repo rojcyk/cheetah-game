@@ -162,6 +162,44 @@ function marker(ctx: CanvasRenderingContext2D, x: number, z: number) {
   ctx.restore()
 }
 
+function campIcon(
+  ctx: CanvasRenderingContext2D,
+  focus: Point,
+  camp: Point,
+  scale: number,
+  large: boolean,
+  heading: number,
+) {
+  const d = distance(focus, camp)
+  const r = large ? 10 : 24
+  const factor = large ? scale : Math.min(scale, 119 / Math.max(0.01, d))
+  const x = focus.x * scale + (camp.x - focus.x) * factor
+  const z = focus.z * scale + (camp.z - focus.z) * factor
+  ctx.save()
+  ctx.translate(x, z)
+  ctx.rotate(-heading)
+  ctx.scale(r / 10, r / 10)
+  // Lift the badge above the player arrow at camp. The pin still touches
+  // the true location and a distant camp stays on the rim of the radar.
+  if (d * scale < r * 2.35) {
+    ctx.fillStyle = '#542b19'
+    ctx.fill(new Path2D('M0 0 L6 -22 H-6Z'))
+    ctx.translate(0, -24)
+  }
+  disc(ctx, 10, '#542b19', '#ffe2a2', 1.45)
+  ctx.strokeStyle = '#ffdc96'
+  ctx.lineWidth = 1.3
+  ctx.lineJoin = 'round'
+  ctx.fillStyle = '#ee8537'
+  const tent = new Path2D('M-7 5 L0 -6 7 5Z M-1.6 -8 L0 -6 1.6 -8')
+  ctx.fill(tent)
+  ctx.stroke(tent)
+  ctx.fillStyle = '#542b19'
+  ctx.fill(new Path2D('M-2.7 5 L0 0 2.7 5Z'))
+  ctx.restore()
+  return { x: x / scale, z: (z - (d * scale < r * 2.35 ? 2.4 * r : 0)) / scale }
+}
+
 function patientIcon(ctx: CanvasRenderingContext2D, x: number, z: number, r: number, heading: number) {
   ctx.save()
   ctx.translate(x, z)
@@ -353,7 +391,9 @@ export class Atlas {
   private hud = document.getElementById('hud')!
   private mini = document.getElementById('mini')!
   private hint = document.querySelector<HTMLElement>('#waypoint')!
-  private goal?: Point & { patient?: boolean }
+  private goal?: Point & { patient?: boolean; camp?: boolean }
+  private camp?: Point
+  private campPin?: Point
   private readonly patients: Point[] = []
   private readonly caves: Caves
   private indoor = false
@@ -394,12 +434,16 @@ export class Atlas {
       const site = region(cell(p.x), cell(p.z)).cave
       const caveDistance = site ? distance(site.mouth, p) : Infinity
       const patient = this.patients.find((a) => distance(a, p) < Math.min(caveDistance, 9))
-      if (patient) {
+      const camp = this.camp && this.campPin && distance(this.campPin, p) < 10 ? this.camp : undefined
+      if (camp) {
+        p.x = camp.x
+        p.z = camp.z
+      } else if (patient) {
         p.x = patient.x
         p.z = patient.z
       } else if (site && caveDistance < 9) Object.assign(p, site.mouth)
       this.wet = !this.goal && lakeDistance(p.x, p.z) < 1
-      this.goal = this.goal || this.wet ? undefined : { ...p, patient: !!patient }
+      this.goal = this.goal || this.wet ? undefined : { ...p, patient: !camp && !!patient, camp: !!camp }
     }
   }
 
@@ -430,6 +474,11 @@ export class Atlas {
   update(player: Player, yaw: number, large: boolean, wildlife: Wildlife) {
     const focus = player.focus
     const room = player.dungeon
+    if (this.camp !== player.camp) {
+      if (this.goal?.camp) this.goal = undefined
+      this.camp = player.camp
+      this.campPin = undefined
+    }
     if (!!room !== this.indoor) {
       this.indoor = !!room
       this.center = undefined
@@ -512,7 +561,11 @@ export class Atlas {
         )
       }
     }
-    if (!room && this.goal) {
+    if (!room && this.camp) {
+      const pin = campIcon(ctx, focus, this.camp, scale, large, heading)
+      if (large) this.campPin = pin
+    }
+    if (!room && this.goal && !this.goal.camp) {
       // Pin distant waypoints to the edge of the radar on narrow screens.
       const factor = large ? 1 : Math.min(1, 134 / (scale * distance(focus, this.goal)))
       const x = (focus.x + (this.goal.x - focus.x) * factor) * scale

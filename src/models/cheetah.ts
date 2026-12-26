@@ -1,9 +1,9 @@
 import * as T from 'three'
-import { clamp, mix, smooth } from '../game/math.ts'
+import { clamp, mix, smooth, TAU } from '../game/math.ts'
 import { slope } from '../game/passage.ts'
 import { footing, waterDepth } from '../game/terrain.ts'
 import { Gestures } from './gestures.ts'
-import type { Player, Pose } from '../game/player.ts'
+import { sleepBreath, type Player, type Pose } from '../game/player.ts'
 import { coat, joint, type Vec } from './forms.ts'
 import { Sculpt, ink, ivory, rig, sides, weights } from './sculpt.ts'
 import { predatorFace } from './faces.ts'
@@ -31,7 +31,9 @@ function face(parent: T.Object3D) {
   const head = joint(parent, 0, 0.316, -0.954 - spineZ.neck)
   head.name = 'head'
   const f = new Sculpt()
-  const { start, end, lining } = predatorFace(f, 'cheetah', fur)
+  const { start, end, lining, eyes } = predatorFace(f, 'cheetah', fur)
+  const lids = new T.Bone()
+  lids.position.y = 0.047
   const skull = new T.Bone(),
     jaw = new T.Bone(),
     tongue = new T.Bone()
@@ -49,13 +51,14 @@ function face(parent: T.Object3D) {
     8,
   )
   const geometry = weights(f.geometry(), (i, y) => {
+    if (eyes.some(([from, to]) => i >= from && i < to)) return [3]
     if (i >= tongueStart) return [2]
     if (i >= start && i < end) return [1]
     if (i >= end && i < lining) return [0, 1, smooth(-0.08, -0.155, y)]
     return [0]
   })
-  rig(head, geometry, coat, [skull, jaw, tongue])
-  return { head, jaw, tongue }
+  rig(head, geometry, coat, [skull, jaw, tongue, lids])
+  return { head, jaw, tongue, lids }
 }
 
 function tack(parent: T.Group) {
@@ -415,6 +418,9 @@ export class Cheetah {
 
   update(player: Player, t: number): SaddlePose {
     const { cat, lift } = player
+    const rest = smooth(0, 0.82, player.sleepPose)
+    const doze = smooth(0.42, 1, player.sleepPose)
+    const breath = Math.sin((player.sleepTime * TAU) / sleepBreath)
     const action = smooth(0, 1.6, cat.speed)
     const depth = player.dungeon ? 0 : waterDepth(cat.x, cat.z)
     this.gestures.update(player, t, depth)
@@ -427,6 +433,13 @@ export class Cheetah {
     this.root.position.set(cat.x, support.y + lift, cat.z)
     this.root.rotation.set(tilt, cat.yaw, 0, 'YXZ')
     this.body.position.y = 0.932 + 0.009 * Math.sin(t * 2.7) * (1 - action) + bounce - 0.108 * player.landing
+    this.body.position.y = mix(this.body.position.y, 0.392 + 0.012 * breath, rest)
+    // Settle the chest first, then lower the chin between the forepaws.
+    spine.neck.y -= 0.383 * doze
+    spine.neck.z += 0.074 * doze
+    spine.shoulders.y -= 0.037 * rest
+    spine.pelvis.y -= 0.044 * rest
+    spine.back.y += 0.011 * rest * breath
     // Play bow with the hind legs planted, or gather a paw under the chin.
     spine.shoulders.y -= 0.39 * stretch + 0.052 * player.landing
     spine.shoulders.z += 0.075 * stretch
@@ -453,6 +466,10 @@ export class Cheetah {
       0.18 * hug +
       0.14 * leap * gait.slope
     jaw.rotation.x = -0.95 * yawn - 0.23 * lick
+    head.rotation.x = mix(head.rotation.x, -0.245, doze)
+    head.rotation.z += 0.17 * doze
+    head.rotation.y = mix(head.rotation.y, -0.17, doze)
+    this.face.lids.scale.y = 1 - 0.97 * smooth(0.42, 0.85, player.sleepPose)
     tongue.position.z = -0.11 * lick
     const c = Math.cos(cat.yaw),
       s = Math.sin(cat.yaw)
@@ -462,7 +479,11 @@ export class Cheetah {
       const paw = pawTarget(gait, front, side)
       const raised = front && side > 0 ? groom : 0
       const x = paw.x + side * (0.055 * raised + 0.07 * stretch)
-      const reach = paw.reach - (front ? 0.65 : -0.085) * stretch - 0.51 * raised
+      const reach = mix(
+        paw.reach - (front ? 0.65 : -0.085) * stretch - 0.51 * raised,
+        front ? -0.48 + side * 0.044 : -0.11,
+        rest,
+      )
       const height = paw.height + 0.57 * raised
       const pitch = paw.pitch + 0.35 * raised
       const z = socket.z + reach
@@ -472,8 +493,15 @@ export class Cheetah {
         0.21,
       )
       upper.position.set(x, socket.y + 0.016 - bounce * 0.49 + slope * 0.42, socket.z)
-      const drop = this.body.position.y + upper.position.y - 0.184 - slope - height
+      const drop = this.body.position.y + upper.position.y - 0.184 - slope - height - rest * 0.052
       plantPaw(leg, reach, drop, pitch)
+      // Fold the hind shins back against the thighs and lay the front
+      // wrists along the blanket. The standing IK assumes upright paws.
+      const fold = smooth(0.3, 1, rest)
+      upper.rotation.x = mix(upper.rotation.x, front ? 1.06 : 0.92, fold)
+      upper.rotation.z = side * fold * (front ? 0.1 : 0.22)
+      leg.knee.rotation.x = mix(leg.knee.rotation.x, front ? 0.39 : -1.94, fold)
+      leg.ankle.rotation.x = mix(leg.ankle.rotation.x, front ? -0.46 : 1.75, fold)
     }
     for (let i = 0; i < this.tail.length; i++) {
       const part = this.tail[i]!
@@ -489,6 +517,14 @@ export class Cheetah {
           : mix(-0.095, -0.019, Math.max(action, leap)) + Math.sin(t * 2.45 - i * 0.29) * 0.049 + wave * 0.044
       part.rotation.y =
         (i === 0 ? -0.14 : 0.102 * Math.sin(t * 1.85 - i * 0.24) - 0.052) * (1 - sprint * 0.65) - bank * 0.35
+      // Lower the base to the rug before curving the tip around the flank.
+      const curl = i < 5 ? 0 : i < 11 ? -0.485 : -0.12 + 0.016 * Math.sin(t * 1.8)
+      part.rotation.x = mix(
+        part.rotation.x,
+        i === 0 ? 0.92 : i === 3 || i === 4 ? -0.33 : i === 5 ? -0.26 : 0,
+        rest,
+      )
+      part.rotation.y = mix(part.rotation.y, curl, rest)
     }
     const { x, y, z } = this.seat.getWorldPosition(this.seatPosition)
     return { x, y, z, yaw: cat.yaw, pitch: spine.back.pitch + tilt, roll: bank, sprint, extension, load, hug }

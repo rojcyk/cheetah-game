@@ -4,6 +4,7 @@ import { Sculpt, ear, eye, ink, ivory, sides } from './sculpt.ts'
 // Shared skull landmarks in head-local space. The cheeks, nose bridge and
 // underjaw run out to different lengths for the three predators.
 export function predatorFace(f: Sculpt, kind: 'cheetah' | 'lion' | 'hyena', gold: number, young = false) {
+  const eyes: [number, number][] = []
   const cat = kind === 'cheetah',
     dog = kind === 'hyena'
   const pale = dog ? 0xc58b5e : ivory,
@@ -186,6 +187,7 @@ export function predatorFace(f: Sculpt, kind: 'cheetah' | 'lion' | 'hyena', gold
       )
       f.tri([x(0.145), 0.055, -0.206], [x(0.21), 0.074, -0.134], [x(0.16), 0.022, -0.195], ink)
     }
+    const first = f.count
     eye(
       f,
       s,
@@ -195,6 +197,7 @@ export function predatorFace(f: Sculpt, kind: 'cheetah' | 'lion' | 'hyena', gold
       cat ? 0x26d4ad : 0xff9529,
       cat ? 0.15 : 0.21,
     )
+    eyes.push([first, f.count])
   }
   // Faceted nose leather with a warm top plane.
   f.profile(
@@ -206,5 +209,5 @@ export function predatorFace(f: Sculpt, kind: 'cheetah' | 'lion' | 'hyena', gold
     7,
   )
   f.tri([-0.046, -0.036, nose - 0.031], [0.046, -0.036, nose - 0.031], [0, -0.096, nose - 0.014], ink)
-  return { start, end, lining }
+  return { start, end, lining, eyes }
 }

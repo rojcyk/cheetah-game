@@ -30,15 +30,17 @@ To host the game, run `npm run build` and serve the contents of `dist/` at an HT
 | Shift or double-tap W | Toggle sprint on foot or while riding |
 | Space | Jump while riding |
 | E | Dismount or hop back on when the cheetah is close |
-| Enter | Heal a sick animal, free one at a gate or leave a cave |
+| C | Set up camp on foot, sit by the fire or stand up |
+| Enter | Heal a sick animal, free one at a gate, leave a cave, or enter and leave the tent when seated |
+| Z | Sleep until morning inside the tent |
 | Mouse drag and scroll | Orbit the camera and change the zoom on desktop |
 | M | Open the map. Drag to pan, select dry land to set a waypoint, select again to clear it |
 | T | Advance to the next lighting preset |
 | R | Cycle through breeze, rain, storm and strong wind |
 | H | Temporarily hide or restore the interface |
-| F | Enter or exit fullscreen where the browser supports it |
+| F twice | Release your companion while standing on the savanna |
 | V | Mute or unmute all audio |
-| Esc | Pause, adjust the interface or sound, or resume |
+| Esc | Pause, adjust graphics, interface or sound, or resume |
 
 Open **Pause** for the sound and fullscreen buttons. Fullscreen appears on supported devices. The camera follows your heading on foot and in the saddle. The arrow keys work like WASD. On desktop, drag to look around without changing direction. The camera returns behind you as you move.
 
@@ -50,13 +52,27 @@ Stop on dry ground for a while to see the cheetah stretch, yawn or groom a paw. 
 
 Following a trail gives the mounted cheetah up to 20% more speed, reaching 6.24 m/s normally or 18 m/s at a sprint. The speed bonus builds as you follow the path and fades as you leave. Only boosted sprints add golden streaks at the edges of the screen and widen the view further. The system's reduced motion setting turns off both effects.
 
-Under **Pause → Interface**, choose whether to display the minimap, controls, top buttons, compass, logo, map name, time and weather, rescue total, and FPS. The optional FPS counter appears beside the weather and averages rendered frames over about three quarters of a second. If you hide the top buttons, press **Esc** or press and hold the scenery to reopen settings. **Show all** restores every section. The game saves these preferences in local storage when available.
+Under **Pause → General → Interface**, choose whether to display the minimap, controls, top buttons, compass, logo, map name, time and weather, rescue total, and FPS. The optional FPS counter appears beside the weather and averages rendered frames over about three quarters of a second. If you hide the top buttons, press **Esc** or press and hold the scenery to reopen settings. **Show all** restores every section. The game saves these preferences in local storage when available.
 
-The game adjusts the resolution of the 3D scene during sustained slowdowns. The interface stays at the screen's native resolution. Detail returns in stages once the frame rate recovers. The FPS switch only controls the readout.
+Under **Pause → Graphics**, choose **Performance** to reduce rendering work, **Balanced** for the original settings or **Quality** for a sharper image at a fixed render scale. You can also adjust render scale, grass density, anti-aliasing, shadows, water reflections, ambient occlusion and bloom with sun rays. Changes apply immediately and save in local storage when available. **Restore defaults** returns graphics to Balanced.
+
+With **Adaptive resolution** on, the game lowers the render scale during sustained slowdowns and restores it in stages once the frame rate recovers. The interface stays at the screen's native resolution. The FPS switch only controls the readout.
 
 A full day takes 24 minutes of play. The map has no fixed edge. The radar turns with your view, while north stays at the top of the full map. Use **Center on rider** to return from a distant part of the map.
 
 You can ride or walk all the way across a lake. The cheetah lifts her head in deep water. Each step sends ripples across the surface and landing a jump kicks up a larger splash. Wild herds stick to the shore.
+
+## Camping
+
+Dismount on the savanna and press **C** or tap **Set up camp**. Choose open, dry ground away from rocks and trees. Your cheetah walks over to her blanket and settles down. If you have a rescued companion, it finds its own spot nearby and lies down too.
+
+Press **C** again or tap **Sit by fire** to hear *Emberlight*. Stand up with the same control or start walking. Use **E** or the paw button near your cheetah to wake her and ride away. Both animals also get up to follow if you leave on foot.
+
+While seated, press **Enter** or tap **Enter tent** to look out through the tent opening. On desktop you can drag to look around. Press **Enter** again or tap **Back to fire** to return to your seat. The fireside music continues inside. Listen for soft snores after your cheetah has been asleep for a few seconds.
+
+Inside the tent, press **Z** or tap **Sleep until morning**. The girl closes her eyes for three seconds and wakes up in the tent at 7 AM. With reduced motion enabled, the view fades to black and back.
+
+The tent icon marks camp on both maps. Select it on the full map to set a waypoint. You can have one camp per play session. Setting up elsewhere moves the camp, and a failed attempt leaves your current camp intact.
 
 ## Savanna rescues
 
@@ -66,6 +82,8 @@ Walk or ride within about four metres and press **Enter** or tap **Heal**. The a
 
 The last animal you heal follows you across the savanna, whether you walk or ride. It waits outside while you explore a cave. Healing another animal lets the previous one return to the wild. When you reopen the game, your latest companion starts beside you, and its original rescue spot stays empty.
 
+To say goodbye, dismount and press **F** or tap **Free** beside the animal's name. Repeat within four seconds to confirm. The animal returns to the wild and stops following you, including on your next visit. Your rescue count stays the same.
+
 ## Cave rescues
 
 Follow the gold cave symbols on the minimap or open **M** to see all entrances in the displayed area. Select a symbol to place a waypoint. From a fresh start, hold **W** for about 25 metres to reach the first pair of torches. Walk or ride between the torches to enter automatically.
@@ -74,9 +92,9 @@ Each entrance leads to a procedurally generated cave. The main passage runs down
 
 Watch for small lizards darting across the floor and bats circling overhead. They leave the passage open for the rider and the rescued animal.
 
-At the gate, press **Enter** or tap the rescue prompt. The animal calls out as the gate opens and runs back up the main passage on its own. A pink crystal heart rises over the gate and dissolves into sparks that fly to the heart beside the weather. The counter updates when they arrive. You can hide it with **Pause → Interface → Rescues**.
+At the gate, press **Enter** or tap the rescue prompt. The animal calls out as the gate opens and runs back up the main passage on its own. A pink crystal heart rises over the gate and dissolves into sparks that fly to the heart beside the weather. The counter updates when they arrive. You can hide it with **Pause → General → Interface → Rescues**.
 
-The game saves your total in local storage as soon as you heal or free an animal. Only healing a savanna animal changes your saved companion. After a cave rescue, the entrance torches go out and a green check marks the cave on the map for the rest of the session. The torches inside stay lit. If local storage is unavailable, the counter and companion still work for the current session.
+The game saves your total in local storage as soon as you heal or rescue an animal. Cave rescues leave your saved companion unchanged. After a cave rescue, the entrance torches go out and a green check marks the cave on the map for the rest of the session. The torches inside stay lit. If local storage is unavailable, the counter and companion still work for the current session.
 
 ## Weather
 
@@ -136,7 +154,7 @@ The world streams in 72 m regions around the player. A 144 m basin can contain a
 
 Terrain reuses 25 plane buffers and 49 ground cover fields. Each field shares grass, flower, aloe and stone geometry with its neighbours. Tree instance buffers and unique outcrop meshes are released as regions leave the window. Spare wildlife rigs are capped per design, and the atlas repaints its oldest canvas after 64 tiles. When checking memory, compare the same location across repeated trips after these caches have warmed up.
 
-The renderer uses 2× MSAA for the world. Distant terrain draws fewer triangles while keeping every edge vertex to prevent gaps. New terrain beyond the fog is prepared in strips across frames. Grass thins gradually with distance, and lake reflections skip small ground cover.
+The renderer defaults to 2× MSAA for the world. Distant terrain draws fewer triangles while keeping every edge vertex to prevent gaps. New terrain beyond the fog is prepared in strips across frames. Grass thins gradually with distance, and lake reflections skip small ground cover.
 
 - `src/game/player.ts` owns the rider, companion, gait, jumping and mounting state.
 - `src/game/navigation.ts` handles animal steering, yielding and player collisions. `weather.ts` coordinates changes in sky, wind, rain, ground moisture and storm sounds.

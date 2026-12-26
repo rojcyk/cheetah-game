@@ -1,5 +1,5 @@
 import { clamp, distance, smooth, type Point } from '../game/math.ts'
-import type { Player } from '../game/player.ts'
+import { sleepBreath, type Player } from '../game/player.ts'
 import { lakeDistance } from '../game/terrain.ts'
 import type { Weather } from '../game/weather.ts'
 import type { Animal } from '../game/wildlife.ts'
@@ -84,6 +84,58 @@ function wingbeats(context: AudioContext, parent: AudioNode) {
   }
 }
 
+function sleepingCat(context: AudioContext, parent: AudioNode) {
+  const pan = context.createStereoPanner()
+  pan.connect(parent)
+  let requested = false
+  let clip: AudioBuffer | undefined
+  let active: { source: AudioBufferSourceNode; volume: GainNode; level: number; pan: number } | undefined
+  return (player: Player, yaw: number, audible: boolean) => {
+    const asleep = audible && !player.dungeon && player.sleepTime > 0
+    if (asleep && !requested) {
+      requested = true
+      void load(context, 'cheetah-snore.mp3').then((buffer) => (clip = buffer))
+    }
+    // Let two quiet breaths pass. Never start a late decode after she wakes.
+    const elapsed = player.sleepTime - 2 * sleepBreath
+    const now = context.currentTime
+    if (!asleep || elapsed < 0 || !clip) {
+      if (active) {
+        active.volume.gain.setTargetAtTime(0, now, 0.035)
+        active.source.stop(now + 0.2)
+        active = undefined
+      }
+      return
+    }
+    if (!active) {
+      const source = context.createBufferSource()
+      const volume = bus(pan)
+      source.buffer = clip
+      source.loop = true
+      source.connect(volume)
+      source.onended = () => {
+        source.disconnect()
+        volume.disconnect()
+      }
+      source.start(0, elapsed % clip.duration)
+      active = { source, volume, level: 0, pan: Infinity }
+    }
+    const { cat, focus } = player
+    const right = (cat.x - focus.x) * Math.cos(yaw) - (cat.z - focus.z) * Math.sin(yaw)
+    const balance = clamp(right / 5, -0.65, 0.65)
+    // At the default mix, keep the quiet snore recording near the loudness of Emberlight.
+    const level = 1.5 * (1 - smooth(2.5, 8, distance(focus, cat)))
+    if (Math.abs(active.pan - balance) > 0.005) {
+      pan.pan.setTargetAtTime(balance, now, 0.12)
+      active.pan = balance
+    }
+    if (Math.abs(active.level - level) > 0.001) {
+      active.volume.gain.setTargetAtTime(level, now, 0.15)
+      active.level = level
+    }
+  }
+}
+
 function createMix() {
   const context = new AudioContext()
   const master = bus(context.destination)
@@ -97,6 +149,11 @@ function createMix() {
   const grass = ambience(context, nature, 'grass', 22)
   const insects = ambience(context, nature, 'crickets', 16)
   const water = ambience(context, nature, 'shore', 11)
+  let crackle: ReturnType<typeof ambience> | undefined
+  const fire = (distance: number) => {
+    if (distance < 10) crackle ??= ambience(context, nature, 'campfire', 12)
+    crackle?.(0.38 * smooth(10, 1.3, distance))
+  }
   // Start weather layers on demand. The first fair spell needs only the base mix.
   let rain: ReturnType<typeof ambience> | undefined
   let wind: ReturnType<typeof ambience> | undefined
@@ -135,6 +192,8 @@ function createMix() {
     grass,
     insects,
     water,
+    fire,
+    snore: sleepingCat(context, nature),
     weatherMix,
   }
 }
@@ -228,7 +287,13 @@ export class Soundscape {
 
   update(player: Player, day: number, dt: number, { weather, animals, yaw, takeoff }: Surroundings) {
     if (!this.mix || this.paused || this.mix.context.state !== 'running') return
-    this.mix.soundtrack.update(!!player.dungeon, dt, this.music > 0)
+    this.mix.soundtrack.update(
+      player.dungeon ? 'cave' : player.sitting ? 'camp' : 'surface',
+      dt,
+      this.music > 0,
+    )
+    this.mix.fire(!player.dungeon && player.camp ? distance(player.focus, player.camp) : Infinity)
+    this.mix.snore(player, yaw, this.effects > 0)
     const { grass, insects, water, foley, voices, weatherMix } = this.mix
     const { nature, context } = this.mix
     if (this.underground !== !!player.dungeon) {

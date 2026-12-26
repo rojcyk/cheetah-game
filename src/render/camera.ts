@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { clamp, damp, mix, smooth, turn } from '../game/math.ts'
+import { clamp, damp, distance, mix, smooth, turn, type Point } from '../game/math.ts'
 import type { Player } from '../game/player.ts'
 import { floorY } from '../game/passage.ts'
 import { obstacles, obstacleRadius, waterDepth } from '../game/terrain.ts'
@@ -17,6 +17,11 @@ export class ChaseCamera {
   private followPitch = 0
   private following = false
   private dragging = false
+  private lastCamp?: Player['camp']
+  private framingCamp = false
+  private wasSitting = false
+  private campBlend = 0
+  private tentLook?: { outsideYaw: number; yaw: number; pitch: number }
   private orbitDelay = 0
   readonly locked: boolean
 
@@ -27,6 +32,7 @@ export class ChaseCamera {
 
   startOrbit() {
     if (this.locked) return
+    if (!this.tentLook) this.framingCamp = false
     this.dragging = true
   }
   endOrbit() {
@@ -35,15 +41,25 @@ export class ChaseCamera {
 
   orbit(dx: number, dy: number) {
     if (this.locked) return
+    if (this.tentLook) {
+      const look = this.tentLook
+      look.yaw = clamp(look.yaw - dx * 0.004, -0.5, 0.5)
+      look.pitch = clamp(look.pitch - dy * 0.003, -0.36, 0.4)
+      return
+    }
     this.following = false
     this.orbitDelay = 1.1
     this.yaw -= dx * 0.005
     this.pitch = clamp(this.pitch + dy * 0.004, -0.22, 1.24)
   }
   scroll(deltaY: number) {
-    if (!this.locked) this.zoom = clamp(this.zoom + deltaY * 0.006, 2.38, 11)
+    if (!this.locked && !this.tentLook) {
+      this.framingCamp = false
+      this.zoom = clamp(this.zoom + deltaY * 0.006, 2.38, 11)
+    }
   }
   arrive(player: Player) {
+    this.tentLook = undefined
     const { x, z, yaw } = player.focus
     this.anchor.set(x, player.elevation(x, z) + (player.mounted ? 1.78 : 1.09), z)
     this.yaw = yaw
@@ -51,27 +67,65 @@ export class ChaseCamera {
     this.followPitch = this.lift = this.orbitDelay = 0
     this.radius = player.dungeon ? 4.7 : this.zoom
     this.following = false
+    this.campBlend = 0
+    this.framingCamp = false
   }
 
   resize(w: number, h: number) {
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
   }
-  update(player: Player, dt: number, boost = 0) {
+
+  private insideTent(player: Player) {
+    // Keep the outside camera parked at the fire. Orbiting here only
+    // turns the head, so the eye can never pass through the canvas.
+    const look = (this.tentLook ??= { outsideYaw: this.yaw, yaw: 0, pitch: 0 })
+    const { x, z, yaw } = player.girl
+    const cam = this.camera
+    this.yaw = yaw + look.yaw
+    cam.position.set(x, player.elevation(x, z) + 0.63, z)
+    cam.rotation.set(-0.095 + look.pitch, this.yaw, 0, 'YXZ')
+    // Keep both sides of the doorway in view on portrait screens.
+    cam.fov = clamp((2 * Math.atan(0.82 / cam.aspect) * 180) / Math.PI, 63, 117)
+    cam.updateProjectionMatrix()
+  }
+
+  update(player: Player, dt: number, boost = 0, follower?: Point) {
+    if (player.inTent) return this.insideTent(player)
+    if (this.tentLook) {
+      this.yaw = this.tentLook.outsideYaw
+      this.tentLook = undefined
+    }
     const { cat, girl, seat, focus } = player
     const moving = focus.speed > 0.08 || Math.abs(player.steering) > 0.01
+    const camp = player.dungeon ? undefined : player.camp
+    if (camp !== this.lastCamp || (player.sitting && !this.wasSitting)) {
+      this.lastCamp = camp
+      this.framingCamp = !!camp
+    }
+    this.wasSitting = player.sitting
+    if (moving || player.mounted || this.dragging) this.framingCamp = false
+    this.campBlend = damp(this.campBlend, this.framingCamp ? 1 : 0, 4.2, dt)
+    const frame = camp ? this.campBlend : 0
     if (!this.dragging) {
       // Free look at rest lasts until the next movement. During travel it
       // gives the player a moment to look sideways before easing back.
       this.orbitDelay = moving ? Math.max(0, this.orbitDelay - dt) : 0
       if (moving && this.orbitDelay === 0) this.following = true
-      if (this.following) this.yaw = turn(this.yaw, focus.yaw, 7.5, dt)
+      if (this.framingCamp && camp) this.yaw = turn(this.yaw, camp.yaw + 0.1, 4, dt)
+      else if (this.following) this.yaw = turn(this.yaw, focus.yaw, 7.5, dt)
     }
-    const x = mix(girl.x, cat.x, seat),
-      z = mix(girl.z, cat.z, seat)
+    const hasFollower = camp && follower && distance(camp, follower) < 7
+    const centerX = hasFollower ? mix(camp.x, follower.x, 0.22) : (camp?.x ?? girl.x)
+    const centerZ = hasFollower ? mix(camp.z, follower.z, 0.22) : (camp?.z ?? girl.z)
+    const x = mix(mix(girl.x, cat.x, seat), centerX, frame),
+      z = mix(mix(girl.z, cat.z, seat), centerZ, frame)
     // When orbiting at close range, frame the mount as well as the rider.
     const mountedHeight = mix(1.32, 1.78, smooth(4.2, 6, this.zoom))
-    const y = player.elevation(x, z) + mix(1.09, mountedHeight, seat) + player.lift * 0.61
+    const y =
+      player.elevation(x, z) +
+      mix(mix(1.09 - player.sitPose * 0.39, mountedHeight, seat), 0.64, frame) +
+      player.lift * 0.61
     // Look past the rider's shoulder so the animal stays visible at the gate.
     const gateZ = player.dungeon?.plan.gate.z ?? 0
     const reveal = player.dungeon
@@ -90,13 +144,24 @@ export class ChaseCamera {
     const fork =
       player.dungeon && this.following ? smooth(24, 9, player.dungeon.plan.junctionDistance(focus)) : 0
     this.followPitch = damp(this.followPitch, elevation + reveal * 0.17 + fork * 0.135, 5.5, dt)
-    const pitch = clamp(this.pitch + this.followPitch, -0.22, 1.24)
+    const pitch = mix(clamp(this.pitch + this.followPitch, -0.22, 1.24), 0.29, frame)
     const dir = new T.Vector3(
       Math.sin(this.yaw) * Math.cos(pitch),
       Math.sin(pitch),
       Math.cos(this.yaw) * Math.cos(pitch),
     )
     let target = this.zoom * mix(this.following ? 0.94 : 0.81, 1, seat)
+    // On portrait screens widen the lens rather than backing through
+    // distant tree canopies to fit the blanket and follower in frame.
+    const portrait = Math.max(0, 1 - this.camera.aspect)
+    const campLens = portrait * (hasFollower ? 59 : 36)
+    const halfFov = ((49 + portrait * 23 + campLens) * Math.PI) / 360
+    const width = hasFollower ? 4.12 : 3.05
+    target = mix(
+      target,
+      clamp(width / (Math.tan(halfFov) * this.camera.aspect), hasFollower ? 6.65 : 5.25, 8.75),
+      frame,
+    )
     // Keep the camera in front of nearby trunks and boulders when orbiting.
     const a = this.anchor
     if (player.dungeon) {
@@ -141,7 +206,7 @@ export class ChaseCamera {
       cam.position.y = Math.max(cam.position.y, a.y + 2.6 * smooth(2.1, 0.55, this.radius))
     cam.lookAt(a)
     this.fov = damp(this.fov, 49 + focus.speed * 0.38 + boost * 4, 6, dt)
-    cam.fov = this.fov + Math.max(0, 1 - cam.aspect) * (23 + fork * 18)
+    cam.fov = this.fov + portrait * (23 + fork * 18) + campLens * frame
     cam.updateProjectionMatrix()
   }
 }

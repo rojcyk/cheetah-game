@@ -241,7 +241,10 @@ export class Rider {
     })
   }
   update(player: Player, saddle: SaddlePose, t: number, wind = 0.14) {
+    this.root.visible = !player.inTent
+    if (player.inTent) return
     const { girl, cat, seat } = player
+    const sit = smooth(0, 1, player.sitPose) * (1 - seat)
     const pose = player.riderPose(saddle)
     const walking = (1 - seat) * smooth(0, 1.3, girl.speed)
     const running = seat * smooth(1, 13, cat.speed)
@@ -258,7 +261,7 @@ export class Rider {
     this.root.rotation.y = pose.yaw
     this.body.rotation.set(pitch, 0, saddle.roll * seat)
     const hipHeight = mix(0.574 + 0.033 * Math.abs(Math.sin(girl.stride)) * walking, 0.048, seat) + rise
-    this.body.position.set(0, hipHeight, 0).applyQuaternion(this.body.quaternion)
+    this.body.position.set(0, mix(hipHeight, 0.135, sit), 0).applyQuaternion(this.body.quaternion)
     const lean = -0.105 * seat - 0.24 * running - 0.145 * sprint + 0.084 * extension
     this.upper.rotation.x =
       lean -
@@ -269,9 +272,11 @@ export class Rider {
       leap * (0.19 + player.jumpSlope * 0.14) -
       0.16 * player.landing
     this.upper.rotation.z = -0.16 * hug
+    this.upper.rotation.x -= 0.12 * sit
     this.face.head.rotation.y = (-0.24 * Math.sin(t * 0.84) - 0.12) * (1 - running) * (1 - hug) + 0.56 * hug
     this.face.head.rotation.x =
       0.18 * running + 0.22 * sprint - 0.27 * pitch - 0.065 * extension + 0.52 * hug + leap * 0.15
+    this.face.head.rotation.x -= 0.13 * sit
     this.face.hair.update(
       t,
       pose.yaw + this.face.head.rotation.y,
@@ -295,6 +300,13 @@ export class Rider {
         mix(-Math.max(0, side * Math.cos(girl.stride)) * walking * 0.73, -0.84, seat) +
         rise * 1.76 +
         0.09 * load
+      // Draw the knees up and rest the forearms across them.
+      hip.rotation.x = mix(hip.rotation.x, 2.14 + side * 0.06, sit)
+      knee.rotation.x = mix(knee.rotation.x, -1.69, sit)
+      hip.rotation.z -= side * 0.28 * sit
+      shoulder.rotation.x = mix(shoulder.rotation.x, 0.81, sit)
+      elbow.rotation.x = mix(elbow.rotation.x, 0.92, sit)
+      elbow.rotation.z -= side * 0.53 * sit
     }
   }
 }

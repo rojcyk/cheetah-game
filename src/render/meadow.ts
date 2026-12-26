@@ -163,6 +163,7 @@ export class MeadowLife {
           for (const b of meadow.birds) b.launch = Infinity
         }
         for (const b of meadow.birds) {
+          if (player.camp && distance(b, player.camp) < 3.6 && !Number.isFinite(b.launch)) continue
           const d = distance(b, player.focus)
           if (d > 45) continue
           const near = distance(b, player.cat) < d ? player.cat : player.focus
@@ -200,6 +201,7 @@ export class MeadowLife {
           }
         }
         for (const b of meadow.blooms) {
+          if (player.camp && distance(b, player.camp) < 3.6) continue
           const fade = light * smooth(24, 13, distance(b, player.focus)) * smooth(0.91, 0.42, weather.wind)
           if (!fade || butterflies.count >= butterflies.instanceMatrix.count) continue
           const phase = b.phase + t * (1.72 + 0.1 * b.phase)

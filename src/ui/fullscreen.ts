@@ -18,7 +18,7 @@ export function fullscreenControls() {
   function sync() {
     const label = active() ? 'Exit fullscreen' : 'Enter fullscreen'
     button.setAttribute('aria-label', label)
-    button.title = label + ' (F)'
+    button.title = label
     button.setAttribute('aria-pressed', String(active()))
   }
   async function toggle() {
@@ -37,8 +37,5 @@ export function fullscreenControls() {
   button.onclick = toggle
   doc.addEventListener('fullscreenchange', sync)
   doc.addEventListener('webkitfullscreenchange', sync)
-  window.addEventListener('keydown', (e) => {
-    if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) void toggle()
-  })
   sync()
 }

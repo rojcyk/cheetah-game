@@ -2,6 +2,7 @@ import * as T from 'three'
 import type { Weather } from '../game/weather.ts'
 import type { Player } from '../game/player.ts'
 import { TorchFire } from './fire.ts'
+import { Campsite } from './campsite.ts'
 import { Meadow, MeadowLife } from './meadow.ts'
 import { addCaveMouth } from './caveMouth.ts'
 import { makeTrees } from './trees.ts'
@@ -329,9 +330,34 @@ straw.onBeforeCompile = (shader) => {
   shader.fragmentShader = shader.fragmentShader.replace('normal *= faceDirection;', '')
 }
 
-const blades = faded(straw, range.groundCover)
-const details = faded(matte, range.groundCover)
-const detailShadow = shadowFade(range.groundCover)
+// A uniform clears only the camp footprint, so packing up restores the
+// original plants without regenerating or reseeding nearby fields.
+const clearing = { value: new T.Vector3() }
+function groundCover<M extends T.Material>(material: M) {
+  const before = material.onBeforeCompile
+  const key = material.customProgramCacheKey()
+  material.customProgramCacheKey = () => key + '-camp'
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer)
+    shader.uniforms.clearing = clearing
+    shader.vertexShader =
+      'uniform vec3 clearing;\n' +
+      shader.vertexShader.replace(
+        '#include <project_vertex>',
+        `
+      if(clearing.z>0.) {
+        vec2 base=modelMatrix[3].xz+instanceMatrix[3].xz;
+        transformed*=smoothstep(3.12,3.54,distance(base,clearing.xy));
+      }
+      #include <project_vertex>
+    `,
+      )
+  }
+  return material
+}
+const blades = groundCover(faded(straw, range.groundCover))
+const details = groundCover(faded(matte, range.groundCover))
+const detailShadow = groundCover(shadowFade(range.groundCover))
 
 function aloeGeometry() {
   const rand = randomSeed(916)
@@ -409,6 +435,7 @@ class Field {
   readonly meadow = new Meadow()
   readonly root = new T.Group()
   private grass = new Patch(tuft, 1270)
+  private grassCount = 0
   private flowers = new Patch(flower, 320)
   private plants = new Patch(aloe, 40)
   private stones = new Patch(stone, 256)
@@ -418,10 +445,16 @@ class Field {
     this.root.add(...this.patches)
     scene.add(this.root)
   }
-  updateVisibility(x: number, z: number) {
+  updateVisibility(x: number, z: number, density: number) {
     const distance = distanceToTile(x, z, this.root.position, fieldSize)
     this.root.visible = distance < range.groundCover[1] + 2
     this.grass.geometry = distance >= farRange ? farTuft : distance >= midRange ? midTuft : tuft
+    // Tufts are seeded in random order. Drawing a prefix thins the field
+    // without disturbing flowers, wildlife or the layout on a return visit.
+    const count = Math.round(this.grassCount * density)
+    if (count > this.grass.count) this.grass.boundingSphere = null
+    this.grass.count = count
+    this.grass.visible = count > 0
   }
   fill(ix: number, iz: number) {
     this.meadow.reset(ix, iz, fieldSize)
@@ -487,11 +520,14 @@ class Field {
         this.stones.plant(m, tint)
       }
     }
+    this.grassCount = this.grass.count
     for (const patch of this.patches) patch.refresh()
   }
 }
 
 export class Land {
+  grassDensity = 1
+  private readonly camp: Campsite
   private readonly drips: CanopyDrips
   private readonly meadow: MeadowLife
   private lastTime = 0
@@ -504,6 +540,7 @@ export class Land {
     this.meadow = new MeadowLife(scene)
     this.cleared = cleared
     this.fire = new TorchFire(scene, false)
+    this.camp = new Campsite(scene, this.fire)
     this.terrain = landscape(scene, this.fire)
     const spare: Field[] = []
     this.fields = new Grid(
@@ -573,8 +610,12 @@ export class Land {
         )
       }
     }
+    const site = player?.camp
+    this.camp.update(site, x, z)
+    if (site) clearing.value.set(site.x - Math.sin(site.yaw) * 0.92, site.z - Math.cos(site.yaw) * 0.92, 1)
+    else clearing.value.z = 0
     this.fire.update(x, z, t, weather.wind)
-    for (const field of this.fields.values()) field.updateVisibility(x, z)
+    for (const field of this.fields.values()) field.updateVisibility(x, z, this.grassDensity)
     return takeoff
   }
 }

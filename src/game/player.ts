@@ -3,6 +3,7 @@ import { animalStep, assistedStep, course, freeTravel, hasSpace, pathClearance }
 import type { Dungeon } from './dungeon.ts'
 import { confineToPassage, floorY, passageStep } from './passage.ts'
 import { ground, move, trailDistance, trailWidth } from './terrain.ts'
+import { avoidCamp, campDetour, pitchCamp, tentSeat, withinCamp, type CampSite } from './camp.ts'
 
 export interface Actor extends Point {
   readonly clearance: number
@@ -16,6 +17,8 @@ export interface Input {
   sprint: boolean
   mount: boolean
   jump: boolean
+  camp?: boolean
+  tent?: boolean
 }
 export interface Pose extends Point {
   y: number
@@ -24,6 +27,8 @@ export interface Pose extends Point {
 const actor = (clearance: number): Actor => ({ x: 0, z: 0, speed: 0, stride: 0, yaw: -1.11, clearance })
 const HOP_TIME = 0.49
 const JUMP_SPEED = 7.5
+// Four breaths in the cheetah's 10.8 second recording.
+export const sleepBreath = 2.7
 
 // At high speed, lengthen the stride and limit the cadence to about three cycles per second.
 function catCadence(speed: number) {
@@ -35,6 +40,58 @@ export class Player {
   readonly cat = actor(1.02)
   mounted = true
   dungeon?: Dungeon
+  camp?: CampSite
+  sitting = false
+  sitPose = 0
+  sleepPose = 0
+  sleepTime = 0
+  private resting = false
+  private noRoom = 0
+  private fireSeat?: Point & { yaw: number }
+
+  get inTent() {
+    return !!this.fireSeat
+  }
+
+  get tentAction() {
+    if (!this.sitting || !this.camp || this.dungeon) return
+    return this.inTent ? 'Back to fire' : 'Enter tent'
+  }
+
+  private toggleTent(site: CampSite) {
+    const { girl } = this
+    if (this.fireSeat) {
+      Object.assign(girl, this.fireSeat)
+      this.fireSeat = undefined
+    } else {
+      this.fireSeat = { x: girl.x, z: girl.z, yaw: girl.yaw }
+      Object.assign(girl, tentSeat(site))
+    }
+  }
+
+  get campAction() {
+    if (this.dungeon || this.mounted || this.hopping || this.inTent) return
+    if (this.sitting) return 'Stand up'
+    if (this.camp && withinCamp(this.girl, this.camp)) return 'Sit by fire'
+    return this.noRoom > 0 ? 'Find open ground' : 'Set up camp'
+  }
+
+  private useCamp(animals: readonly Actor[]) {
+    if (this.mounted || this.dungeon || this.hopping) return
+    if (this.camp && withinCamp(this.girl, this.camp)) {
+      this.sitting = !this.sitting
+    } else {
+      const site = pitchCamp(this.girl, this.cat, animals)
+      if (!site) {
+        this.noRoom = 2
+        return
+      }
+      this.camp = site
+      this.noRoom = 0
+    }
+    this.velocity = this.girl.speed = this.steering = 0
+    this.trail.length = 0
+  }
   private transition = 0
   private verticalSpeed = 0
   private impact = 0
@@ -68,11 +125,14 @@ export class Player {
     return this.mounted ? 1 - t : t
   }
   get canMount() {
-    return !this.hopping && !this.lift && distance(this.girl, this.cat) < 3.3
+    return !this.inTent && !this.hopping && !this.lift && distance(this.girl, this.cat) < 3.3
   }
 
   relocate(p: Point, yaw: number, dungeon?: Dungeon) {
     this.dungeon = dungeon
+    this.fireSeat = undefined
+    this.resting = this.sitting = false
+    this.sleepTime = this.sleepPose = this.sitPose = this.noRoom = 0
     this.transition = this.velocity = this.steering = this.trailBonus = 0
     this.verticalSpeed = this.lift = this.impact = 0
     this.trail.length = 0
@@ -113,15 +173,33 @@ export class Player {
     this.trail.length = 0
     this.velocity = this.steering = this.girl.speed = this.cat.speed = 0
     this.mounted = !this.mounted
+    this.sitting = this.resting = false
     this.transition = HOP_TIME
   }
 
   update(dt: number, input: Input, animals: readonly Actor[] = []) {
     this.impact = Math.max(0, this.impact - dt / 0.23)
     this.sprinting = input.sprint && input.forward > 0
-    if (input.mount) this.toggleMount(animals)
+    this.noRoom = Math.max(0, this.noRoom - dt)
+    if (this.camp && this.sitting && (input.tent || (this.inTent && input.camp))) this.toggleTent(this.camp)
+    else if (!this.inTent) {
+      if (input.mount) this.toggleMount(animals)
+      else if (input.camp) this.useCamp(animals)
+      else if (input.forward || input.right || input.jump) this.sitting = false
+    }
+    const site = !this.dungeon ? this.camp : undefined
+    const rest = !this.mounted && site && withinCamp(this.girl, site, this.resting)
+    this.resting = !!rest
+    this.sitPose = clamp(this.sitPose + dt * (this.sitting ? 1.8 : -4), 0, 1)
+    if (!rest) this.wake(dt)
     if (this.hopping) {
       this.transition = Math.max(0, this.transition - dt)
+      return
+    }
+    if (this.sitting && site) {
+      const { girl } = this
+      if (!this.inTent) girl.yaw = turn(girl.yaw, Math.atan2(girl.x - site.x, girl.z - site.z), 8, dt)
+      this.settle(dt, site, animals)
       return
     }
     const airborne = this.lift > 0
@@ -164,9 +242,41 @@ export class Player {
     const cadence = this.mounted ? catCadence(a.speed) : a.speed * mix(5.1, 3.7, smooth(2, 5, a.speed))
     if (step > 0) a.stride += dt * Math.sign(this.velocity) * cadence * (travel / step)
     if (dt > 0) a.speed = travel / dt
+    if (site && this.lift < 0.7 && distance(a, site) < 5) avoidCamp(a, site, this.mounted)
     if (this.mounted) this.syncRider()
     else if (this.dungeon) this.followInCave(dt, this.dungeon)
-    else this.follow(dt, animals)
+    else if (site && rest) this.settle(dt, site, animals)
+    else {
+      this.follow(dt, animals)
+      if (site && distance(this.cat, site) < 5) avoidCamp(this.cat, site, true)
+    }
+  }
+
+  private wake(dt: number) {
+    this.sleepPose = Math.max(0, this.sleepPose - dt * 3)
+    this.sleepTime = 0
+  }
+
+  private settle(dt: number, site: CampSite, animals: readonly Actor[]) {
+    const { cat } = this
+    this.trail.length = 0
+    const gap = distance(cat, site.bed)
+    if (gap < 0.055) {
+      cat.speed = 0
+      cat.yaw = turn(cat.yaw, site.bed.yaw, 6, dt)
+      if (Math.cos(cat.yaw - site.bed.yaw) > 0.985) this.sleepPose = Math.min(1, this.sleepPose + dt * 0.78)
+      if (this.sleepPose === 1) this.sleepTime += dt
+      return
+    }
+    this.wake(dt)
+    const target = campDetour(cat, site, site.bed)
+    const { heading, pace } = course(cat, target, animals)
+    cat.yaw = turn(cat.yaw, heading, 10, dt)
+    const speed = damp(cat.speed, Math.min(2.35, gap * 5), 9, dt)
+    const travel = animalStep(cat, heading, Math.min(distance(cat, target), speed * dt * pace), animals, 0)
+    avoidCamp(cat, site, true)
+    cat.speed = travel / dt
+    cat.stride += dt * catCadence(cat.speed)
   }
 
   private followInCave(dt: number, room: Dungeon) {
@@ -204,7 +314,9 @@ export class Player {
     if (!last || distance(beside, last) > 0.36) trail.push(beside)
     while (trail.length > 1 && (distance(cat, trail[0]!) < 0.52 || !hasSpace(cat, trail[0]!, animals)))
       trail.shift()
-    const target = trail[0] ?? beside
+    const destination = trail[0] ?? beside
+    const target =
+      this.camp && distance(cat, this.camp) < 6 ? campDetour(cat, this.camp, destination) : destination
     const gap = distance(cat, girl)
     const desired = clamp((gap - 1.45) * 5.2, 0, 9)
     cat.speed = damp(cat.speed, desired, 9, dt)

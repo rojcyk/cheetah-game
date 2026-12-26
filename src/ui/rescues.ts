@@ -41,6 +41,14 @@ export function saveCompanion(animal: Animal) {
   }
 }
 
+export function clearCompanion() {
+  try {
+    localStorage.removeItem(companionKey)
+  } catch {
+    // Releasing the animal still works for the rest of this session.
+  }
+}
+
 function readTotal() {
   try {
     const saved = Number(localStorage.getItem(key))

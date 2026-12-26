@@ -128,7 +128,7 @@ export class Caves {
       // Only cross the threshold between the braziers. The wider entrance
       // query is also used to guide approaching riders around solid rock.
       const cave = entrance(p)
-      if (cave && !player.hopping && !player.lift) {
+      if (cave && !player.inTent && !player.hopping && !player.lift) {
         const dx = p.x - cave.mouth.x,
           dz = p.z - cave.mouth.z
         const sin = Math.sin(cave.yaw),

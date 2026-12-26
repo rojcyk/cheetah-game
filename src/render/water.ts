@@ -7,6 +7,7 @@ import type { Sky } from './sky.ts'
 
 // Only the closest waterhole needs a reflection pass. Other pools use the distant water colour.
 export class Pools {
+  reflections = true
   private mirror = new Water(new T.CircleGeometry(1, 64), {
     textureWidth: 768,
     textureHeight: 448,
@@ -83,7 +84,7 @@ export class Pools {
       pond.scale.set(lake.rx * 1.17, lake.rz * 1.17, 1)
       pond.position.set(lake.x, lake.level, lake.z)
       const d = distance(pond.position, focus)
-      if (d < nearest) {
+      if (this.reflections && d < nearest) {
         nearest = d
         reflected = pond
         this.mirror.visible = true

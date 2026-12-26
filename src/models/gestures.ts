@@ -21,6 +21,7 @@ export class Gestures {
 
   update(player: Player, t: number, depth: number) {
     const busy =
+      player.sleepPose > 0 ||
       player.hopping ||
       player.lift > 0 ||
       depth > 0.12 ||

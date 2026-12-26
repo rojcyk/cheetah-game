@@ -2,7 +2,7 @@ import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { Dungeon } from '../src/game/dungeon.ts'
 import { cell, region } from '../src/game/terrain.ts'
-import { readCompanion, RescueCounter, saveCompanion } from '../src/ui/rescues.ts'
+import { clearCompanion, readCompanion, RescueCounter, saveCompanion } from '../src/ui/rescues.ts'
 import { Wildlife, type Animal } from '../src/game/wildlife.ts'
 import { distance } from '../src/game/math.ts'
 import { Player } from '../src/game/player.ts'
@@ -25,6 +25,10 @@ function fixture(t: TestContext, initial: string, blocked = false) {
     setItem(key: string, value: string) {
       if (blocked) throw new Error('Storage disabled')
       saved.set(key, value)
+    },
+    removeItem(key: string) {
+      if (blocked) throw new Error('Storage disabled')
+      saved.delete(key)
     },
   }
   for (const [name, value] of Object.entries({ document, localStorage })) {
@@ -72,6 +76,35 @@ test('reopening restores only the last companion and reserves its encounter with
   }
   heal(w.animals.find((a) => a.action === 'sick' && cell(a.x) === 0 && cell(a.z) === 0)!)
   heal(w.animals.find((a) => a.action === 'sick' && a.herd.species !== 'zebra')!)
+})
+
+test('releasing a companion keeps the rescue total and the animal in the local wildlife', (t) => {
+  const { saved } = fixture(t, '7')
+  for (const species of ['zebra', 'gazelle', 'lion', 'hyena'] as const) {
+    const p = new Player()
+    const w = new Wildlife(p.cat, { species, male: false, ix: 0, iz: 0 })
+    const animal = w.follower!
+    saveCompanion(animal)
+    assert.equal(w.freeCompanion(p), false)
+    const input = { forward: 0, right: 0, mount: true, jump: false, sprint: false }
+    p.update(1 / 60, input, w.animals)
+    assert.equal(w.freeCompanion(p), false)
+    for (let i = 0; i < 45; i++) p.update(1 / 60, { ...input, mount: false }, w.animals)
+    assert.equal(w.releasable(p), animal)
+    assert.equal(w.freeCompanion(p), true)
+    clearCompanion()
+    assert.equal(w.freeCompanion(p), false)
+    assert.equal(w.follower, undefined)
+    assert.equal(readCompanion(), undefined)
+    assert.equal(saved.get('acacia.rescues'), '7')
+    assert.equal(w.patientAt(0, 0), undefined)
+    assert.equal(w.animals.filter((a) => a === animal).length, 1)
+    for (let i = 0; i < 180; i++) w.update(1 / 60, p.focus, false, p.cat)
+    assert.ok(distance(animal, p.focus) > 5)
+    p.relocate({ x: 800, z: 800 }, 0)
+    w.update(1 / 60, p.focus, false, p.cat)
+    assert.ok(!w.animals.includes(animal))
+  }
 })
 
 test('bad or unavailable companion storage leaves the game playable', (t) => {

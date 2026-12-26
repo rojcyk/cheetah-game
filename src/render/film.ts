@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { balanced, renderRatio, type Graphics } from './graphics.ts'
 import type { Sky } from './sky.ts'
 
 const vertexShader = `
@@ -44,6 +45,7 @@ const shafts = `
 const grade = `
   varying vec2 vUv;
   uniform sampler2D frame, bloom;
+  uniform bool occlusion, glow;
   uniform float boost, time;
   uniform sampler2D depth;
   uniform vec2 texel, clipRange;
@@ -53,22 +55,23 @@ const grade = `
     return clamp(dz*22.,-1.,1.)*(1.-smoothstep(.095,.58,abs(dz)));
   }
   ${grain}
+  float ambientOcclusion(){
+    float center=linearZ(vUv);
+    if(center>=42.) return 1.;
+    float ao=0.;
+    float spin=grain(gl_FragCoord.xy)*3.14159;
+    vec2 direction=vec2(cos(spin),sin(spin));
+    for(int i=0;i<5;i++){
+      vec2 tap=direction*texel*(2.+float(i)*36./center);
+      ao+=max(0.,obscurance(vUv+tap,center)+obscurance(vUv-tap,center));
+      direction=mat2(-.73737,.67549,-.67549,-.73737)*direction;
+    }
+    return 1.-min(.53,ao*.088)*(1.-smoothstep(20.,42.,center));
+  }
   void main(){
     vec3 c=texture2D(frame,vUv).rgb;
-    vec3 glow=texture2D(bloom,vUv).rgb;
-    float center=linearZ(vUv);
-    if(center<42.) {
-      float ao=0.;
-      float spin=grain(gl_FragCoord.xy)*3.14159;
-      vec2 direction=vec2(cos(spin),sin(spin));
-      for(int i=0;i<5;i++){
-        vec2 tap=direction*texel*(2.+float(i)*36./center);
-        ao+=max(0.,obscurance(vUv+tap,center)+obscurance(vUv-tap,center));
-        direction=mat2(-.73737,.67549,-.67549,-.73737)*direction;
-      }
-      c*=1.-min(.53,ao*.088)*(1.-smoothstep(20.,42.,center));
-    }
-    c+=glow*.18;
+    if(occlusion) c*=ambientOcclusion();
+    if(glow) c+=texture2D(bloom,vUv).rgb*.18;
     vec2 d=vUv-.5;
     if(boost>.001 && distance(d,vec2(0.,.04))>.29) {
       vec2 ray = d-vec2(0.,.04);
@@ -98,9 +101,10 @@ const grade = `
 
 export class Film {
   private renderer: T.WebGLRenderer
+  private graphics = balanced
   private hdr = new T.WebGLRenderTarget(1, 1, {
     type: T.HalfFloatType,
-    samples: 2,
+    samples: balanced.antialias,
     depthTexture: new T.DepthTexture(1, 1),
   })
   private horizontal = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, depthBuffer: false })
@@ -130,6 +134,8 @@ export class Film {
     uniforms: {
       frame: { value: this.hdr.texture },
       bloom: { value: this.vertical.texture },
+      glow: { value: balanced.bloom },
+      occlusion: { value: balanced.occlusion },
       clipRange: { value: new T.Vector2() },
       depth: { value: this.hdr.depthTexture },
       texel: { value: new T.Vector2() },
@@ -151,21 +157,30 @@ export class Film {
     this.renderer.shadowMap.type = T.PCFSoftShadowMap
     this.quad.frustumCulled = false
   }
+  setGraphics(graphics: Graphics) {
+    this.graphics = graphics
+    this.finish.uniforms.glow!.value = graphics.bloom
+    this.finish.uniforms.occlusion!.value = graphics.occlusion
+    if (this.hdr.samples !== graphics.antialias) {
+      // Reallocate the multisample buffer even if the dimensions stay the same.
+      this.hdr.dispose()
+      this.hdr.samples = graphics.antialias
+    }
+  }
   resize(w: number, h: number, scale: number) {
-    const full = Math.min(window.devicePixelRatio, 1.6, Math.sqrt(2350000 / (w * h)))
-    // Keep at least one megapixel where available. Only the world canvas
-    // changes resolution, leaving the HUD, map and menu at native size.
-    const ratio = Math.min(full, Math.max(full * scale, Math.sqrt(1000000 / (w * h))))
+    const ratio = renderRatio(w, h, window.devicePixelRatio, scale, this.graphics)
+    const width = Math.max(1, Math.round(w * ratio))
+    const height = Math.max(1, Math.round(h * ratio))
+    if (this.hdr.width === width && this.hdr.height === height && this.renderer.getPixelRatio() === ratio)
+      return
     this.renderer.setDrawingBufferSize(w, h, ratio)
-    this.hdr.setSize(Math.round(w * ratio), Math.round(h * ratio))
+    this.hdr.setSize(width, height)
     this.finish.uniforms.texel!.value.set(1 / this.hdr.width, 1 / this.hdr.height)
     this.horizontal.setSize(Math.ceil(this.hdr.width / 5), Math.ceil(this.hdr.height / 5))
     this.vertical.setSize(this.horizontal.width, this.horizontal.height)
   }
-  render(scene: T.Scene, camera: T.PerspectiveCamera, sky: Sky | undefined, time: number, boost: number) {
+  private renderBloom(camera: T.PerspectiveCamera, sky: Sky | undefined) {
     const r = this.renderer
-    r.setRenderTarget(this.hdr)
-    r.render(scene, camera)
     const b = this.blur.uniforms
     this.quad.material = this.blur
     b.frame!.value = this.hdr.texture
@@ -187,8 +202,14 @@ export class Film {
       r.setRenderTarget(this.horizontal)
       r.render(this.quad, this.screen)
     }
+    return sunlight > 0 ? this.horizontal.texture : this.vertical.texture
+  }
+  render(scene: T.Scene, camera: T.PerspectiveCamera, sky: Sky | undefined, time: number, boost: number) {
+    const r = this.renderer
+    r.setRenderTarget(this.hdr)
+    r.render(scene, camera)
     const u = this.finish.uniforms
-    u.bloom!.value = sunlight > 0 ? this.horizontal.texture : this.vertical.texture
+    u.bloom!.value = this.graphics.bloom ? this.renderBloom(camera, sky) : null
     u.time!.value = time
     u.boost!.value = boost
     u.clipRange!.value.set(camera.near, camera.far)

@@ -220,3 +220,31 @@ test('world clock advances one virtual hour per minute and wraps through midnigh
   assert.equal(clock.period, 'Dawn')
   assert.ok(clock.daylight)
 })
+
+test('tent sleep changes to morning under closed eyelids, holds black for three seconds and resumes time', () => {
+  for (const hour of [2, 6.5, 14, 22]) {
+    const clock = new DayClock()
+    clock.hour = hour
+    clock.sleepUntilMorning()
+    assert.ok(clock.sleeping)
+    assert.equal(clock.eyesOpen, 1)
+    clock.update(0.45)
+    assert.ok(clock.eyesOpen > 0 && clock.eyesOpen < 1)
+    assert.equal(clock.hour, hour)
+    clock.update(0.4)
+    assert.equal(clock.eyesOpen, 0)
+    clock.sleepUntilMorning()
+    clock.skip()
+    clock.update(2.99)
+    assert.equal(clock.eyesOpen, 0)
+    assert.equal(clock.period, 'Morning')
+    clock.update(0.5)
+    assert.ok(clock.eyesOpen > 0 && clock.eyesOpen < 1)
+    clock.update(0.66)
+    assert.equal(clock.eyesOpen, 1)
+    assert.ok(!clock.sleeping)
+    assert.equal(clock.time, '07:00')
+    clock.update(60)
+    assert.equal(clock.time, '08:00')
+  }
+})

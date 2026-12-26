@@ -1,4 +1,5 @@
 import { damp, distance, randomSeed, smooth, TAU, turn, type Point } from './math.ts'
+import type { CampSite } from './camp.ts'
 import { animalStep, course, hasSpace, offRocks, pathClearance, skirtRocks } from './navigation.ts'
 import { centreOf, fleeTogether, herdSpeed, leadHerd, regroup, strideRate, walkTo, wary } from './herds.ts'
 import { pursuing, restingView, returnToRocks, settleOnRocks, tryPursuit, updatePursuit } from './pursuit.ts'
@@ -410,7 +411,7 @@ export class Wildlife {
   }
 
   healable(player: Player) {
-    if (player.dungeon || player.hopping || player.lift) return
+    if (player.dungeon || player.inTent || player.hopping || player.lift) return
     const animal = this.patient
     if (animal && distance(player.focus, animal) <= 4.2) return animal
   }
@@ -419,19 +420,7 @@ export class Wildlife {
     const animal = this.healable(player)
     if (!animal) return
     this.healed.add(cellKey(cell(animal.x), cell(animal.z)))
-    // A companion lives outside the streaming grid. When a new animal is
-    // healed, return its predecessor to the region where we left it.
-    const previous = this.follower
-    if (previous) {
-      previous.herd.x = previous.x
-      previous.herd.z = previous.z
-      previous.target = previous.herd
-      previous.action = 'alert'
-      previous.timer = 2
-      const home = this.grid.get(cell(previous.x), cell(previous.z))
-      if (home) home.push(previous)
-      else this.animals = this.animals.filter((a) => a !== previous)
-    }
+    if (this.follower) this.returnToWild(this.follower)
     const group = this.grid.get(cell(animal.x), cell(animal.z))!
     group.splice(group.indexOf(animal), 1)
     this.companion = new Companion(animal, player.focus)
@@ -439,6 +428,45 @@ export class Wildlife {
     animal.action = 'recover'
     this.rescuedAnimal = animal
     return animal
+  }
+
+  // A companion lives outside the streaming grid. Give it back to the
+  // current cell so it can roam and retire with the other local animals.
+  private returnToWild(animal: Animal) {
+    this.companion = undefined
+    animal.herd.x = animal.x
+    animal.herd.z = animal.z
+    animal.target = animal.herd
+    animal.action = 'alert'
+    animal.timer = 2
+    const home = this.grid.get(cell(animal.x), cell(animal.z))
+    if (home) home.push(animal)
+    else this.animals = this.animals.filter((a) => a !== animal)
+  }
+
+  releasable(player: Player) {
+    if (player.mounted || player.hopping || player.sitting || player.dungeon) return
+    if (this.follower?.action !== 'recover') return this.follower
+  }
+
+  freeCompanion(player: Player) {
+    const animal = this.releasable(player)
+    if (!animal) return false
+    this.returnToWild(animal)
+    // Let even a normally curious lion leave the rider's side before
+    // resuming its usual behaviour. Give a sleeping animal time to rise.
+    const away = lookAt(animal, player.focus)
+    for (const turn of [0, 0.7, -0.7, 1.4, -1.4]) {
+      const target = offset(animal, away + turn, 11)
+      clearTrunks(target, pathClearance(animal))
+      if (lakeDistance(target.x, target.z) < 1.05 || !offRocks(animal, target)) continue
+      animal.action = 'flee'
+      animal.target = target
+      animal.reaction = animal.lying * 0.7
+      animal.timer = 4
+      break
+    }
+    return true
   }
 
   // Adopt a rescued animal into the entrance's streamed group. Its rig and
@@ -549,13 +577,15 @@ export class Wildlife {
     }
   }
 
-  update(dt: number, focus: Actor, night: boolean, companion?: Actor) {
+  update(dt: number, focus: Actor, night: boolean, companion?: Actor, camp?: CampSite) {
     this.grid.update(cell(focus.x), cell(focus.z))
     this.patient = undefined
     const groups = new Map<Herd, Animal[]>()
     const young: Animal[] = []
     const neighbours = companion ? [focus, companion] : [focus]
     const threats = [...neighbours]
+    const barriers = camp && distance(focus, camp) < 128 ? camp.barriers : undefined
+    if (barriers) neighbours.push(...barriers)
     for (const a of this.animals) {
       if (a.action === 'recover') {
         a.timer += dt
@@ -589,7 +619,11 @@ export class Wildlife {
       if (group) group.push(a)
       else groups.set(a.herd, [a])
     }
-    this.companion?.update(dt, focus, neighbours)
+    // Cover a follower that is already waiting when the camp streams
+    // back in. Adults and youngsters also run makeRoom below.
+    if (barriers && this.follower && !hasSpace(this.follower, this.follower, barriers))
+      makeRoom(this.follower, neighbours)
+    this.companion?.update(dt, focus, neighbours, companion ? camp : undefined)
     for (const [herd, group] of groups) {
       const { species } = herd
       if (herd.huntCooldown) {

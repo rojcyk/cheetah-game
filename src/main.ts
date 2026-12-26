@@ -19,10 +19,11 @@ import { rescueHeart } from './render/rescueHeart.ts'
 import { Sky } from './render/sky.ts'
 import { Pools } from './render/water.ts'
 import { Controls } from './ui/controls.ts'
-import { readCompanion, RescueCounter, saveCompanion } from './ui/rescues.ts'
+import { clearCompanion, readCompanion, RescueCounter, saveCompanion } from './ui/rescues.ts'
 import { Soundscape } from './audio/soundscape.ts'
 import { audioControls } from './ui/audio.ts'
 import { fullscreenControls } from './ui/fullscreen.ts'
+import { graphicsControls } from './ui/graphics.ts'
 import { loading } from './ui/loading.ts'
 import { enableInstallation } from './ui/install.ts'
 
@@ -60,6 +61,14 @@ async function start() {
   let dirty = true
   let width = 0,
     height = 0
+  graphicsControls((settings) => {
+    film.setGraphics(settings)
+    sky.setShadows(settings.shadows)
+    land.grassDensity = settings.grass / 100
+    water.reflections = settings.reflections
+    if (width && height) film.resize(width, height, rate.scale)
+    dirty = true
+  })
   // WebKit can report a shorter window than the installed app's canvas.
   // Keep the projection and adaptive resolution tied to the visible surface.
   function resize() {
@@ -83,6 +92,7 @@ async function start() {
     last = now
     if (!controls.paused) {
       const previousScale = rate.scale
+      const insideTent = player.inTent
       const fps = rate.record(now)
       if (fps !== undefined) controls.showFrameRate(fps)
       if (previousScale !== rate.scale) film.resize(width, height, rate.scale)
@@ -92,6 +102,7 @@ async function start() {
         clock.update(step)
         const room = player.dungeon
         player.update(step, controls.input(), room?.animals ?? wildlife.animals)
+        if (controls.releaseRequested() && wildlife.freeCompanion(player)) clearCompanion()
         const interact = controls.interact()
         const rescued =
           caves.update(step, player, wildlife, interact) ??
@@ -107,11 +118,20 @@ async function start() {
           destination.add(cat.root, rider.root)
         }
         if (!player.dungeon)
-          wildlife.update(step, player.focus, !clock.daylight, player.mounted ? undefined : player.cat)
+          wildlife.update(
+            step,
+            player.focus,
+            !clock.daylight,
+            player.mounted ? undefined : player.cat,
+            player.camp,
+          )
       }
+      controls.updateSleep(player, clock)
       weather.update(dt)
       elapsed += dt
-      view.update(player, dt, reducedMotion.matches ? 0 : player.trailEffect)
+      view.update(player, dt, reducedMotion.matches ? 0 : player.trailEffect, wildlife.follower)
+      if (player.inTent !== insideTent && !reducedMotion.matches)
+        canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 360, easing: 'ease-out' })
       dirty = true
     } else rate.reset()
     if (dirty) {
@@ -129,7 +149,7 @@ async function start() {
         fieldHeart(wildlife, fauna, view.camera, target, wildlife.patient)
         takeoff = land.update(focus.x, focus.z, elapsed, weather, player, sky.day)
         water.update(focus, sky, elapsed, weather)
-        atmosphere.update(player, sky.day, elapsed, dt, weather)
+        atmosphere.update(player, sky.day, elapsed, controls.paused ? 0 : dt, weather)
         film.render(scene, view.camera, sky, elapsed, reducedMotion.matches ? 0 : player.trailEffect)
       }
       if (!controls.paused)

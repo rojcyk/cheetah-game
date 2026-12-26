@@ -2,6 +2,7 @@ import * as T from 'three'
 import type { Weather } from '../game/weather.ts'
 import { clamp, mix, randomSeed, smooth, TAU, type Point } from '../game/math.ts'
 import { Forms, type Vec } from '../models/forms.ts'
+import { balanced } from './graphics.ts'
 
 const skyShader = `
   varying vec3 ray;
@@ -194,8 +195,7 @@ export class Sky {
     // Let opaque scenery fill depth before shading the procedural clouds.
     this.sky.renderOrder = 1
     const key = this.sunLight
-    key.castShadow = true
-    key.shadow.mapSize.set(2048, 2048)
+    this.setShadows(balanced.shadows)
     Object.assign(key.shadow.camera, { left: -21, right: 21, top: 21, bottom: -21, near: 1, far: 119 })
     key.shadow.normalBias = 0.023
     key.shadow.bias = -0.00022
@@ -203,6 +203,14 @@ export class Sky {
     key.shadow.camera.updateProjectionMatrix()
     this.bounce.position.set(1, 1.7, 1.87)
     scene.add(this.sky, ...this.ridges, this.fill, key, key.target, this.bounce)
+  }
+  setShadows(size: number) {
+    const key = this.sunLight
+    key.castShadow = size > 0
+    if (key.shadow.mapSize.x === size) return
+    key.shadow.map?.dispose()
+    key.shadow.map = null
+    key.shadow.mapSize.set(size, size)
   }
   update(hour: number, camera: T.Camera, focus: Point, weather: Weather, elapsed: number) {
     const angle = ((hour - 6.15) * TAU) / 24

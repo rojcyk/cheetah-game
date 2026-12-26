@@ -8,6 +8,32 @@ import { Atlas } from './map.ts'
 import { visibilityControls } from './visibility.ts'
 
 export const element = (id: string) => document.getElementById(id)!
+
+function settingsTabs() {
+  const tabs = element('settings-tabs').querySelectorAll('button')
+  function select(active: HTMLElement) {
+    for (const tab of tabs) {
+      const selected = tab === active
+      tab.tabIndex = selected ? 0 : -1
+      tab.setAttribute('aria-selected', String(selected))
+      element(tab.getAttribute('aria-controls')!).hidden = !selected
+    }
+    active.focus()
+  }
+  tabs.forEach((tab, index) => {
+    tab.onclick = () => select(tab)
+    tab.onkeydown = (event) => {
+      const { key } = event
+      if (key === 'Home') select(tabs[0]!)
+      else if (key === 'End') select(tabs[tabs.length - 1]!)
+      else if (key === 'ArrowLeft') select(tabs[(index + tabs.length - 1) % tabs.length]!)
+      else if (key === 'ArrowRight') select(tabs[(index + 1) % tabs.length]!)
+      else return
+      event.preventDefault()
+    }
+  })
+}
+
 const forecast: Record<Condition, string> = {
   breeze: 'Breeze',
   rain: 'Rain',
@@ -22,6 +48,12 @@ export class Controls {
   private keys = new Set<string>()
   private mount = false
   private jump = false
+  private camp = false
+  private tent = false
+  private sleepRequested = false
+  private readonly eyelids = element('eyelids')
+  private free = false
+  private confirmUntil = 0
   private sprint = false
   private lastForwardTap = -Infinity
   private panel: Panel = null
@@ -42,11 +74,31 @@ export class Controls {
   ) {
     this.caves = caves
     this.atlas = new Atlas(caves)
+    element('camp-action').onclick = () => {
+      this.camp = true
+    }
+    element('tent-action').onclick = () => {
+      this.tent = true
+    }
+    const sleep = element('sleep-action')
+    sleep.onclick = () => {
+      if (!this.paused && !sleep.hidden && !clock.sleeping) this.sleepRequested = true
+    }
+    const freeCompanion = () => {
+      if (element('free-action').hidden) return
+      const now = performance.now()
+      if (now < this.confirmUntil) {
+        this.free = true
+        this.confirmUntil = 0
+      } else this.confirmUntil = now + 4000
+    }
+    element('free-action').onclick = freeCompanion
     element('cave-action').onclick = () => {
       this.action = true
     }
     this.weather = weather
     this.pauseAudio = pauseAudio
+    settingsTabs()
     visibilityControls(() => this.show('pause'))
     element('weather').onclick = () => weather.cycle()
     const skip = () => {
@@ -75,9 +127,15 @@ export class Controls {
         if (element('hud').hidden) element('hud').hidden = false
         else this.show(this.paused ? null : 'pause')
       }
+      if (clock.sleeping) return
       if (e.code === 'KeyM') this.show(this.panel === 'map' ? null : 'map')
       if (this.paused) return
-      if (e.key === 'Enter' && !element('cave-action').hidden) {
+      if (e.code === 'KeyZ' && !sleep.hidden) sleep.click()
+      if (e.target === sleep && (e.key === 'Enter' || e.code === 'Space')) return
+      if (e.key === 'Enter' && !element('tent-action').hidden) {
+        e.preventDefault()
+        this.tent = true
+      } else if (e.key === 'Enter' && !element('cave-action').hidden) {
         e.preventDefault()
         this.action = true
       }
@@ -89,6 +147,8 @@ export class Controls {
         this.jump = true
       }
       if (e.code === 'KeyE') this.mount = true
+      if (e.code === 'KeyC') this.camp = true
+      if (e.code === 'KeyF') freeCompanion()
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') toggleSprint()
       if (e.code === 'KeyW') {
         if (e.timeStamp - this.lastForwardTap < 300) toggleSprint()
@@ -163,8 +223,15 @@ export class Controls {
     return pressed
   }
 
+  releaseRequested() {
+    const pressed = this.free
+    this.free = false
+    return pressed
+  }
+
   private clearKeys() {
-    this.action = false
+    this.action = this.camp = this.tent = this.free = this.sleepRequested = false
+    this.confirmUntil = 0
     this.keys.clear()
     this.lastForwardTap = -Infinity
   }
@@ -178,7 +245,9 @@ export class Controls {
     element('overlay').hidden = !panel
     element('map').hidden = panel !== 'map'
     element('pause').hidden = panel !== 'pause'
-    if (panel) element(panel === 'map' ? 'close-map' : 'resume').focus()
+    if (panel === 'pause')
+      element('settings-tabs').querySelector<HTMLElement>('[aria-selected="true"]')!.focus()
+    else if (panel === 'map') element('close-map').focus()
     else element('world').focus()
   }
 
@@ -190,13 +259,36 @@ export class Controls {
       sprint: this.sprint,
       jump: this.jump,
       mount: this.mount,
+      camp: this.camp,
+      tent: this.tent,
     }
-    this.jump = this.mount = false
+    this.jump = this.mount = this.camp = this.tent = false
     return input
   }
 
   showFrameRate(fps: number) {
     if (!this.fps.hidden) this.fps.textContent = fps + ' FPS'
+  }
+
+  updateSleep(player: Player, clock: DayClock) {
+    if (this.sleepRequested) {
+      this.clearKeys()
+      if (player.inTent) clock.sleepUntilMorning()
+    }
+    const lids = this.eyelids
+    const sleeping = clock.sleeping
+    if (lids.hidden !== !sleeping) {
+      lids.hidden = !sleeping
+      element('hud').inert = sleeping
+    }
+    if (!sleeping) return
+    const openness = clock.eyesOpen
+    lids.classList.toggle('opening', openness > 0)
+    if (openness > 0) {
+      // Move the lids evenly through the centre, then clear the corners.
+      lids.style.setProperty('--opening', openness * (68 + 72 * openness ** 3) + '%')
+      lids.style.setProperty('--shade', String(1 - openness))
+    }
   }
 
   draw(player: Player, clock: DayClock, yaw: number, wildlife: Wildlife) {
@@ -207,8 +299,26 @@ export class Controls {
     }
     this.atlas.update(player, yaw, false, wildlife)
     const room = player.dungeon
-    const patient = wildlife.healable(player)
+    const companion = wildlife.releasable(player)
+    if (!companion) this.confirmUntil = 0
+    const confirm = this.confirmUntil > performance.now()
+    const free = element('free-action')
+    free.hidden = !companion
+    if (companion) {
+      const text = confirm ? 'Confirm release' : 'Free ' + companion.herd.species
+      free.classList.toggle('confirm', confirm)
+      if (element('free-label').textContent !== text) element('free-label').textContent = text
+    }
+    const tent = player.tentAction
+    element('hud').classList.toggle('in-tent', player.inTent)
+    element('tent-action').hidden = !tent
+    element('sleep-action').hidden = !player.inTent
+    if (tent && element('tent-label').textContent !== tent) element('tent-label').textContent = tent
+    const patient = !tent && wildlife.healable(player)
     const prompt = patient ? 'Heal the ' + patient.herd.species : this.caves.prompt(player)
+    const camp = player.campAction
+    element('camp-action').hidden = !camp
+    if (camp && element('camp-label').textContent !== camp) element('camp-label').textContent = camp
     const buttonText = element('cave-label')
     element('cave-action').hidden = !prompt
     if (prompt && buttonText.textContent !== prompt) {
