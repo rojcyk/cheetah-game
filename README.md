@@ -30,6 +30,7 @@ To host the game, run `npm run build` and serve the contents of `dist/` at an HT
 | Shift or double-tap W | Toggle sprint on foot or while riding |
 | Space | Jump while riding |
 | E | Dismount or hop back on when the cheetah is close |
+| Enter | Free the animal at the gate or leave near the cave mouth |
 | Drag and scroll | Orbit the camera and change the zoom |
 | M | Open the map. Drag to pan, select dry land to set a waypoint, select again to clear it |
 | T | Advance to the next lighting preset |
@@ -53,6 +54,16 @@ The game adjusts the resolution of the 3D scene during sustained slowdowns. The 
 
 A full day takes 24 minutes of play. The map has no fixed edge. The radar turns with your view, while north stays at the top of the full map. Use **Center on rider** to return from a distant part of the map. You can wade in the shallows around each waterhole.
 
+## Cave rescues
+
+Follow the gold cave symbols on the minimap or open **M** to see all entrances in the displayed area. Select a symbol to place a waypoint. From a fresh start, hold **W** for about 25 metres to reach the first pair of torches. Walk or ride between the torches to enter automatically.
+
+Each entrance leads to a procedurally generated cave. The main passage winds downhill for about 195 metres, with three short detours of roughly 20 metres each. Look for roots and ferns, blue quartz and a horned skeleton at the forks. Their order, the bends, the side passages and the chambers vary between caves but stay the same on repeat visits. The minimap and **M** map follow the contours of the passages, chambers and rock pillars.
+
+Watch for small lizards darting across the floor and bats circling overhead. They leave the passage open for the rider and the rescued animal.
+
+At the gate, press **Enter** or tap the rescue prompt. The animal calls out as the gate opens and runs back up the main passage on its own. A pink crystal heart rises over the gate, turns slowly and dissolves into glowing particles. Follow it outside or return to the entrance later. The game remembers rescues until you reload. A green check marks each rescued cave on the outdoor map.
+
 ## Weather
 
 The ride begins with a gentle breeze. Fair weather fills about three quarters of play time. Rain, strong wind and occasional thunderstorms last 34–68 seconds each, with a longer fair spell between them. Press **R** or tap the weather beside the clock to try the next condition. Automatic changes resume from there.
@@ -63,7 +74,9 @@ Gusts move the grass, treetops, clouds and water. The rider's hair lifts at spee
 
 A key press, click or tap enables audio. The speaker button and V toggle sound. In the pause menu, adjust **Music** and **Effects** independently. Effects include environmental sound. The game remembers these settings in the browser when local storage is available.
 
-The first piece begins after 5–10 seconds of active play with audio enabled. *Far Country*, *Little River*, *After Rain*, *Woven Light*, *Paper Sun* and *Blue Hour* each play once per shuffle, with 15–35 seconds of space between pieces. Pausing, opening the map or switching tabs pauses the soundscape.
+On the savanna, the first piece begins after 5–10 seconds of active play with audio enabled. *Far Country*, *Little River*, *After Rain*, *Woven Light*, *Paper Sun* and *Blue Hour* each play once per shuffle, with 15–35 seconds of space between pieces. Pausing, opening the map or switching tabs pauses the soundscape.
+
+Crossing the cave entrance starts a 3.2-second crossfade. *Hidden Spring* and *Stone Lanterns* alternate underground. Returning to the savanna resumes the previous piece if it had more than six seconds left. The **Effects** slider controls rescue calls separately from the score.
 
 Nearby animals call from their position in the world. Listen for spotted hyenas cackling on outcrops and the louder roars of active lions. The first call can come after 4–8 seconds. Wildlife and birds take turns with 7–14 seconds of quiet between calls. Expect longer gaps when few animals are nearby, since each species waits 23–38 seconds before calling again. After about 12 seconds of sprinting or 24 seconds of trotting, the cheetah gives a short growl once the current call finishes. She needs a break of over 1.5 seconds before a new run counts, with at least 36 seconds between growls.
 
@@ -97,6 +110,8 @@ Terrain reuses 25 plane buffers and 49 ground cover fields. Each field shares gr
 - `src/game/wildlife.ts` defines species and individual behavior. `herds.ts` coordinates group journeys and escape. Each species has matching proportions and geometry in `src/models/animals.ts`.
 - `src/models/` contains the procedural shapes, coats, articulated rigs and animation. `gallop.ts` samples the stride for the spine and paws. `spine.ts` binds the coat to the moving bones. The rider follows the saddle pose from `cheetah.ts` and uses inverse kinematics to stay in contact with the pommel. `hair.ts` animates the rider's locks with damped springs.
 - `src/render/` contains the camera, grass, reflections, sky, lights, particles and post-processing. `fade.ts` controls distance fades across the scene, reflections and shadow passes.
+- `src/game/terrain.ts` seeds dry cave entrances. `src/game/passage.ts` builds the cave geometry and torch layout shared by movement, rendering and the atlas. `src/game/dungeon.ts` handles rescues. `src/render/cavern.ts` reuses one interior scene, `galleries.ts` streams the rock and `landmarks.ts` builds the formations at each fork. `src/render/caveLife.ts` animates and batches the rigs in `src/models/caveLife.ts`.
+- `src/render/fire.ts` simulates buoyant flame particles and cooling embers in fixed time steps. Nearby torches share a light pool and a single instanced draw. Outside, gusts bend the flames.
 - `src/render/frameRate.ts` counts rendered frames. Three consecutive samples below 48 FPS lower the render scale one step. Sixteen samples above 57 FPS restore a step. Pausing discards the partial sample.
 - `src/audio/` controls the Web Audio mix, timing and effects. The browser loads the game audio from `public/audio/`.
 - `src/ui/` contains keyboard and touch input, sound controls, the HUD and the two map views. `visibility.ts` manages the saved interface preferences.

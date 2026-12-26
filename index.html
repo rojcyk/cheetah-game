@@ -34,6 +34,7 @@
                 <path d="M10 3A9 9 0 1 0 21 14 8 8 0 0 1 10 3" fill="currentColor" />
               </svg>
               <span id="clock"></span><i class="period"></i><span id="period"></span><i></i>
+              <span id="cave-status" aria-live="polite" hidden></span>
               <button id="weather" title="Change weather (R)">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path
@@ -81,6 +82,12 @@
       </div>
       <button id="mini" aria-label="View full map" title="Map (M)">
         <canvas id="radar" width="360" height="360"></canvas>
+      </button>
+      <button id="cave-action" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M2 19 6 8l5-4 5 1 4 6 2 8h-6l-1-6-3-3-3 3-1 6z" fill="currentColor" stroke="none" />
+        </svg>
+        <span id="cave-label"></span><kbd>Enter</kbd>
       </button>
       <div id="hints">
         <span><kbd>WASD</kbd> Move</span>
@@ -146,6 +153,8 @@
             <dd>E</dd>
             <dt>Jump while riding</dt>
             <dd>Space</dd>
+            <dt>Free animal or leave cave</dt>
+            <dd>Enter</dd>
             <dt>Map</dt>
             <dd>M</dd>
             <dt>Mute sound</dt>
@@ -182,6 +191,7 @@
       </section>
       <section id="map" role="dialog" aria-modal="true" aria-labelledby="map-title" hidden>
         <h2 id="map-title">Acacia</h2>
+        <div id="cave-legend"><span>◆</span> Cave <span>✓</span> Rescued</div>
         <canvas id="chart" width="1080" height="1080"></canvas>
         <div id="waypoint">Drag to explore · Select to mark a waypoint</div>
         <div class="menu-buttons">

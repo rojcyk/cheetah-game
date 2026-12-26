@@ -22,6 +22,7 @@ export class Foley {
   private paws = 0
   private boots = 0
   private jumping = false
+  private underground = false
   private hopping = false
 
   constructor(movement: AudioNode) {
@@ -54,8 +55,8 @@ export class Foley {
 
   private step(actor: Actor, sound: 'pad' | 'boot', weight: number, landing = false, sprint = 0) {
     const { x, z } = actor
-    const wet = lakeDistance(x, z) < 1.015
-    const firm = trailDistance(x, z) < trailWidth(x, z) || rockCover(x, z) > 0.5
+    const wet = !this.underground && lakeDistance(x, z) < 1.015
+    const firm = this.underground || trailDistance(x, z) < trailWidth(x, z) || rockCover(x, z) > 0.5
     const pitch = landing ? 0.8 : firm ? 1.04 : 0.94
     const level = weight * (wet ? 0.48 : firm ? 1 : 0.84) * (sound === 'pad' ? 0.9 : 1)
     if (sprint) {
@@ -71,6 +72,7 @@ export class Foley {
   }
 
   update(player: Player) {
+    this.underground = !!player.dungeon
     const { cat, girl, lift, mounted, hopping } = player
     const sprint = smooth(5.2, 11.5, cat.speed)
     const paws = contact(cat, 0.62 * sprint)

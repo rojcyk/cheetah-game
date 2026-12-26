@@ -1,6 +1,6 @@
 import { clamp, distance, smooth, type Point } from './math.ts'
 import type { Actor } from './player.ts'
-import { ground, lakeDistance, move, nearbyTrees, rockCover, trunkRadius } from './terrain.ts'
+import { ground, entrance, lakeDistance, move, obstacles, rockCover, obstacleRadius } from './terrain.ts'
 
 // Leave space for the body to finish turning before a physical collision.
 export const pathClearance = (actor: Actor) => actor.clearance + 0.32
@@ -29,8 +29,8 @@ export function course(actor: Actor, target: Point, neighbours: readonly Actor[]
     // Both animals keep right in a head-on encounter.
     heading = Math.atan2(-x, -z) + (side >= (passing ? 0.12 : 0) ? angle : -angle)
   }
-  for (const tree of nearbyTrees(actor, ahead + margin)) {
-    avoid(tree.x - actor.x, tree.z - actor.z, margin + trunkRadius(tree))
+  for (const tree of obstacles(actor, ahead + margin)) {
+    avoid(tree.x - actor.x, tree.z - actor.z, margin + obstacleRadius(tree))
   }
   for (const other of neighbours) {
     if (actor === other) continue
@@ -122,8 +122,8 @@ export function freeTravel(actor: Actor, yaw: number, step: number, animals: rea
       travel = Math.min(travel, Math.max(0, along - Math.sqrt(radius * radius - side * side)))
     }
   }
-  for (const tree of nearbyTrees(actor, step + actor.clearance))
-    limit(tree, trunkRadius(tree) + actor.clearance)
+  for (const tree of obstacles(actor, step + actor.clearance))
+    limit(tree, obstacleRadius(tree) + actor.clearance)
   for (const animal of animals) {
     if (Math.abs(animal.x - actor.x) <= step + actor.clearance + animal.clearance)
       limit(animal, actor.clearance + animal.clearance)
@@ -164,6 +164,14 @@ export function assistedStep(
   let travel = freeTravel(actor, heading, ahead, animals)
   let angle = 0
   if (travel < ahead) {
+    // Stop at a doorway on a direct approach. Turning still skirts the rock.
+    const cave = entrance(actor)
+    if (cave && Math.cos(heading - cave.yaw) > 0.93 && Math.abs(steering) < 0.12) {
+      const moved = Math.min(step, travel)
+      actor.x -= Math.sin(heading) * moved
+      actor.z -= Math.cos(heading) * moved
+      return moved
+    }
     let best = travel / ahead
     for (let i = 1; i <= 10; i++) {
       const offset = (i * Math.PI) / 18

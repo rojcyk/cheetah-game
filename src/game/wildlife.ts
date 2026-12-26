@@ -73,7 +73,7 @@ const grazers: Species[] = [
 const drinkers: Species[] = ['elephant', 'zebra', 'buffalo']
 
 // Space to turn the body and head beside a trunk, in metres at adult scale.
-const clearance: Record<Species, number> = {
+export const clearance: Record<Species, number> = {
   elephant: 2.04,
   rhino: 1.86,
   buffalo: 1.52,
@@ -128,6 +128,7 @@ export function herdHomes(ix: number, iz: number) {
         lakeDistance(p.x, p.z) < 1.98 ||
         trailDistance(p.x, p.z) < 3 ||
         herds.some((h) => distance(p, h) < 25) ||
+        (area.cave && distance(area.cave, p) < 16) ||
         (area.kopje && distance(area.kopje, p) < 15)
       )
         continue
@@ -249,6 +250,16 @@ export class Wildlife {
   )
   constructor() {
     this.grid.update(0, 0)
+  }
+
+  // Adopt a rescued animal into the entrance's streamed group. Its rig and
+  // simulation retire with the cell just like the resident herds.
+  release(animal: Animal, ix: number, iz: number) {
+    const group = this.grid.get(ix, iz)
+    if (!group) return
+    makeRoom(animal, this.animals)
+    group.push(animal)
+    this.animals.push(animal)
   }
 
   private decide(a: Animal, night: boolean, group: readonly Animal[], centre: Point) {

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { mix, smooth, type Point } from '../game/math.ts'
 import { faded, range, shadowFade } from '../render/fade.ts'
+import { slope } from '../game/passage.ts'
 import { footing } from '../game/terrain.ts'
 import type { Animal, Species } from '../game/wildlife.ts'
 import { coat, matte, type Vec } from './forms.ts'
@@ -114,12 +115,15 @@ const shadow = shadowFade(range.wildlife)
 class AnimalModel {
   readonly root = new T.Group()
   readonly skeleton: T.Skeleton
+  readonly height: number
   private bones: T.Bone[]
   constructor(species: Species, male: boolean) {
     const key = species + (male ? 'M' : 'F')
     let model = designs.get(key)
     if (!model) designs.set(key, (model = design(species, male)))
     const { geometry, joints } = model
+    if (!geometry.boundingBox) geometry.computeBoundingBox()
+    this.height = shapes[species].hip + geometry.boundingBox!.max.y
     const bones = joints.map(() => new T.Bone())
     for (let i = 0; i < joints.length; i++) {
       const { point, parent } = joints[i]!,
@@ -134,7 +138,7 @@ class AnimalModel {
     skin.customDepthMaterial = shadow
     this.skeleton = skin.skeleton
   }
-  pose(a: Animal, t: number) {
+  pose(a: Animal, t: number, underground: boolean) {
     const species = a.herd.species
     const { hip, depth } = shapes[species]
     const bird = species === 'ostrich',
@@ -146,7 +150,7 @@ class AnimalModel {
       neck = this.bones[1]!,
       head = this.bones[2]!,
       tail = this.bones[3]!
-    const support = footing(a, a.yaw, shapes[species].length * 0.66 * a.scale)
+    const support = underground ? slope(a) : footing(a, a.yaw, shapes[species].length * 0.66 * a.scale)
     this.root.position.set(a.x, support.y, a.z)
     this.root.scale.setScalar(a.scale)
     this.root.rotation.set(support.pitch, a.yaw, 0, 'YXZ')
@@ -201,8 +205,13 @@ export class Fauna {
   private spare = new Map<string, AnimalModel[]>()
   private readonly visible = new Set<Animal>()
   private scene: T.Scene
-  constructor(scene: T.Scene) {
+  private underground: boolean
+  constructor(scene: T.Scene, underground = false) {
     this.scene = scene
+    this.underground = underground
+  }
+  standingHeight(a: Animal) {
+    return (this.models.get(a)?.height ?? 0) * a.scale
   }
   private pool(a: Animal) {
     const key = a.herd.species + (a.male ? '-m' : '-f')
@@ -235,7 +244,7 @@ export class Fauna {
         this.models.set(a, model)
         this.scene.add(model.root)
       }
-      model.pose(a, t)
+      model.pose(a, t, this.underground)
     }
   }
 }

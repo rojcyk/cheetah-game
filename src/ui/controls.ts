@@ -2,6 +2,7 @@ import type { Condition, Weather } from '../game/weather.ts'
 import type { DayClock } from '../game/clock.ts'
 import type { Input, Player } from '../game/player.ts'
 import type { ChaseCamera } from '../render/camera.ts'
+import type { Caves } from '../game/dungeon.ts'
 import { Atlas } from './map.ts'
 import { visibilityControls } from './visibility.ts'
 
@@ -14,7 +15,9 @@ const forecast: Record<Condition, string> = {
 }
 type Panel = 'map' | 'pause' | null
 export class Controls {
-  private atlas = new Atlas()
+  private atlas: Atlas
+  private readonly caves: Caves
+  private action = false
   private keys = new Set<string>()
   private mount = false
   private jump = false
@@ -29,7 +32,18 @@ export class Controls {
 
   private readonly pauseAudio: (paused: boolean) => void
   private readonly weather: Weather
-  constructor(view: ChaseCamera, clock: DayClock, weather: Weather, pauseAudio: (paused: boolean) => void) {
+  constructor(
+    view: ChaseCamera,
+    clock: DayClock,
+    weather: Weather,
+    pauseAudio: (paused: boolean) => void,
+    caves: Caves,
+  ) {
+    this.caves = caves
+    this.atlas = new Atlas(caves)
+    element('cave-action').onclick = () => {
+      this.action = true
+    }
     this.weather = weather
     this.pauseAudio = pauseAudio
     visibilityControls(() => this.show('pause'))
@@ -62,6 +76,10 @@ export class Controls {
       }
       if (e.code === 'KeyM') this.show(this.panel === 'map' ? null : 'map')
       if (this.paused) return
+      if (e.key === 'Enter' && !element('cave-action').hidden) {
+        e.preventDefault()
+        this.action = true
+      }
       if (e.code === 'KeyT') skip()
       if (e.code === 'KeyR') weather.cycle()
       if (e.code === 'KeyH') element('hud').hidden = !element('hud').hidden
@@ -135,7 +153,14 @@ export class Controls {
     }
   }
 
+  interact() {
+    const pressed = this.action
+    this.action = false
+    return pressed
+  }
+
   private clearKeys() {
+    this.action = false
     this.keys.clear()
     this.lastForwardTap = -Infinity
   }
@@ -177,6 +202,21 @@ export class Controls {
       return
     }
     this.atlas.update(player, yaw, false)
+    const room = player.dungeon
+    const prompt = this.caves.prompt(player)
+    const buttonText = element('cave-label')
+    element('cave-action').hidden = !prompt
+    if (prompt && buttonText.textContent !== prompt) buttonText.textContent = prompt
+    const name = room ? 'Torchlight Hollow' : 'Acacia'
+    if (element('map-name').textContent !== name) element('map-name').textContent = name
+    const weather = element('weather')
+    weather.hidden = !!room
+    element('cave-status').hidden = !room
+    if (room) {
+      const rescue = room.animals[0]
+      const text = room.freed ? (rescue ? 'Heading outside' : 'Rescued') : 'Find the ' + rescue!.herd.species
+      if (element('cave-status').textContent !== text) element('cave-status').textContent = text
+    }
     if (element('hud').hidden) return
     const title = player.mounted ? 'Dismount' : 'Mount'
     if (element('ride').textContent !== title) {

@@ -1,5 +1,7 @@
 import * as T from 'three'
 import type { Weather } from '../game/weather.ts'
+import { TorchFire } from './fire.ts'
+import { addCaveMouth } from './caveMouth.ts'
 import { makeTrees } from './trees.ts'
 import { outcropMesh, graniteMaterial } from './outcrops.ts'
 import { clamp, randomSeed, smooth, TAU } from '../game/math.ts'
@@ -114,7 +116,7 @@ function surface(area: Region, g: T.PlaneGeometry) {
   return tile
 }
 
-function landscape(scene: T.Scene) {
+function landscape(scene: T.Scene, fire: TorchFire) {
   const shapes = makeTrees()
   const planes: T.PlaneGeometry[] = []
   const matrix = new T.Matrix4()
@@ -143,15 +145,17 @@ function landscape(scene: T.Scene) {
         mesh.computeBoundingBox()
         group.add(mesh)
       })
+      const torches = area.cave ? addCaveMouth(group, area.cave, distant, shadows, fire) : []
       if (area.kopje) {
         const rand = randomSeed(seedAt(ix, iz, 85))
         const boulders = outcropMesh(area.kopje, area.x, area.z, rand)
         boulders.build(group, distant).customDepthMaterial = shadows
       }
       scene.add(group)
-      return group
+      return { group, torches }
     },
-    (group) => {
+    ({ group, torches }) => {
+      for (const torch of torches) fire.remove(torch)
       group.removeFromParent()
       for (const child of group.children) {
         // Refill terrain buffers, retire per-cell instances and release
@@ -345,6 +349,8 @@ class Field {
       if (d < 0.99) continue
       const trail = trailDistance(x, z) - trailWidth(x, z)
       const y = ground(x, z)
+      const cave = region(cell(x), cell(z)).cave
+      const apron = cave ? smooth(2.4, 4.7, Math.hypot(x - cave.mouth.x, z - cave.mouth.z)) : 1
       const density = 0.58 + 0.25 * Math.sin(x * 1.52 + z * 0.6) + 0.18 * Math.cos(z * 1.4 - x * 0.84)
       const wet = moisture(x, z)
       const green = smooth(1.38, 1.07, d) + 0.85 * wet + 0.36 * smooth(0.71, 0.95, density)
@@ -353,7 +359,8 @@ class Field {
         Math.max(0, 0.38 + density + 0.86 * Math.min(wet, 0)) *
         smooth(-0.49, 0.62, trail) *
         smooth(1, 1.14, d) *
-        (1 - rockCover(x, z))
+        (1 - rockCover(x, z)) *
+        apron
       if (h > 0.075) {
         const size = 0.51 + 0.93 * rand()
         m.makeRotationY(rand() * TAU)
@@ -393,10 +400,12 @@ class Field {
 }
 
 export class Land {
-  private terrain: Grid<T.Group>
+  private terrain: ReturnType<typeof landscape>
+  private fire: TorchFire
   private fields: Grid<Field>
   constructor(scene: T.Scene) {
-    this.terrain = landscape(scene)
+    this.fire = new TorchFire(scene, false)
+    this.terrain = landscape(scene, this.fire)
     const spare: Field[] = []
     this.fields = new Grid(
       3,
@@ -417,7 +426,8 @@ export class Land {
     dampSoil.color.setRGB(1 - weather.wet * 0.36, 1 - weather.wet * 0.24, 1 - weather.wet * 0.11)
     this.terrain.update(cell(x), cell(z), 1)
     this.fields.update(cell(x, fieldSize), cell(z, fieldSize), 1)
-    for (const tile of this.terrain.values()) {
+    this.fire.update(x, z, t, weather.wind)
+    for (const { group: tile } of this.terrain.values()) {
       for (const batch of tile.children) {
         if (!(batch instanceof T.InstancedMesh)) continue
         const { min, max } = batch.boundingBox!

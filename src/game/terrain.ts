@@ -19,7 +19,16 @@ export interface Tree extends Point {
   seed: number
   variant: number
 }
+export interface Cave extends Point {
+  id: string
+  yaw: number
+  mouth: Point
+  seed: number
+  approach: Point
+}
+export const caveRadius = 5.55
 export interface Region {
+  cave?: Cave
   x: number
   z: number
   trees: Tree[]
@@ -211,10 +220,40 @@ export function trailWidth(x: number, z: number) {
   return 1.22 + 0.26 * Math.cos(z * 0.76) + 0.17 * Math.cos(x * 1.91 + z * 1.45)
 }
 
+// Keep the full outcrop and its approach in one cell. The first opening
+// faces the starting clearing. Other mouths face in seeded directions.
+function caveSite(ix: number, iz: number, kopje?: Kopje): Cave | undefined {
+  const seed = seedAt(ix, iz, 1147)
+  const rand = randomSeed(seed)
+  const first = !ix && !iz
+  if (!first && (kopje || rand() > 0.21)) return
+  for (let i = 0; i < 10; i++) {
+    const yaw = first ? -1.11 : rand() * TAU
+    const dx = Math.sin(yaw),
+      dz = Math.cos(yaw)
+    const x = first ? -30.4 * dx : ix * REGION + (rand() - 0.5) * 40
+    const z = first ? -30.4 * dz : iz * REGION + (rand() - 0.5) * 40
+    const mouth = { x: x + dx * caveRadius, z: z + dz * caveRadius }
+    const approach = { x: mouth.x + dx * 5.25, z: mouth.z + dz * 5.25 }
+    if (
+      !first &&
+      (lakeDistance(x, z) < 2.35 ||
+        trailDistance(x, z) < 11 ||
+        lakeDistance(mouth.x, mouth.z) < 1.9 ||
+        trailDistance(mouth.x, mouth.z) < 6 ||
+        lakeDistance(approach.x, approach.z) < 1.32 ||
+        Math.abs(soil(x, z) - soil(mouth.x, mouth.z)) > 1)
+    )
+      continue
+    return { id: cellKey(ix, iz), seed, x, z, yaw, mouth, approach }
+  }
+}
+
 export const region = cachedCells((ix, iz): Region => {
   const x = ix * REGION,
     z = iz * REGION
   const kopje = outcrop(ix, iz)
+  const cave = caveSite(ix, iz, kopje)
   const rand = randomSeed(seedAt(ix, iz, 70))
   // Preserve the established tree locations in cells that previously
   // consumed 20 sets of three random samples for boulders.
@@ -230,7 +269,7 @@ export const region = cachedCells((ix, iz): Region => {
       { x: -14, z: -32, size: 1.02, seed: 3, kind: 'fanPalm', variant: 0 },
       { x: -20.5, z: -31.2, size: 0.8, seed: 2, kind: 'fanPalm', variant: 1 },
       { x: -29, z: -28, size: 1.04, seed: 17, kind: 'fever', variant: 0 },
-      { x: 23.7, z: -9, size: 0.93, seed: 71, kind: 'candelabra', variant: 1 },
+      { x: 22.7, z: -4, size: 0.93, seed: 71, kind: 'candelabra', variant: 1 },
     )
   }
   const density = 0.52 + 0.39 * moisture(x, z)
@@ -259,7 +298,13 @@ export const region = cachedCells((ix, iz): Region => {
       variant: Math.floor((seedAt(ix, iz, 110 + i) / 4294967296) * treeVariants[kind]),
     })
   }
-  return { x, z, kopje, trees }
+  // Filter after generation so neighbouring tree variants stay stable.
+  const clear = cave
+    ? trees.filter(
+        (t) => distance(t, cave) > 8 && distance(t, cave.mouth) > 6 && distance(t, cave.approach) > 4,
+      )
+    : trees
+  return { x, z, kopje, cave, trees: clear }
 })
 
 // A large animal can be in reach of a trunk across a region boundary.
@@ -272,9 +317,26 @@ export function* nearbyTrees(p: Point, reach: number) {
         if (Math.abs(tree.x - p.x) <= r && Math.abs(tree.z - p.z) <= r) yield tree
 }
 
+export function entrance(p: Point) {
+  const cave = region(cell(p.x), cell(p.z)).cave
+  if (cave && distance(p, cave.mouth) < 4.8) return cave
+}
+
+// Cave sites are at least 8 m from the boundary, including the entrance.
+export function* obstacles(p: Point, reach: number) {
+  yield* nearbyTrees(p, reach)
+  const r = reach + caveRadius
+  for (let i = cell(p.x - r); i <= cell(p.x + r); i++)
+    for (let j = cell(p.z - r); j <= cell(p.z + r); j++) {
+      const cave = region(i, j).cave
+      if (cave && Math.abs(cave.x - p.x) <= r && Math.abs(cave.z - p.z) <= r) yield cave
+    }
+}
+export const obstacleRadius = (object: Tree | Cave) => ('mouth' in object ? caveRadius : trunkRadius(object))
+
 export function clearTrunks(p: Point, clearance: number, shoreline = 0.978) {
-  for (const tree of nearbyTrees(p, clearance)) {
-    const radius = trunkRadius(tree) + clearance
+  for (const tree of obstacles(p, clearance)) {
+    const radius = obstacleRadius(tree) + clearance
     if (distance(p, tree) >= radius - 1e-8) continue
     pushOut(p, tree, radius)
     if (fits(p, tree, clearance, shoreline)) return
@@ -293,10 +355,10 @@ export function clearTrunks(p: Point, clearance: number, shoreline = 0.978) {
   }
 }
 
-function fits(p: Point, trunk: Tree, clearance: number, shoreline: number) {
+function fits(p: Point, trunk: Tree | Cave, clearance: number, shoreline: number) {
   if (lakeDistance(p.x, p.z) < shoreline) return false
-  for (const other of nearbyTrees(p, clearance))
-    if (other !== trunk && distance(p, other) < trunkRadius(other) + clearance) return false
+  for (const other of obstacles(p, clearance))
+    if (other !== trunk && distance(p, other) < obstacleRadius(other) + clearance) return false
   return true
 }
 

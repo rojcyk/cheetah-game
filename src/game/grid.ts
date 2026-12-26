@@ -42,6 +42,15 @@ export class Grid<T> {
       this.cells.set(key, this.create(x, z))
     }
   }
+  clear() {
+    for (const cell of this.cells.values()) this.release(cell)
+    this.cells.clear()
+    this.pending = []
+    this.center = ''
+  }
+  get(ix: number, iz: number) {
+    return this.cells.get(cellKey(ix, iz))
+  }
   get size() {
     return this.cells.size
   }

@@ -824,3 +824,99 @@ dd {
     display: none;
   }
 }
+
+#cave-action {
+  position: absolute;
+  bottom: calc(var(--edge) + 60px);
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  white-space: nowrap;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 17px;
+  font-weight: 600;
+  color: #ffe2a2;
+  background: #281a1bef;
+  border: 1px solid #ffc676;
+  border-radius: 30px;
+  box-shadow:
+    0 4px 20px #16091288,
+    inset 0 0 12px #fb962424;
+}
+#cave-action:hover {
+  background: #47292a;
+}
+#cave-action kbd {
+  color: #fff4d2;
+}
+#cave-status {
+  color: #ffd78b;
+}
+#cave-legend {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 13px;
+  margin: 6px 0 12px;
+  color: #ffedd2;
+}
+#cave-legend span {
+  font-weight: 700;
+  color: #ffc15a;
+}
+#cave-legend span + span {
+  margin-left: 12px;
+  color: #72ddbd;
+}
+#chart.indoor {
+  cursor: default;
+}
+@media (pointer: coarse) {
+  #cave-action {
+    bottom: calc(var(--bottom) + 24px);
+  }
+  #cave-action kbd {
+    display: none;
+  }
+}
+@media (pointer: coarse) and (max-width: 620px) {
+  #cave-action {
+    bottom: calc(var(--bottom) + 172px);
+  }
+  header:has(#cave-status:not([hidden])) h1 {
+    font-size: clamp(16px, 5vw, 22px);
+  }
+  #cave-status {
+    font-size: 10px;
+  }
+}
+#map:has(.indoor) .menu-buttons {
+  grid-template-columns: 1fr;
+}
+#map:has(.indoor) #map-title {
+  margin-bottom: 14px;
+}
+#chart.indoor {
+  border-radius: 8px;
+  outline: 1px solid #e6c49952;
+}
+@media (max-height: 530px) {
+  #map {
+    padding: 10px 20px;
+  }
+  #map-title {
+    font-size: 20px;
+  }
+  #cave-legend,
+  #waypoint,
+  #map:has(.indoor) #map-title {
+    margin: 4px auto;
+    font-size: 12px;
+  }
+  #map .menu-buttons button {
+    margin-top: 0;
+    padding: 7px;
+  }
+}

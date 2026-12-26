@@ -161,7 +161,7 @@ export class Film {
     this.horizontal.setSize(Math.ceil(w / 4), Math.ceil(h / 4))
     this.vertical.setSize(this.horizontal.width, this.horizontal.height)
   }
-  render(scene: T.Scene, camera: T.PerspectiveCamera, sky: Sky, time: number, boost: number) {
+  render(scene: T.Scene, camera: T.PerspectiveCamera, sky: Sky | undefined, time: number, boost: number) {
     const r = this.renderer
     r.setRenderTarget(this.hdr)
     r.render(scene, camera)
@@ -177,9 +177,9 @@ export class Film {
     b.cutoff!.value = -0.56
     r.setRenderTarget(this.vertical)
     r.render(this.quad, this.screen)
-    const projected = sky.sun.clone().add(camera.position).project(camera)
-    const sunlight = projected.z < 1 && sky.sun.y > 0 ? sky.day * sky.sunVisibility : 0
-    if (sunlight > 0) {
+    const projected = sky?.sun.clone().add(camera.position).project(camera)
+    const sunlight = sky && projected && projected.z < 1 && sky.sun.y > 0 ? sky.day * sky.sunVisibility : 0
+    if (sunlight > 0 && projected) {
       this.rays.uniforms.source!.value.set(projected.x * 0.5 + 0.5, projected.y * 0.5 + 0.5)
       this.rays.uniforms.sunlight!.value = sunlight
       this.quad.material = this.rays

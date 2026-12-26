@@ -2,7 +2,10 @@ import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { setImmediate, setTimeout } from 'node:timers/promises'
-import { Soundscape, score } from '../src/audio/soundscape.ts'
+import { score, caveScore } from '../src/audio/music.ts'
+import { Dungeon } from '../src/game/dungeon.ts'
+import { region } from '../src/game/terrain.ts'
+import { Soundscape } from '../src/audio/soundscape.ts'
 import { Weather } from '../src/game/weather.ts'
 import { populate } from '../src/game/wildlife.ts'
 import { Player } from '../src/game/player.ts'
@@ -12,9 +15,12 @@ function fixture(t: TestContext) {
   const starts: { file: string; offset: number; when: number; level: () => number; end: () => void }[] = []
   const requests: string[] = []
   const disconnected = { sources: 0, gains: 0 }
-  let running = false
+  let running = false,
+    time = 0
   class Context {
-    currentTime = 0
+    get currentTime() {
+      return time
+    }
     destination = { context: this }
     get state() {
       return running ? 'running' : 'suspended'
@@ -26,10 +32,15 @@ function fixture(t: TestContext) {
       running = false
     }
     async decodeAudioData(file: string) {
-      return file
+      return { file, duration: 60 }
     }
     createStereoPanner() {
-      return { context: this, pan: { setTargetAtTime: () => {} }, connect: (node: unknown) => node }
+      return {
+        context: this,
+        pan: { setTargetAtTime: () => {} },
+        disconnect: () => {},
+        connect: (node: unknown) => node,
+      }
     }
     createGain() {
       const gain = { value: 1, setTargetAtTime: (to: number) => (gain.value = to) }
@@ -38,7 +49,10 @@ function fixture(t: TestContext) {
     createBufferSource() {
       let level = () => 0
       return {
-        buffer: '',
+        buffer: { file: '' },
+        stop() {
+          this.onended()
+        },
         playbackRate: { value: 1 },
         onended: () => {},
         disconnect: () => disconnected.sources++,
@@ -46,7 +60,7 @@ function fixture(t: TestContext) {
           level = () => node.gain.value
         },
         start(when = 0, offset = 0) {
-          starts.push({ file: this.buffer, offset, when, level, end: this.onended })
+          starts.push({ file: this.buffer.file, offset, when, level, end: this.onended })
         },
       }
     }
@@ -68,7 +82,10 @@ function fixture(t: TestContext) {
   const player = new Player()
   const weather = new Weather(() => 0.5)
   const animals: ReturnType<typeof populate> = []
-  const update = (day = 1, dt = 1 / 60) => sound.update(player, day, dt, { weather, animals, yaw: 0 })
+  const update = (day = 1, dt = 1 / 60) => {
+    if (running) time += dt
+    sound.update(player, day, dt, { weather, animals: player.dungeon?.animals ?? animals, yaw: 0 })
+  }
   return { sound, player, update, requests, starts, weather, animals, disconnected, running: () => running }
 }
 
@@ -112,7 +129,7 @@ test('music plays every piece before reshuffling and leaves 15–35 seconds betw
   await setImmediate()
   const first = starts.at(-1)!
   assert.match(first.file, /far-country|woven-light|little-river|blue-hour/)
-  assert.equal(first.level(), 0.5)
+  assert.equal(first.level(), 1) // Per-track gain before the shared music volume slider
   update(0, 600)
   await setImmediate()
   assert.equal(starts.length, 4)
@@ -155,7 +172,8 @@ test('paw pairs follow stride, leave the ground during jumps, and splash at the 
     assert.equal(pair.length, 2)
     assert.ok(pair.every((hit) => hit.offset < 1.5))
     assert.notEqual(pair[0]!.offset, pair[1]!.offset)
-    assert.ok(pair[1]!.when > 0.03 && pair[1]!.when < 0.04)
+    const delay = pair[1]!.when - pair[0]!.when
+    assert.ok(delay > 0.03 && delay < 0.04)
   }
   assert.ok(fore[0]!.level() < fore[1]!.level())
   assert.ok(hind[0]!.level() > hind[1]!.level())
@@ -226,4 +244,85 @@ test('animal playback holds a single slot until the active clip ends', async (t)
   update(0, 7.02)
   await setImmediate()
   assert.equal(voices().length, 2)
+})
+
+test('cave music crossfades, alternates, and picks up the surface piece where it faded away', async (t) => {
+  const { sound, player, update, starts } = fixture(t)
+  sound.setLevels(0.5, 0)
+  sound.unlock()
+  update(1, 11)
+  await setImmediate()
+  const surface = starts.at(-1)!
+  const room = new Dungeon(region(0, 0).cave!, false)
+  player.relocate({ x: 0, z: -5 }, 0, room)
+  update()
+  await setImmediate()
+  const first = starts.at(-1)!
+  assert.ok(caveScore.some((name) => first.file.endsWith(name + '.mp3')))
+  assert.equal(first.level(), 0)
+  update(1, 1.6)
+  assert.ok(Math.abs(surface.level() ** 2 + first.level() ** 2 - 1) < 0.001)
+  assert.ok(first.level() > 0.6 && surface.level() > 0.6)
+  update(1, 1.6)
+  assert.equal(first.level(), 1)
+  update(1, 54)
+  await setImmediate()
+  const second = starts.at(-1)!
+  assert.ok(caveScore.some((name) => second.file.endsWith(name + '.mp3')))
+  assert.notEqual(first.file, second.file)
+  update(1, 4)
+  player.relocate({ x: 0, z: 0 }, 0)
+  update()
+  await setImmediate()
+  const resumed = starts.at(-1)!
+  assert.equal(surface.file, resumed.file)
+  assert.ok(resumed.offset >= 3.2)
+  update(1, 3.2)
+  assert.equal(resumed.level(), 1)
+})
+
+test('each rescue plays an audible animal greeting even during the ambient cooldown', async (t) => {
+  const { sound, update, player, starts } = fixture(t)
+  sound.setLevels(0, 1)
+  sound.unlock()
+  for (let seed = 0; seed < 8; seed++) {
+    const room = new Dungeon({ ...region(0, 0).cave!, id: 'test', seed }, false)
+    player.relocate({ x: 0, z: -167 }, 0, room)
+    update()
+    await setImmediate()
+    const animal = room.animals[0]!
+    const species = animal.herd.species
+    const n = starts.length
+    room.freed = true
+    await sound.rescue(animal, player, 0)
+    update()
+    assert.equal(starts.length, n + 1)
+    const voice = starts.at(-1)!
+    assert.equal(voice.file, '/audio/' + (species === 'giraffe' ? '' : 'free-') + species + '.mp3')
+    assert.equal(voice.level(), 0.88)
+    voice.end()
+  }
+})
+
+test('turning around in the doorway reverses the fade, even on the first frame', async (t) => {
+  const { sound, player, update, starts } = fixture(t)
+  sound.setLevels(0.65, 0)
+  sound.unlock()
+  update(1, 11)
+  await setImmediate()
+  const outdoor = starts.at(-1)!
+  for (const wait of [0, 1.3]) {
+    player.relocate({ x: 0, z: -4 }, 0, new Dungeon(region(0, 0).cave!, false))
+    update()
+    await setImmediate()
+    const indoor = starts.at(-1)!
+    assert.notEqual(outdoor, indoor)
+    if (wait) update(1, wait)
+    player.relocate({ x: 0, z: 0 }, 0)
+    update(1, 4)
+    await setImmediate()
+    assert.equal(starts.at(-1), indoor)
+    assert.equal(outdoor.level(), 1)
+    assert.ok(indoor.level() < 0.001)
+  }
 })

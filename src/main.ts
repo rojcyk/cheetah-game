@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { Atmosphere } from './render/atmosphere.ts'
+import { Caves } from './game/dungeon.ts'
+import { Cavern } from './render/cavern.ts'
 import { DayClock } from './game/clock.ts'
 import { Player } from './game/player.ts'
 import { Weather } from './game/weather.ts'
@@ -32,6 +34,8 @@ async function start() {
   const weather = new Weather()
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const wildlife = new Wildlife()
+  const caves = new Caves()
+  let cavern: Cavern | undefined
   const sky = new Sky(scene)
   const atmosphere = new Atmosphere(scene)
   await loading.stage(0.38)
@@ -45,7 +49,7 @@ async function start() {
   land.update(player.focus.x, player.focus.z, 0, weather)
   await loading.stage(0.84)
   const audio = new Soundscape()
-  const controls = new Controls(view, clock, weather, audioControls(audio))
+  const controls = new Controls(view, clock, weather, audioControls(audio), caves)
   fullscreenControls()
   let dirty = true
   let width = 0,
@@ -80,8 +84,17 @@ async function start() {
       for (let remaining = dt; remaining > 1e-8; remaining -= 1 / 60) {
         const step = Math.min(remaining, 1 / 60)
         clock.update(step)
-        player.update(step, controls.input(), wildlife.animals)
-        wildlife.update(step, player.focus, !clock.daylight, player.mounted ? undefined : player.cat)
+        const room = player.dungeon
+        player.update(step, controls.input(), room?.animals ?? wildlife.animals)
+        const rescued = caves.update(step, player, wildlife, controls.interact())
+        if (rescued) void audio.rescue(rescued, player, view.yaw)
+        if (player.dungeon !== room) {
+          view.arrive(player)
+          const destination = player.dungeon ? (cavern ??= new Cavern()).scene : scene
+          destination.add(cat.root, rider.root)
+        }
+        if (!player.dungeon)
+          wildlife.update(step, player.focus, !clock.daylight, player.mounted ? undefined : player.cat)
       }
       weather.update(dt)
       elapsed += dt
@@ -90,15 +103,25 @@ async function start() {
     } else rate.reset()
     if (dirty) {
       const focus = player.focus
-      rider.update(player, cat.update(player, elapsed), elapsed, weather.wind)
-      fauna.update(wildlife.animals, focus, elapsed)
-      land.update(focus.x, focus.z, elapsed, weather)
+      const room = player.dungeon
+      rider.update(player, cat.update(player, elapsed), elapsed, room ? 0 : weather.wind)
       sky.update(clock.hour, view.camera, focus, weather)
+      if (room && cavern) {
+        cavern.update(room, player, elapsed, sky.day * (1 - 0.6 * weather.rain), view.camera)
+        film.render(cavern.scene, view.camera, undefined, elapsed, 0)
+      } else {
+        fauna.update(wildlife.animals, focus, elapsed)
+        land.update(focus.x, focus.z, elapsed, weather)
+        water.update(focus, sky, elapsed, weather)
+        atmosphere.update(player, sky.day, elapsed, dt, weather)
+        film.render(scene, view.camera, sky, elapsed, reducedMotion.matches ? 0 : player.trailEffect)
+      }
       if (!controls.paused)
-        audio.update(player, sky.day, dt, { weather, animals: wildlife.animals, yaw: view.yaw })
-      water.update(focus, sky, elapsed, weather)
-      atmosphere.update(player, sky.day, elapsed, dt, weather)
-      film.render(scene, view.camera, sky, elapsed, reducedMotion.matches ? 0 : player.trailEffect)
+        audio.update(player, sky.day, dt, {
+          weather,
+          animals: room?.animals ?? wildlife.animals,
+          yaw: view.yaw,
+        })
       dirty = false
     }
     if (now > nextDraw) {

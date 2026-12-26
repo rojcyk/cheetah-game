@@ -1,5 +1,7 @@
 import { clamp, damp, distance, mix, smooth, turn, type Point } from './math.ts'
 import { animalStep, assistedStep, course, freeTravel, hasSpace, pathClearance } from './navigation.ts'
+import type { Dungeon } from './dungeon.ts'
+import { confineToPassage, floorY, passageStep } from './passage.ts'
 import { ground, move, trailDistance, trailWidth } from './terrain.ts'
 
 export interface Actor extends Point {
@@ -31,6 +33,7 @@ export class Player {
   readonly girl = actor(0.36)
   readonly cat = actor(1.02)
   mounted = true
+  dungeon?: Dungeon
   private transition = 0
   private verticalSpeed = 0
   private velocity = 0
@@ -60,6 +63,22 @@ export class Player {
     return !this.hopping && !this.lift && distance(this.girl, this.cat) < 3.3
   }
 
+  relocate(p: Point, yaw: number, dungeon?: Dungeon) {
+    this.dungeon = dungeon
+    this.transition = this.velocity = this.verticalSpeed = this.lift = this.steering = this.trailBonus = 0
+    this.trail.length = 0
+    Object.assign(this.cat, p, { yaw, speed: 0 })
+    this.syncRider()
+    if (!this.mounted) {
+      this.cat.x += 1.3 * Math.cos(yaw)
+      this.cat.z -= 1.3 * Math.sin(yaw)
+    }
+  }
+
+  elevation(x: number, z: number) {
+    return this.dungeon ? floorY(z) : ground(x, z)
+  }
+
   private syncRider() {
     const { x, z, speed, stride, yaw } = this.cat
     Object.assign(this.girl, { x, z, speed, stride, yaw })
@@ -70,9 +89,13 @@ export class Player {
     if (this.mounted) {
       // Prefer the near side, but try the opposite flank when next to a tree or lake.
       this.syncRider()
-      const offset = [0.5, -0.5, 0.75, -0.75, 0.25, -0.25].find(
-        (s) => freeTravel(this.girl, this.cat.yaw - s * Math.PI, 1.12, animals) >= 1.12,
-      )
+      const offset = [0.5, -0.5, 0.75, -0.75, 0.25, -0.25].find((s) => {
+        const yaw = this.cat.yaw - s * Math.PI
+        if (!this.dungeon) return freeTravel(this.girl, yaw, 1.12, animals) >= 1.12
+        const p = { x: this.cat.x - Math.sin(yaw) * 1.12, z: this.cat.z - Math.cos(yaw) * 1.12 }
+        confineToPassage(p, this.girl, this.dungeon)
+        return Math.abs(distance(p, this.cat) - 1.12) < 0.0001 && p.z <= 0 && hasSpace(this.girl, p, animals)
+      })
       if (!offset) return
       this.girl.x -= Math.sin(this.cat.yaw - offset * Math.PI) * 1.12
       this.girl.z -= Math.cos(this.cat.yaw - offset * Math.PI) * 1.12
@@ -99,7 +122,7 @@ export class Player {
     const a = this.focus
     const throttle = clamp(input.forward, -1, 1)
     const lane = trailDistance(a.x, a.z) - trailWidth(a.x, a.z)
-    const onTrail = this.mounted && throttle > 0 ? smooth(0.35, -0.25, lane) : 0
+    const onTrail = !this.dungeon && this.mounted && throttle > 0 ? smooth(0.35, -0.25, lane) : 0
     this.trailBonus = damp(this.trailBonus, onTrail * 0.2, onTrail ? 3.2 : 5, dt)
     const forwardSpeed = this.mounted
       ? (input.sprint ? 15 : 5.2) * (1 + this.trailBonus)
@@ -118,12 +141,34 @@ export class Player {
     const heading = a.yaw + turnStep / 2 + (this.velocity < 0 ? Math.PI : 0)
     a.yaw += turnStep
     const step = a.speed * dt
-    const travel = assistedStep(a, heading, step, this.steering, animals)
+    const travel = this.dungeon
+      ? passageStep(a, heading, step, this.dungeon)
+      : assistedStep(a, heading, step, this.steering, animals)
     const cadence = this.mounted ? catCadence(a.speed) : a.speed * mix(5.1, 3.7, smooth(2, 5, a.speed))
     if (step > 0) a.stride += dt * Math.sign(this.velocity) * cadence * (travel / step)
     if (dt > 0) a.speed = travel / dt
     if (this.mounted) this.syncRider()
+    else if (this.dungeon) this.followInCave(dt, this.dungeon)
     else this.follow(dt, animals)
+  }
+
+  private followInCave(dt: number, room: Dungeon) {
+    const { cat, girl } = this
+    const target = {
+      x: girl.x + this.flank * 1.35 * Math.cos(girl.yaw),
+      z: girl.z - this.flank * 1.35 * Math.sin(girl.yaw),
+    }
+    confineToPassage(target, cat, room)
+    const gap = distance(cat, girl)
+    const yaw = Math.atan2(cat.x - target.x, cat.z - target.z)
+    const speed = damp(cat.speed, clamp((gap - 1.42) * 5, 0, 9), 9, dt)
+    if (speed > 0.1) cat.yaw = turn(cat.yaw, yaw, 9, dt)
+    const move =
+      gap < 1.04
+        ? passageStep(cat, Math.atan2(girl.x - cat.x, girl.z - cat.z), 1.04 - gap, room)
+        : passageStep(cat, yaw, Math.min(distance(cat, target), speed * dt), room)
+    cat.speed = move / dt
+    cat.stride += dt * catCadence(cat.speed)
   }
 
   private follow(dt: number, animals: readonly Actor[]) {
@@ -165,7 +210,7 @@ export class Player {
     return {
       x: mix(girl.x, saddle.x, seat),
       z: mix(girl.z, saddle.z, seat),
-      y: mix(ground(girl.x, girl.z), saddle.y, seat) + 0.43 * Math.sin(seat * Math.PI),
+      y: mix(this.elevation(girl.x, girl.z), saddle.y, seat) + 0.43 * Math.sin(seat * Math.PI),
       yaw: girl.yaw + Math.atan2(Math.sin(saddle.yaw - girl.yaw), Math.cos(saddle.yaw - girl.yaw)) * seat,
     }
   }

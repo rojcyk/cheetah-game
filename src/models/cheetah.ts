@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { clamp, mix, smooth } from '../game/math.ts'
-import { footing, ground } from '../game/terrain.ts'
+import { slope } from '../game/passage.ts'
+import { footing } from '../game/terrain.ts'
 import type { Player, Pose } from '../game/player.ts'
 import { coat, joint, type Vec } from './forms.ts'
 import { Sculpt, ink, ivory, rig, sides, weights } from './sculpt.ts'
@@ -398,7 +399,7 @@ export class Cheetah {
     const gait = sampleGait(cat.stride, cat.speed, lift)
     const { sprint, extension, load, leap, bounce, spine } = gait
     const bank = player.mounted ? -player.steering * smooth(0, 12, cat.speed) * 0.19 : 0
-    const support = footing(cat, cat.yaw, 0.68)
+    const support = player.dungeon ? slope(cat) : footing(cat, cat.yaw, 0.68)
     const tilt = support.pitch * (1 - smooth(0, 0.65, lift))
     this.root.position.set(cat.x, support.y + lift, cat.z)
     this.root.rotation.set(tilt, cat.yaw, 0, 'YXZ')
@@ -416,7 +417,7 @@ export class Cheetah {
       const { reach, height, pitch, x } = pawTarget(gait, front, side)
       const z = socket.z + reach
       const slope = clamp(
-        ground(cat.x + c * x + s * z, cat.z - s * x + c * z) - support.y + Math.sin(tilt) * z,
+        player.elevation(cat.x + c * x + s * z, cat.z - s * x + c * z) - support.y + Math.sin(tilt) * z,
         -0.21,
         0.21,
       )
