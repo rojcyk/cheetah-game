@@ -271,9 +271,60 @@ function skeleton(f: Forms, p: At, rand: Random) {
   )
 }
 
-export function landmark(f: Forms, { kind, outcrop }: Junction, rand: Random) {
-  const p: At = (x, y, z) => [x + outcrop.x, floorY(z + outcrop.z) + y, z + outcrop.z]
+// Fan-shaped brackets grow in overlapping tiers down the wet face of a
+// fallen trunk. Pale gills catch the torchlight from below.
+function mushroomShelf(f: Forms, p: At, rand: Random) {
+  crag(f, rand, p(0, -0.3, -0.6), [2.15, 3.8, 1.52], 0x534142)
+  curve(
+    f,
+    p,
+    0x513334,
+    [-1.42, 0, -0.1, 0.84],
+    [-0.58, 2, 0.38, 0.74],
+    [0.68, 4.24, 0.13, 0.52],
+    [1.38, 5.04, -0.3, 0.29],
+  )
+  for (let i = 0; i < 8; i++) {
+    const x = rand() * 3.8 - 1.9,
+      z = rand() * 1.7
+    f.oval(p(x, 0.18, z), [0.9, 0.62, 0.77], 0x494539, 0)
+    f.oval(p(x, 0.48, z), [0.78, 0.4, 0.74], 0x577239, 1)
+    fronds(f, p, rand, x, 0.58, z, 0.75)
+  }
+  for (let i = 0; i < 11; i++) {
+    const h = 0.9 + i * 0.34,
+      x = -1.52 + 0.48 * h,
+      side = i % 2 ? 1 : -1
+    const radius = 0.65 + rand() * 0.72
+    const cap = (u: number, v: number, w: number) =>
+      p(x + side * 0.58 + u * radius, h + (v + side * u * 0.14) * radius, 0.82 + w * radius)
+    const ring = (j: number, r: number, y: number) => {
+      const a = (j * TAU) / 14
+      return cap(Math.cos(a) * r, y + 0.045 * Math.sin(3 * a), Math.sin(a) * r)
+    }
+    const rust = i % 3 ? 0xd95122 : 0xf88929
+    for (let j = 0; j < 14; j++) {
+      const a = ring(j, 1, 0),
+        b = ring(j + 1, 1, 0),
+        c = ring(j, 0.86, 0.1),
+        d = ring(j + 1, 0.86, 0.1)
+      f.tri(a, b, cap(0, -0.23, 0), j % 2 ? 0xffbe70 : 0xe79148)
+      f.tri(a, c, b, 0xffdb85)
+      f.tri(b, c, d, 0xffbb4b)
+      f.tri(d, c, cap(0, 0.28, 0), rust, rust, 0x902436)
+    }
+  }
+}
+
+export function landmark(f: Forms, { kind, outcrop, facing }: Junction, rand: Random) {
+  const sin = Math.sin(facing),
+    cos = Math.cos(facing)
+  const p: At = (x, y, z) => {
+    const depth = outcrop.z + z * cos - x * sin
+    return [outcrop.x + x * cos + z * sin, floorY(depth) + y, depth]
+  }
   if (kind === 'roots') rootGarden(f, p, rand)
   else if (kind === 'quartz') mineralBed(f, p, rand)
+  else if (kind === 'mushrooms') mushroomShelf(f, p, rand)
   else skeleton(f, p, rand)
 }

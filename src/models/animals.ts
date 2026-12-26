@@ -1,11 +1,13 @@
 import * as T from 'three'
 import { mix, smooth, type Point } from '../game/math.ts'
+import { SipRipples } from '../render/sips.ts'
 import { faded, range, shadowFade } from '../render/fade.ts'
 import { slope } from '../game/passage.ts'
 import { footing } from '../game/terrain.ts'
 import type { Animal, Species } from '../game/wildlife.ts'
 import { coat, matte, type Vec } from './forms.ts'
 import { Sculpt, rig, sides, weights } from './sculpt.ts'
+import { feedingPose, roar } from './wildlifeMotion.ts'
 import { predatorFace } from './faces.ts'
 import { crest, elephantHead, grazerHead, grazerNeck, heavyHead, trunk } from './herbivores.ts'
 import {
@@ -33,6 +35,7 @@ function design(species: Species, male: boolean) {
     return joints.length - 1
   }
   const end = (id: number, lower?: number) => sections.push({ end: f.count, id, lower })
+  let chin: { start: number; end: number; lining?: number; pivot: Vec; parent: number } | undefined
   const body = joint([0, 0, 0])
   if (bird) ostrichBody(f, male)
   else torso(f, species, male)
@@ -47,7 +50,8 @@ function design(species: Species, male: boolean) {
     end(neck)
     const p = offset(crest[species])
     f.at(p, species === 'gazelle' ? 0.132 : species === 'giraffe' ? 0.218 : 0.202)
-    grazerHead(f, species, hide, male)
+    const jaw = grazerHead(f, species, hide, male)
+    chin = { ...jaw, pivot: [0, p[1] - 0.08, p[2] - 0.08], parent: 2 }
     end(joint(p, neck))
   } else if (elephant) {
     elephantHead(f, hide, male)
@@ -69,10 +73,11 @@ function design(species: Species, male: boolean) {
     end(neck)
     const p = offset([0, 0.165, lion && male ? -0.546 : -0.459])
     f.at(p, lion ? 1.078 : 0.851)
-    predatorFace(f, species, hide)
+    const jaw = predatorFace(f, species, hide)
+    if (lion) chin = { ...jaw, pivot: [0, p[1] - 0.075, p[2] - 0.071], parent: 2 }
     end(joint(p, neck))
   } else {
-    heavyHead(f, species === 'rhino', hide)
+    chin = { ...heavyHead(f, species === 'rhino', hide), pivot: offset([0, -0.05, -0.52]), parent: neck }
     end(neck)
     joint(shoulder, neck)
   }
@@ -94,15 +99,29 @@ function design(species: Species, male: boolean) {
       joint([p[0], -hip + 1.35 * r, p[2] + r * (d < 0 ? -0.295 : 0.183)], lower)
       end(upper, lower)
     }
+  const legEnd = joints.length
+  if (chin) joint(chin.pivot, chin.parent)
+  const trunkRoot = joints[2]!.point
+  if (elephant) {
+    const lower = joint([0, trunkRoot[1] - 0.718, trunkRoot[2] - 0.217], 2)
+    joint([0, trunkRoot[1] - 1.32, trunkRoot[2] - 0.31], lower)
+  }
   let section = 0
   const geometry = weights(f.geometry(), (i, y) => {
     if (i === sections[section]!.end) section++
     const { id, lower } = sections[section]!
+    if (chin && i >= chin.start && i < chin.end) return [legEnd]
+    if (chin?.lining && i >= chin.end && i < chin.lining)
+      return [chin.parent, legEnd, smooth(-0.005, -0.08, y - chin.pivot[1])]
+    if (elephant && id === 2) {
+      const d = trunkRoot[1] - y
+      return d < 1.04 ? [2, legEnd, smooth(0.42, 0.98, d)] : [legEnd, legEnd + 1, smooth(1.05, 1.58, d)]
+    }
     if (lower == null) return [id]
     if (y < -0.693 * hip) return [lower, lower + 1, smooth(-hip + r * 1.877, -hip + r * 0.839, y)]
     return [id, lower, smooth(-hip * 0.428, -hip * 0.642, y)]
   })
-  return { geometry, joints }
+  return { geometry, joints, legEnd }
 }
 const designs = new Map<string, ReturnType<typeof design>>()
 
@@ -117,11 +136,13 @@ class AnimalModel {
   readonly skeleton: T.Skeleton
   readonly height: number
   private bones: T.Bone[]
+  private readonly legEnd: number
   constructor(species: Species, male: boolean) {
     const key = species + (male ? 'M' : 'F')
     let model = designs.get(key)
     if (!model) designs.set(key, (model = design(species, male)))
     const { geometry, joints } = model
+    this.legEnd = model.legEnd
     if (!geometry.boundingBox) geometry.computeBoundingBox()
     this.height = shapes[species].hip + geometry.boundingBox!.max.y
     const bones = joints.map(() => new T.Bone())
@@ -138,6 +159,11 @@ class AnimalModel {
     skin.customDepthMaterial = shadow
     this.skeleton = skin.skeleton
   }
+  waterContact(species: Species, point: T.Vector3) {
+    if (species === 'elephant') return this.bones[this.legEnd + 1]!.localToWorld(point.set(0, -0.613, -0.287))
+    if (species === 'buffalo') return this.bones[1]!.localToWorld(point.set(0, -0.41, -1.29))
+    return this.bones[2]!.localToWorld(point.set(0, -0.245, -0.67))
+  }
   pose(a: Animal, t: number, underground: boolean) {
     const species = a.herd.species
     const { hip, depth } = shapes[species]
@@ -150,15 +176,21 @@ class AnimalModel {
       neck = this.bones[1]!,
       head = this.bones[2]!,
       tail = this.bones[3]!
+    const feeding = a.action === 'graze' || a.action === 'drink'
+    const lean = feeding ? a.headDown * (1 - gait) : 0
+    const call = a.roarTime !== undefined && species === 'lion' ? roar(a.roarTime) : undefined
+    const brace = call?.breath ?? 0
     const support = underground ? slope(a) : footing(a, a.yaw, shapes[species].length * 0.66 * a.scale)
     this.root.position.set(a.x, support.y, a.z)
     this.root.scale.setScalar(a.scale)
     this.root.rotation.set(support.pitch, a.yaw, 0, 'YXZ')
     body.position.y =
       mix(hip, depth * 1.013, a.lying) + 0.03 * gait * Math.cos(a.stride * 2) + 0.009 * Math.sin(sway)
+    body.rotation.x = 0.062 * brace - (species === 'buffalo' || species === 'rhino' ? 0.062 : 0.025) * lean
+    body.position.z = -0.071 * lean - 0.047 * brace
     // Upper, lower and foot triplets follow the four axial joints.
     // The hind legs pass outside the forelegs as the stride lengthens.
-    for (let i = 4; i < this.bones.length; i += 3) {
+    for (let i = 4; i < this.legEnd; i += 3) {
       const leg = this.bones[i]!,
         knee = this.bones[i + 1]!
       const index = (i - 4) / 3,
@@ -174,6 +206,10 @@ class AnimalModel {
         front ? 0.878 : 0.788,
         a.lying,
       )
+      // Stagger the front feet and shift weight forward without moving
+      // the hips of the planted animal.
+      leg.rotation.x += (front ? side * 0.126 * lean - 0.135 * brace : 0) - body.rotation.x
+      leg.rotation.z += front ? side * (0.07 * lean + 0.08 * brace) : 0
       leg.position.y = gait * 0.061 * Math.max(0, Math.cos(step))
       knee.rotation.x = mix(flex, front ? 0.812 : -2.168, a.lying)
       this.bones[i + 2]!.rotation.x = -(leg.rotation.x + knee.rotation.x) * (1 - 0.47 * lift)
@@ -199,11 +235,15 @@ class AnimalModel {
     } else if (species === 'rhino' || species === 'buffalo') {
       neck.rotation.x = -0.19 - 0.793 * a.headDown
     } else if (bird) neck.rotation.x = 0.066 * Math.sin(sway) - 2.51 * a.headDown
-    else if (species === 'elephant') {
-      neck.rotation.x = -0.19 * a.headDown
-      neck.rotation.y = -0.11 + 0.18 * Math.sin(sway)
-      head.rotation.x = 0.69 * (1 - a.headDown) + Math.sin(sway) * 0.091
-      head.rotation.z = 0.14 * Math.cos(0.82 * sway)
+    const jaw = this.bones[this.legEnd]
+    feedingPose(a, neck, head, jaw, this.bones[this.legEnd + 1], support.y)
+    if (call && jaw) {
+      neck.rotation.x += (0.27 - 0.64 * support.pitch) * brace
+      neck.rotation.y *= 1 - 0.79 * brace
+      head.rotation.x += 0.19 * call.gape + 0.036 * brace * Math.sin(16 * a.roarTime!)
+      head.rotation.y *= 1 - 0.75 * brace
+      jaw.rotation.x = -0.91 * call.gape
+      tail.rotation.z += 0.23 * brace
     }
   }
 }
@@ -214,6 +254,8 @@ export class Fauna {
   private readonly visible = new Set<Animal>()
   private scene: T.Scene
   private underground: boolean
+  private ripples?: SipRipples
+  private readonly muzzle = new T.Vector3()
   constructor(scene: T.Scene, underground = false) {
     this.scene = scene
     this.underground = underground
@@ -253,6 +295,11 @@ export class Fauna {
         this.scene.add(model.root)
       }
       model.pose(a, t, this.underground)
+      if (a.action === 'drink' && a.herd.lake && a.headDown > 0.85) {
+        this.ripples ??= new SipRipples()
+        this.ripples.add(model.waterContact(a.herd.species, this.muzzle), a.herd.lake, a.phase)
+      }
     }
+    this.ripples?.flush(this.scene)
   }
 }

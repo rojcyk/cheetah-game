@@ -127,6 +127,7 @@ export class AnimalVoices {
   private readonly load: (name: string) => Promise<AudioBuffer | undefined>
   private current?: Call
   private source?: AudioBufferSourceNode
+  private started = 0
   private yaw = 0
   private lastBird = -1
 
@@ -151,7 +152,12 @@ export class AnimalVoices {
     foley?: AudioBuffer,
   ) {
     this.yaw = yaw
-    if (this.current) this.place(this.current, player, true)
+    if (this.current) {
+      this.place(this.current, player, true)
+      if (this.source && this.current.singer === 'lion' && !this.current.sad)
+        this.current.origin.roarTime =
+          (this.context.currentTime - this.started) * this.source.playbackRate.value
+    }
     const call = this.scheduler.update(player, animals, day, rain, dt)
     if (call) void this.play(call, player, foley)
   }
@@ -165,6 +171,7 @@ export class AnimalVoices {
 
   // A rescue replaces any pending or playing call with the happy greeting.
   hush() {
+    if (this.current?.singer === 'lion') this.current.origin.roarTime = undefined
     this.current = undefined
     this.scheduler.end()
     if (this.source) {
@@ -195,9 +202,11 @@ export class AnimalVoices {
     source.playbackRate.value = 0.965 + Math.random() * 0.07
     source.connect(this.volume)
     this.source = source
+    this.started = this.context.currentTime
     source.onended = () => {
       source.disconnect()
       if (this.current !== call) return
+      if (call.singer === 'lion') call.origin.roarTime = undefined
       this.source = undefined
       this.current = undefined
       this.scheduler.end()

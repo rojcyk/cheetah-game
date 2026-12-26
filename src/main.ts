@@ -109,8 +109,10 @@ async function start() {
       }
       weather.update(dt)
       elapsed += dt
-      const patient = player.dungeon ? undefined : (wildlife.rescuedAnimal ?? wildlife.patient)
-      view.update(player, dt, reducedMotion.matches ? 0 : player.trailEffect, patient)
+      const nearbyAnimal = player.dungeon
+        ? undefined
+        : (wildlife.rescuedAnimal ?? wildlife.patient ?? wildlife.follower)
+      view.update(player, dt, reducedMotion.matches ? 0 : player.trailEffect, nearbyAnimal)
       dirty = true
     } else rate.reset()
     if (dirty) {

@@ -47,7 +47,7 @@ function residents(plan: CavePlan) {
       home,
       angle: (j * TAU) / count + rand() * 0.32,
       speed,
-      radius: 2.9 + rand() * 1.25,
+      radius: Math.min(home.radius - 2.8, 2.9 + rand() * 1.25),
       size: 0.88 + rand() * 0.3,
       phase: rand() * TAU,
     }))

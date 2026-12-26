@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { clamp, damp, mix, smooth, turn, type Point } from '../game/math.ts'
 import type { Player } from '../game/player.ts'
-import { floorY, gateZ } from '../game/passage.ts'
+import { floorY } from '../game/passage.ts'
 import { obstacles, obstacleRadius } from '../game/terrain.ts'
 
 export class ChaseCamera {
@@ -45,7 +45,7 @@ export class ChaseCamera {
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
   }
-  update(player: Player, dt: number, boost = 0, patient?: Point) {
+  update(player: Player, dt: number, boost = 0, nearbyAnimal?: Point) {
     const { cat, girl, seat, focus } = player
     const moving = focus.speed > 0.08 || Math.abs(player.steering) > 0.01
     if (!this.dragging) {
@@ -61,16 +61,17 @@ export class ChaseCamera {
     const mountedHeight = mix(1.32, 1.78, smooth(4.2, 6, this.zoom))
     const y = player.elevation(x, z) + mix(1.09, mountedHeight, seat) + player.lift * 0.61
     // Look past the rider's shoulder so the animal stays visible at the gate.
+    const gateZ = player.dungeon?.plan.gate.z ?? 0
     const reveal = player.dungeon
       ? smooth(gateZ + 12, gateZ + 5, z) * smooth(gateZ - 3, gateZ + 2, z) * Math.max(0, Math.cos(this.yaw))
       : 0
     let shoulder = reveal * Math.min(0.94, this.camera.aspect * 1.35)
     let across = 0
-    // On a narrow phone, share the frame with a nearby patient. Only
+    // On a narrow phone, share the frame with a nearby animal. Only
     // shift the framing sideways, leaving steering and free look alone.
-    if (patient && this.camera.aspect < 0.9 && !this.dragging) {
-      const dx = patient.x - x,
-        dz = patient.z - z
+    if (nearbyAnimal && this.camera.aspect < 0.9 && !this.dragging) {
+      const dx = nearbyAnimal.x - x,
+        dz = nearbyAnimal.z - z
       const sin = Math.sin(this.yaw),
         cos = Math.cos(this.yaw)
       const amount =

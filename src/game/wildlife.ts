@@ -19,6 +19,7 @@ import {
   trailWidth,
   type Lake,
 } from './terrain.ts'
+import { Companion } from './companion.ts'
 import { Grid } from './grid.ts'
 import type { Actor, Player } from './player.ts'
 
@@ -43,6 +44,7 @@ export interface Animal extends Actor {
   follow?: Point
   phase: number
   headDown: number
+  roarTime?: number
   lying: number
   predator: boolean
   male: boolean
@@ -60,7 +62,7 @@ function shore(p: Point, lake: Lake, angle: number, reach: number) {
 }
 
 function drinkFacing(p: Point, lake: Lake, species: Species) {
-  return lookAt(p, lake) + (species === 'elephant' ? 1.04 : 0)
+  return lookAt(p, lake) + (species === 'elephant' ? 0.26 : 0)
 }
 
 const grazers: Species[] = [
@@ -185,7 +187,7 @@ export function populate(ix: number, iz: number) {
         i * 2.4 + facing,
         herd.count === 1 ? 0 : herd.range * (predator ? 0.26 : 0.3 + rand() * 0.29),
       )
-      if (herd.lake) p = shore(herd, herd.lake, spread * (elephant ? 0.34 : 0.22), elephant ? 1.048 : 1.074)
+      if (herd.lake) p = shore(herd, herd.lake, spread * (elephant ? 0.34 : 0.22), elephant ? 1.043 : 1.032)
       const position = herd.positions?.[i]
       if (position) p = { ...position }
       if (!predator) move(p, 0, 0)
@@ -286,6 +288,10 @@ export function sickAnimal(ix: number, iz: number, residents: readonly Animal[])
 export class Wildlife {
   animals: Animal[] = []
   private readonly healed = new Set<string>()
+  private companion?: Companion
+  get follower() {
+    return this.companion?.animal
+  }
   patient?: Animal
   rescuedAnimal?: Animal
   get rescueAge() {
@@ -328,6 +334,22 @@ export class Wildlife {
     const animal = this.healable(player)
     if (!animal) return
     this.healed.add(cellKey(cell(animal.x), cell(animal.z)))
+    // A companion lives outside the streaming grid. When a new animal is
+    // healed, return its predecessor to the region where we left it.
+    const previous = this.follower
+    if (previous) {
+      previous.herd.x = previous.x
+      previous.herd.z = previous.z
+      previous.target = previous.herd
+      previous.action = 'alert'
+      previous.timer = 2
+      const home = this.grid.get(cell(previous.x), cell(previous.z))
+      if (home) home.push(previous)
+      else this.animals = this.animals.filter((a) => a !== previous)
+    }
+    const group = this.grid.get(cell(animal.x), cell(animal.z))!
+    group.splice(group.indexOf(animal), 1)
+    this.companion = new Companion(animal, player.focus)
     this.patient = undefined
     animal.action = 'recover'
     this.rescuedAnimal = animal
@@ -362,7 +384,7 @@ export class Wildlife {
     if (a.predator) {
       let prey: Animal | undefined
       for (const b of this.animals) {
-        if (b.action === 'sick' || b.action === 'recover') continue
+        if (b === this.follower || b.action === 'sick' || b.action === 'recover') continue
         if (b.herd.species !== 'gazelle' && b.herd.species !== 'zebra') continue
         if (distance(a, b) < (prey ? distance(a, prey) : 39)) prey = b
       }
@@ -394,7 +416,7 @@ export class Wildlife {
       }
     }
     if (herd.lake && roll < 0.45) {
-      const p = shore(herd, herd.lake, this.rand() * 0.8 - 0.4, herd.species === 'elephant' ? 1.048 : 1.074)
+      const p = shore(herd, herd.lake, this.rand() * 0.8 - 0.4, herd.species === 'elephant' ? 1.043 : 1.032)
       clearTrunks(p, pathClearance(a))
       leadHerd(a, p, group, this.rand)
       return
@@ -439,13 +461,14 @@ export class Wildlife {
         if (d < 26 && (!this.patient || d < distance(this.patient, focus))) this.patient = a
         continue
       }
-      if (a.action === 'recover') continue
+      if (a === this.follower || a.action === 'recover') continue
       if (d > 112) continue
       const group = groups.get(a.herd)
       if (group) group.push(a)
       else groups.set(a.herd, [a])
       if (a.action === 'stalk') threats.push(a)
     }
+    this.companion?.update(dt, focus, neighbours)
     for (const [{ species }, group] of groups) {
       const centre = centreOf(group)
       const skittish = wary(species)
@@ -470,7 +493,7 @@ export class Wildlife {
             (a.action === 'walk' && remaining < a.clearance + 1.6 && !hasSpace(a, a.target, neighbours)))
         if (arriving) {
           a.action =
-            a.herd.lake && lakeDistance(a.x, a.z) < 1.14
+            a.herd.lake && lakeDistance(a.x, a.z) < 1.065
               ? 'drink'
               : species === 'giraffe'
                 ? 'browse'
@@ -493,9 +516,14 @@ export class Wildlife {
           a.speed = travelled / dt
           a.stride += travelled * (species === 'giraffe' ? 1.7 : species === 'elephant' ? 2.1 : 3.47)
         }
-        a.phase += dt * 0.67
-        const drink = a.action === 'drink' || a.action === 'graze'
-        a.headDown = damp(a.headDown, drink ? smooth(0.09, 0.43, 0.5 + 0.5 * Math.sin(a.phase)) : 0, 2.4, dt)
+        const drinking = a.action === 'drink'
+        const grazing = a.action === 'graze' || a.action === 'browse'
+        a.phase += (dt * (drinking ? 0.98 : grazing ? 1.19 : 0.67)) / a.scale
+        // Several bites per patch, followed by a slower lift to chew. At
+        // the bank, hold contact with the water between swallows.
+        const cycle = Math.sin(a.phase)
+        const lower = drinking ? smooth(-0.88, 0.07, cycle) : grazing ? smooth(-0.95, -0.23, cycle) : 0
+        a.headDown = damp(a.headDown, lower, drinking ? 5.8 : 4.7, dt)
         a.lying = damp(a.lying, a.action === 'rest' ? 1 : 0, 3, dt)
       }
     }

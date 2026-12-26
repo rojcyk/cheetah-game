@@ -1,7 +1,7 @@
 import { clamp, damp, smooth, turn, type Point } from './math.ts'
 import { cell, clearTrunks, entrance, pushOut, type Cave } from './terrain.ts'
 import { clearance, type Animal, type Species, type Wildlife } from './wildlife.ts'
-import { cavePlan, gateZ, gateHalfWidth, tunnelEnd, type CavePlan } from './passage.ts'
+import { cavePlan, gateHalfWidth, tunnelEnd, type CavePlan } from './passage.ts'
 import type { Actor, Player } from './player.ts'
 
 const rescues = [
@@ -15,10 +15,10 @@ const rescues = [
   'giraffe',
 ] as const satisfies readonly Exclude<Species, 'elephant'>[]
 
-function stranded(cave: Cave): Animal {
+function stranded(cave: Cave, gate: Point): Animal {
   const species = cave.id === '0,0' ? 'gazelle' : rescues[cave.seed % rescues.length]!
   const scale = species === 'giraffe' ? 0.75 : 0.94
-  const home = { x: 1.15, z: gateZ - 2.8 }
+  const home = { x: gate.x + 1.15, z: gate.z - 2.8 }
   return {
     ...home,
     herd: { ...home, species, count: 1, range: 10 },
@@ -52,7 +52,7 @@ export class Dungeon {
     this.cave = cave
     this.freed = cleared
     if (cleared) this.opening = 1
-    else this.animals.push(stranded(cave))
+    else this.animals.push(stranded(cave, this.plan.gate))
   }
 
   get gate() {
@@ -65,7 +65,7 @@ export class Dungeon {
     return this.freed ? this.animals[0] : undefined
   }
   canFree(p: Point) {
-    return !this.freed && Math.hypot(p.x, p.z - gateZ) < 5.4
+    return !this.freed && Math.hypot(p.x - this.plan.gate.x, p.z - this.plan.gate.z) < 5.4
   }
 
   // Pick a clear side of the rider before reaching them. The corridor
@@ -75,6 +75,7 @@ export class Dungeon {
     if (!a || !this.freed) return
     this.opening += dt
     if (this.opening < 0.6) return
+    const gateZ = this.plan.gate.z
     const next = this.plan.uphill(a.z + 3)
     let x = next.x
     for (const other of companions) {

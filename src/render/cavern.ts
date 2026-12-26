@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { randomSeed, distance, smooth, mix } from '../game/math.ts'
-import { floorY, gateHalfWidth, gateZ, torchHeight, type CavePlan } from '../game/passage.ts'
+import { floorY, gateHalfWidth, torchHeight, type CavePlan } from '../game/passage.ts'
 import type { Player } from '../game/player.ts'
 import type { Dungeon } from '../game/dungeon.ts'
 import { Fauna } from '../models/animals.ts'
@@ -14,10 +14,11 @@ import { gallerySize, galleries } from './galleries.ts'
 // A timber hurdle across the final alcove. Its two halves swing away
 // into the rock as the animal starts for the opening.
 function gates(scene: T.Scene) {
+  const frame = new T.Group()
+  scene.add(frame)
   const posts = new Forms()
   const leaves = [-1, 1].map((side) => {
     const f = new Forms()
-    const y = floorY(gateZ)
     for (let i = 0; i < 5; i++) {
       const x = -side * (0.22 + 0.48 * i)
       f.rod([x, 0.09, 0], [x, 1.17 + Math.sin(i * 9.31) * 0.07, 0], 0.078, 0.069, i % 2 ? 0x764026 : 0x9a5630)
@@ -29,21 +30,21 @@ function gates(scene: T.Scene) {
         f.rod([-side * x, h - 0.09, 0], [-side * x, h + 0.09, 0], 0.131, 0.128, 0xdc9837)
     }
     f.rod([-side * 0.16, 0.27, 0.09], [-side * 2.27, 0.93, 0.09], 0.053, 0.055, 0x985032)
-    const mesh = f.build(scene)
+    const mesh = f.build(frame)
     mesh.scale.set(gateHalfWidth / 2.42, 0.78, 1)
-    mesh.position.set(side * gateHalfWidth, y, gateZ)
+    mesh.position.set(side * gateHalfWidth, 0, 0)
     for (let j = 0; j < 5; j++) {
       const x = side * (gateHalfWidth + j * 0.65)
-      posts.rod([x, y - 0.22, gateZ], [x, y + 1.6, gateZ], 0.16, 0.117, 0x623929)
+      posts.rod([x, -0.22, 0], [x, 1.6, 0], 0.16, 0.117, 0x623929)
       for (const h of [0.42, 1.14]) {
-        posts.rod([x, y + h - 0.055, gateZ], [x, y + h + 0.055, gateZ], 0.161, 0.16, 0xd3984b)
-        if (j) posts.rod([x, y + h, gateZ], [x - side * 0.65, y + h, gateZ], 0.061, 0.061, 0x946043)
+        posts.rod([x, h - 0.055, 0], [x, h + 0.055, 0], 0.161, 0.16, 0xd3984b)
+        if (j) posts.rod([x, h, 0], [x - side * 0.65, h, 0], 0.061, 0.061, 0x946043)
       }
     }
     return mesh
   })
-  posts.build(scene)
-  return leaves
+  posts.build(frame)
+  return { frame, leaves }
 }
 
 // A backlit silhouette beyond the threshold, in one draw. Keep the
@@ -141,10 +142,11 @@ export class Cavern {
     rim.position.set(1, 4, -3)
     this.entrance.position.set(0, 3.5, 3.8)
     const roof = new T.PointLight(0x70cfff, 92, 12)
-    roof.position.set(0, floorY(gateZ - 3) + 5.2, gateZ - 3.8)
+    roof.position.set(0, floorY(-3) + 5.2, -3.8)
     const rescueLight = new T.PointLight(0xffcd86, 12, 6)
-    rescueLight.position.set(0.2, floorY(gateZ - 1) + 2.6, gateZ - 1)
-    scene.add(new T.HemisphereLight(0xafafff, 0x945462, 0.44), rim, this.entrance, roof, rescueLight)
+    rescueLight.position.set(0.2, floorY(-1) + 2.6, -1)
+    this.doors.frame.add(roof, rescueLight)
+    scene.add(new T.HemisphereLight(0xafafff, 0x945462, 0.44), rim, this.entrance)
     const rand = randomSeed(7341),
       motes = []
     // Tile one cloud so crossing a cell only moves motes beyond the fog.
@@ -186,10 +188,11 @@ export class Cavern {
       this.plan = plan
       this.galleries?.clear()
       this.fire.clear()
+      this.doors.frame.position.set(plan.gate.x, floorY(plan.gate.z), plan.gate.z)
       this.life.populate(plan)
       this.galleries = galleries(this.scene, plan)
       for (const { x, z } of plan.torchSites)
-        this.fire.add(x, floorY(z) + torchHeight, z, z <= gateZ ? 26 : 46)
+        this.fire.add(x, floorY(z) + torchHeight, z, z <= plan.gate.z ? 26 : 46)
     }
     this.galleries.update(Math.floor(focus.x / gallerySize), Math.floor(focus.z / gallerySize), 1)
     this.life.update(focus, t)
@@ -197,12 +200,26 @@ export class Cavern {
     // Only one fork can be close enough to illuminate. The light falls
     // onto the rock and plants from overhead, like a break in the roof.
     this.skylight.intensity = 0
-    for (const { kind, outcrop } of plan.junctions) {
+    let nearest = 34
+    for (const { kind, outcrop, facing } of plan.junctions) {
       const d = distance(outcrop, focus)
-      if (d > 34) continue
-      this.skylight.position.set(outcrop.x - 1.75, floorY(outcrop.z) + 6.5, outcrop.z + 4.4)
-      this.skylight.color.setHex(kind === 'roots' ? 0xfff4bc : kind === 'quartz' ? 0xb1dcff : 0xffd5a5)
-      this.skylight.intensity = (kind === 'roots' ? 124 + day * 90 : 152) * smooth(34, 21, d)
+      if (d >= nearest) continue
+      nearest = d
+      this.skylight.position.set(
+        outcrop.x + Math.sin(facing) * 4,
+        floorY(outcrop.z) + 6.5,
+        outcrop.z + Math.cos(facing) * 4,
+      )
+      this.skylight.color.setHex(
+        kind === 'roots'
+          ? 0xfff4bc
+          : kind === 'quartz'
+            ? 0xb1dcff
+            : kind === 'mushrooms'
+              ? 0xffdfbd
+              : 0xffd5a5,
+      )
+      this.skylight.intensity = (kind === 'roots' ? 124 + day * 90 : 152) * smooth(24, 11, d)
     }
     this.chamberLight.intensity = 0
     for (const pillar of plan.pillars) {
@@ -213,7 +230,7 @@ export class Cavern {
         floorY(pillar.z) + 5.5,
         pillar.z + 2.7,
       )
-      this.chamberLight.color.setHex(pillar.z > -100 ? 0xffbe86 : 0xa2c8f2)
+      this.chamberLight.color.setHex(plan.seed % 2 ? 0xffbe86 : 0xa2c8f2)
       this.chamberLight.intensity = 99 * smooth(32, 18, d)
     }
     this.entrance.intensity = 8 + day * 90
@@ -236,7 +253,7 @@ export class Cavern {
     const x = Math.round(focus.x / dustTile) * dustTile,
       z = Math.round(focus.z / dustTile) * dustTile
     this.dust.position.set(x + 0.26 * Math.sin(t * 0.36), floorY(z) + 0.18 * Math.sin(t * 0.59), z)
-    this.doors[0]!.rotation.y = room.gate * 1.52
-    this.doors[1]!.rotation.y = -room.gate * 1.52
+    this.doors.leaves[0]!.rotation.y = room.gate * 1.52
+    this.doors.leaves[1]!.rotation.y = -room.gate * 1.52
   }
 }

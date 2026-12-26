@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Caves, Dungeon } from '../src/game/dungeon.ts'
 import { clamp, distance, type Point } from '../src/game/math.ts'
-import { bracketLength, cavePlan, floorY, gateZ, tunnelEnd } from '../src/game/passage.ts'
+import { bracketLength, cavePlan, floorY, tunnelEnd } from '../src/game/passage.ts'
 import { Player, type Input } from '../src/game/player.ts'
 import { cell, entrance, lakeDistance, region } from '../src/game/terrain.ts'
 import { Wildlife } from '../src/game/wildlife.ts'
@@ -12,7 +12,13 @@ const dt = 1 / 60
 const ride: Input = { forward: 1, right: 0, sprint: false, jump: false, mount: false }
 const still = { ...ride, forward: 0 }
 const start = region(0, 0).cave!
-const { inside, clearanceAt, descent, junctions } = cavePlan(start.seed)
+const {
+  inside,
+  clearanceAt,
+  descent,
+  junctions,
+  gate: { x: gateX, z: gateZ },
+} = cavePlan(start.seed)
 
 function play(mounted: boolean) {
   const player = new Player(),
@@ -72,33 +78,43 @@ function followRoute(game: ReturnType<typeof play>, route: Point[]) {
   }
 }
 
-test('the main route is 25–33% shorter than 282 m and each detour is under 21 m', () => {
+test('short routes have two turns, distinct landmarks and brief dead ends', () => {
   function length(points: Point[]) {
     return points.slice(1).reduce((sum, p, i) => sum + distance(points[i]!, p), 0)
   }
   const orders = new Set<string>()
-  const layouts = new Set<string>()
+  const lengths: number[] = []
   for (let seed = 0; seed < 128; seed++) {
     const { descent, junctions } = cavePlan(seed * 7919)
     orders.add(junctions.map((j) => j.kind).join(','))
-    layouts.add(descent.map((p) => Math.round(p.x)).join(','))
+
     const mainLength = length(descent) - tunnelEnd
-    assert.ok(mainLength >= 188 && mainLength <= 211)
-    assert.equal(junctions.length, 3)
+    lengths.push(mainLength)
+    assert.ok(mainLength >= 81 && mainLength <= 110)
+    const turns = descent.filter((b, i) => {
+      const a = descent[i - 1],
+        c = descent[i + 1]
+      return a && c && Math.abs((b.x - a.x) * (c.z - b.z) - (b.z - a.z) * (c.x - b.x)) > 0.001
+    })
+    assert.deepEqual(
+      turns,
+      junctions.map((j) => j.origin),
+    )
+    assert.notEqual(junctions[0]!.kind, junctions[1]!.kind)
+    assert.equal(junctions.length, 2)
     for (const { origin, branch } of junctions) {
       assert.ok(descent.includes(origin))
-      assert.ok(length(branch) < 21)
+      assert.ok(length(branch) <= 17.5)
       for (const point of branch.slice(1)) {
-        assert.ok(descent.every((p) => distance(point, p) > 12))
+        assert.ok(descent.every((p) => distance(point, p) > 8))
       }
     }
   }
-  assert.equal(orders.size, 6)
-  assert.ok(layouts.size > 110)
+  assert.equal(orders.size, 12)
+  assert.ok(Math.max(...lengths) - Math.min(...lengths) > 18)
 })
 
-test('all three landmarks sit between exits and can be passed in either direction', () => {
-  assert.deepEqual(new Set(junctions.map((j) => j.kind)), new Set(['roots', 'quartz', 'bones']))
+test('the landmarks sit between exits and can be passed in either direction', () => {
   for (const mounted of [true, false]) {
     const game = play(mounted)
     const room = new Dungeon(start, false)
@@ -122,6 +138,7 @@ test('changing caves varies the contour while keeping revisits and escape routes
   assert.notDeepEqual(plan.descent, cavePlan(start.seed + 1000).descent)
   for (let seed = 0; seed < 48; seed++) {
     const plan = cavePlan(seed * 7919)
+    const gateZ = plan.gate.z
     const widths = plan.descent.map((p) => plan.clearanceAt(p.x, p.z) * 2)
     assert.ok(Math.max(...widths) > 16 && Math.min(...widths) < 8)
     const heights = plan.descent.map((p) => plan.vaultHeight(p.x, p.z, plan.clearanceAt(p.x, p.z)))
@@ -174,7 +191,7 @@ for (const mounted of [true, false]) {
     const animal = room.animals[0]!
     tick(still, true)
     assert.ok(!room.freed)
-    followRoute(game, [...descent.slice(1, -1), { x: 0, z: gateZ + 3 }])
+    followRoute(game, [...descent.slice(1, -1), { x: gateX, z: gateZ + 3 }])
     for (let i = 0; i < 60; i++) tick(ride)
     assert.ok(player.focus.z > gateZ)
     assert.ok(player.elevation(player.focus.x, player.focus.z) < floorY(gateZ + 5))
@@ -194,7 +211,7 @@ for (const mounted of [true, false]) {
       for (const a of mounted ? [player.cat] : [player.girl, player.cat])
         assert.ok(distance(animal, a) >= animal.clearance + a.clearance - 0.01)
     }
-    assert.ok(ran > 840 && !room.animals.length)
+    assert.ok(ran > 405 && !room.animals.length)
     assert.equal(room.gate, 1)
     assert.equal(room.rescueAge, 0)
     assert.equal(wildlife.animals.filter((a) => a === animal).length, 1)
@@ -215,7 +232,7 @@ for (const mounted of [true, false]) {
 test('all rescue species can escape without steering or a guide, including past a stationary mount', () => {
   for (let seed = 0; seed < 80; seed++) {
     const room = new Dungeon({ ...start, id: 'test', seed }, false)
-    const actor = Object.assign(new Player().cat, { x: 0, z: gateZ + 2.38 })
+    const actor = Object.assign(new Player().cat, { x: room.plan.gate.x, z: room.plan.gate.z + 2.38 })
     room.freed = true
     const animal = room.animals[0]!
     for (let i = 0; i < 4200; i++) {
@@ -234,6 +251,7 @@ test('leaving early preserves the rescue and an escape in progress finishes just
   player.relocate({ x: start.mouth.x - 1.3, z: start.mouth.z + 0.6 }, start.yaw)
   tick(still, true)
   const room = player.dungeon!
+  player.cat.x = 0
   player.cat.z = -2
   tick(still, true)
   assert.equal(caves.cleared.size, 0)
@@ -241,8 +259,10 @@ test('leaving early preserves the rescue and an escape in progress finishes just
   tick(still, true)
   const captive = player.dungeon!.animals[0]!
   assert.equal(captive.herd.species, room.animals[0]!.herd.species)
+  player.cat.x = gateX
   player.cat.z = gateZ + 3
   tick(still, true)
+  player.cat.x = 0
   player.cat.z = -2
   tick(still, true)
   assert.ok(!player.dungeon)

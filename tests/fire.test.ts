@@ -2,8 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { TorchFire } from '../src/render/fire.ts'
-import { galleries, gallerySize } from '../src/render/galleries.ts'
-import { gateZ, cavePlan } from '../src/game/passage.ts'
+import { galleries } from '../src/render/galleries.ts'
+import { cavePlan } from '../src/game/passage.ts'
 
 function fireScene(underground: boolean) {
   const scene = new T.Scene()
@@ -42,16 +42,17 @@ test('burning particles rise, respond to wind and stop advancing while paused', 
 
 test('the fire batch and light pool are reused across a long passage and release retired torches', () => {
   const { fire, geometry, lights } = fireScene(true)
-  const sites = cavePlan(42).torchSites.map((p) => fire.add(p.x, 2, p.z, 36))
+  const { gate, torchSites } = cavePlan(42)
+  const sites = torchSites.map((p) => fire.add(p.x, 2, p.z, 36))
   fire.update(0, 0, 0)
   assert.ok(geometry.instanceCount > 0)
   assert.ok(lights.length <= 8 && lights.some((l) => l.intensity > 0))
   const centers = geometry.getAttribute('center')
-  fire.update(0, gateZ, 1)
+  fire.update(gate.x, gate.z, 1)
   assert.equal(centers, geometry.getAttribute('center'))
-  assert.ok(lights.some((l) => l.intensity > 0 && l.position.z === gateZ))
+  assert.ok(lights.some((l) => l.intensity > 0 && l.position.z === gate.z))
   for (const site of sites) fire.remove(site)
-  fire.update(0, gateZ, 2)
+  fire.update(gate.x, gate.z, 2)
   assert.equal(geometry.instanceCount, 0)
   assert.ok(lights.every((l) => l.intensity === 0))
 })
@@ -69,7 +70,8 @@ test('leaving a set of galleries disposes their geometry and keeps the streaming
     o.geometry.addEventListener('dispose', () => disposed++)
   })
   assert.ok(meshes > 0)
-  grid.update(0, Math.floor(gateZ / gallerySize))
+  // Move the entire window off the original tiles, even in a short cave.
+  grid.update(0, -5)
   assert.equal(grid.size, count)
   assert.equal(meshes, disposed)
   grid.clear()

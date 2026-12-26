@@ -67,6 +67,7 @@ export function grazerHead(f: Sculpt, kind: Grazer, hide: number, male: boolean)
     (_, __, v) => (v < -0.65 ? ivory : undefined),
   )
   f.pattern = 0
+  const start = f.count
   // A light throat and chin curve under the dark, flattened nose.
   f.profile(
     [
@@ -77,6 +78,7 @@ export function grazerHead(f: Sculpt, kind: Grazer, hide: number, male: boolean)
     ],
     8,
   )
+  const end = f.count
   f.profile(
     [
       [0, -0.964, stop - 0.166, 0.412, 0.268, muzzle],
@@ -196,6 +198,7 @@ export function grazerHead(f: Sculpt, kind: Grazer, hide: number, male: boolean)
     }
     eye(f, s, [0.771, 0.149, -0.897], tall ? 0.276 : striped ? 0.265 : 0.339, 0.896, 0xc86a24, 0.156)
   }
+  return { start, end }
 }
 
 export function heavyHead(f: Sculpt, rhino: boolean, hide: number) {
@@ -214,6 +217,7 @@ export function heavyHead(f: Sculpt, rhino: boolean, hide: number) {
     false,
     (_, __, v) => (v < -0.735 ? shade(hide, 0.65) : undefined),
   )
+  const start = f.count
   f.profile(
     [
       [0, -0.359, -1.263, 0.232, 0.066, jaw],
@@ -222,6 +226,7 @@ export function heavyHead(f: Sculpt, rhino: boolean, hide: number) {
     ],
     8,
   )
+  const end = f.count
   if (rhino) {
     f.sweep(
       [
@@ -310,6 +315,7 @@ export function heavyHead(f: Sculpt, rhino: boolean, hide: number) {
       )
     }
   }
+  return { start, end }
 }
 
 export function elephantHead(f: Sculpt, hide: number, male: boolean) {

@@ -82,10 +82,62 @@ for (const mounted of [true, false]) {
     assert.notEqual(a.action, 'sick')
     player.relocate({ x: 600, z: 30 }, 0)
     advance()
-    assert.ok(!wildlife.animals.includes(a))
+    assert.equal(wildlife.follower, a)
+    assert.equal(wildlife.animals.filter((b) => b === a).length, 1)
+    assert.ok(distance(a, player.focus) < 30)
     player.relocate({ x: x - 3.5, z }, 0)
     advance()
     assert.equal(wildlife.patient, undefined)
     assert.equal(wildlife.heal(player), undefined)
   })
 }
+
+test('the last healed animal keeps up through turns, yields to a new pet and retires with its new home', () => {
+  const player = new Player()
+  const w = new Wildlife()
+  const tick = () => w.update(dt, player.focus, false, player.mounted ? undefined : player.cat)
+  player.relocate({ x: 10, z: -3.4 }, -1.6)
+  tick()
+  const first = w.heal(player)!
+  assert.ok(first)
+  for (let i = 0; i < 1540; i++) {
+    player.update(
+      dt,
+      {
+        forward: i >= 120 && i < 1450 ? 1 : 0,
+        right: i > 500 && i < 565 ? 0.28 : 0,
+        jump: false,
+        sprint: true,
+        mount: false,
+      },
+      w.animals,
+    )
+    tick()
+    assert.ok(distance(first, player.focus) >= first.clearance + player.focus.clearance - 0.01)
+    assert.equal(w.follower, first)
+  }
+  assert.ok(player.focus.x > 270)
+  assert.ok(distance(first, player.focus) < 5)
+  assert.equal(first.speed, 0)
+  assert.equal(w.animals.filter((a) => a === first).length, 1)
+  const next = w.animals.find((a) => a.action === 'sick')!
+  player.mounted = false
+  player.relocate({ x: next.x - 3.5, z: next.z }, -1.57)
+  tick()
+  assert.equal(w.heal(player), next)
+  assert.equal(w.follower, next)
+  assert.equal(w.animals.filter((a) => a === first).length, 1)
+  for (let i = 0; i < 540; i++) {
+    player.update(
+      dt,
+      { forward: i > 120 ? 1 : 0, right: 0, jump: false, sprint: true, mount: false },
+      w.animals,
+    )
+    tick()
+  }
+  assert.ok(distance(next, player.focus) < 8)
+  player.relocate({ x: -1300, z: -400 }, 0)
+  tick()
+  assert.ok(!w.animals.includes(first))
+  assert.equal(w.animals.filter((a) => a === next).length, 1)
+})

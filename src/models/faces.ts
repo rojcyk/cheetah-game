@@ -23,6 +23,7 @@ export function predatorFace(f: Sculpt, kind: 'cheetah' | 'lion' | 'hyena', gold
     (i, _, v) => (v < -0.6 ? pale : i <= 2 ? gold : undefined),
   )
   f.pattern = 0
+  const start = f.count
   // Continuous chin, draped whisker pads and a dark lip just above the chin.
   f.profile([
     [0, -0.139, nose + 0.021, 0.058, 0.031, pale],
@@ -30,6 +31,39 @@ export function predatorFace(f: Sculpt, kind: 'cheetah' | 'lion' | 'hyena', gold
     [0, -0.108, -0.13, 0.147, 0.089, pale],
     [0, -0.061, 0.012, 0.17, 0.116, pale],
   ])
+  if (kind === 'lion') {
+    // The tongue and lower lip ride with the jaw. The canines stay on the skull.
+    f.profile([
+      [0, -0.117, -0.337, 0.05, 0.014, ink],
+      [0, -0.102, -0.29, 0.102, 0.025, 0xbe5451],
+      [0, -0.093, -0.22, 0.117, 0.036, 0x76232d],
+      [0, -0.067, -0.107, 0.124, 0.052, 0x391627],
+    ])
+  }
+  const end = f.count
+  if (kind === 'lion') {
+    // Bridge the rear of the mouth between the palate and the lower lip.
+    // These facets stretch with the moving lower edge during the roar.
+    f.profile(
+      [
+        [0, -0.109, -0.213, 0.109, 0.049, 0x431d28],
+        [0, -0.101, -0.137, 0.134, 0.07, 0x531d24],
+        [0, -0.07, -0.071, 0.135, 0.065, ink],
+      ],
+      8,
+    )
+  }
+  const lining = f.count
+  if (kind === 'lion')
+    for (const s of sides)
+      f.sweep(
+        [
+          [s * 0.085, -0.086, -0.291, 0.023, 0xffdb9c],
+          [s * 0.084, -0.142, -0.295, 0.014, ivory],
+          [s * 0.08, -0.177, -0.288, 0.002, ivory],
+        ],
+        7,
+      )
   f.profile(
     [
       [0, -0.108, nose + 0.002, 0.065, 0.016, ink],
@@ -172,4 +206,5 @@ export function predatorFace(f: Sculpt, kind: 'cheetah' | 'lion' | 'hyena', gold
     7,
   )
   f.tri([-0.046, -0.036, nose - 0.031], [0.046, -0.036, nose - 0.031], [0, -0.096, nose - 0.014], ink)
+  return { start, end, lining }
 }

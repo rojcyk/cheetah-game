@@ -5,7 +5,7 @@ import { Dungeon } from '../src/game/dungeon.ts'
 import { region } from '../src/game/terrain.ts'
 import { Fauna } from '../src/models/animals.ts'
 import { rescueHeart } from '../src/render/rescueHeart.ts'
-import { cavePlan, floorY, gateZ } from '../src/game/passage.ts'
+import { cavePlan, floorY } from '../src/game/passage.ts'
 import { CaveLife } from '../src/render/caveLife.ts'
 
 test('bats and lizards move within the floor and vault, reusing their batches across caves', () => {
@@ -46,7 +46,8 @@ test('the heart rises and rotates above the release point before dispersing once
   const scene = new T.Scene()
   const fauna = new Fauna(scene, true)
   const camera = new T.PerspectiveCamera()
-  camera.position.set(0, floorY(gateZ) + 2, gateZ + 10)
+  const gate = cavePlan(region(0, 0).cave!.seed).gate
+  camera.position.set(gate.x, floorY(gate.z) + 2, gate.z + 10)
   const render = rescueHeart(scene)
   const heart = scene.getObjectByName('Rescue heart')!
   const [, gem, dust] = heart.children

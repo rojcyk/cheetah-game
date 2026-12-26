@@ -287,7 +287,7 @@ test('each rescue plays an audible animal greeting even during the ambient coold
   sound.unlock()
   for (let seed = 0; seed < 8; seed++) {
     const room = new Dungeon({ ...region(0, 0).cave!, id: 'test', seed }, false)
-    player.relocate({ x: 0, z: -167 }, 0, room)
+    player.relocate({ x: room.plan.gate.x, z: room.plan.gate.z + 3 }, 0, room)
     update()
     await setImmediate()
     const animal = room.animals[0]!
@@ -362,4 +362,22 @@ test('a nearby whimper repeats sparingly and gives way to one happy greeting on 
   )
   for (const name of ['zebra', 'gazelle', 'hyena', 'lion'])
     assert.ok(existsSync('public/audio/sad-' + name + '.mp3'))
+})
+
+test('roar animation follows playback time on the calling lion alone', async (t) => {
+  const { sound, animals, update, starts } = fixture(t)
+  sound.setLevels(0, 1)
+  sound.unlock()
+  animals.push(...populate(0, 0).filter((a) => a.herd.species === 'lion'))
+  const lion = animals[0]!
+  lion.action = 'alert'
+  update(0, 10)
+  await setImmediate()
+  const call = starts.find((s) => s.file === '/audio/lion.mp3')!
+  assert.ok(call)
+  update(0, 0.8)
+  assert.ok(Math.abs(lion.roarTime! - 0.8) < 0.04)
+  assert.equal(animals[1]!.roarTime, undefined)
+  call.end()
+  assert.equal(lion.roarTime, undefined)
 })

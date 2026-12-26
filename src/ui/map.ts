@@ -13,7 +13,7 @@ import {
 } from '../game/terrain.ts'
 import { distance, randomSeed, TAU, type Point } from '../game/math.ts'
 import type { Caves, Dungeon } from '../game/dungeon.ts'
-import { backZ, gateZ, type CavePlan } from '../game/passage.ts'
+import type { CavePlan } from '../game/passage.ts'
 import type { Player } from '../game/player.ts'
 
 const radius = 158
@@ -210,6 +210,7 @@ function cavernPlan(
   ctx.save()
   ctx.scale(scale, scale)
   ctx.lineJoin = ctx.lineCap = 'round'
+  const { x: gateX, z: gateZ } = room.plan.gate
   const earth = ctx.createLinearGradient(0, gateZ, 0, 0)
   earth.addColorStop(0, '#805875')
   earth.addColorStop(0.5, '#85513c')
@@ -246,7 +247,7 @@ function cavernPlan(
     }
   if (!room.freed) {
     ctx.fillStyle = '#ffe2a3'
-    ctx.fillRect(-5.65 * scale, gateZ * scale - 1, 11.3 * scale, 2)
+    ctx.fillRect((gateX - 5.65) * scale, gateZ * scale - 1, 11.3 * scale, 2)
   }
   // Pin distant objectives just inside the compass ring.
   function pin(p: Point) {
@@ -267,13 +268,14 @@ function cavernPlan(
     ctx.fillStyle = '#ffeab7'
     ctx.font = 'bold 11px Georgia'
     ctx.fillText('Exit', 18, 4)
-    ctx.fillText(room.freed ? 'Rescued' : 'Rescue', 18, (gateZ - 2) * scale + 4)
+    ctx.fillText(room.freed ? 'Rescued' : 'Rescue', gateX * scale + 18, (gateZ - 2) * scale + 4)
     ctx.save()
-    ctx.translate(0, center.z * scale)
-    ctx.fillRect(-157, 150, 50 * scale, 1)
+    ctx.translate(center.x * scale, center.z * scale)
+    ctx.fillRect(-157, 150, 20 * scale, 1)
     ctx.fillRect(-157, 147, 1, 6)
-    ctx.fillRect(-157 + 50 * scale, 147, 1, 6)
-    ctx.fillText('50 m', -138, 144)
+    ctx.fillRect(-157 + 20 * scale, 147, 1, 6)
+    ctx.textAlign = 'center'
+    ctx.fillText('20 m', -157 + 10 * scale, 144)
     ctx.restore()
   }
 }
@@ -377,7 +379,7 @@ export class Atlas {
       if (this.mini.hidden) return
     }
     const ctx = (large ? this.chart : this.radar).getContext('2d')!
-    const scale = room ? (large ? 308 / -backZ : 4.1) : large ? 180 / radius : 180 / 32
+    const scale = room ? (large ? 296 / -room.plan.backZ : 4.1) : large ? 180 / radius : 180 / 32
     const heading = large ? 0 : yaw
     ctx.save()
     ctx.scale(large ? 3 : 1, large ? 3 : 1)
@@ -393,7 +395,7 @@ export class Atlas {
     const center = !large
       ? focus
       : room
-        ? { x: 0, z: backZ / 2 }
+        ? { x: room.plan.gate.x / 2, z: room.plan.backZ / 2 }
         : (this.center ??= { x: focus.x, z: focus.z })
     ctx.translate(-center.x * scale, -center.z * scale)
     if (room) cavernPlan(ctx, room, scale, large, center, heading)

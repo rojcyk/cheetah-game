@@ -60,11 +60,13 @@ Listen for a sad call and look for a small broken heart above an animal lying in
 
 Walk or ride within about four metres and press **Enter** or tap **Heal**. The animal stands up and gives a happy call. Its pink crystal heart dissolves into sparks that fly to the same counter as cave rescues. Each animal can be healed once per session.
 
+The last animal you heal follows you across the savanna, whether you walk or ride. It waits outside while you explore a cave. Healing another animal lets the previous one return to the wild. Reloading starts a new session and keeps your rescue total.
+
 ## Cave rescues
 
 Follow the gold cave symbols on the minimap or open **M** to see all entrances in the displayed area. Select a symbol to place a waypoint. From a fresh start, hold **W** for about 25 metres to reach the first pair of torches. Walk or ride between the torches to enter automatically.
 
-Each entrance leads to a procedurally generated cave. The main passage winds downhill for about 195 metres, with three short detours of roughly 20 metres each. Look for roots and ferns, blue quartz and a horned skeleton at the forks. Their order, the bends, the side passages and the chambers vary between caves but stay the same on repeat visits. The minimap and **M** map follow the contours of the passages, chambers and rock pillars.
+Each entrance leads to a procedurally generated cave. The main passage runs downhill for about 95 metres and turns twice. Each turn has one short dead end and a different landmark. Look for a root garden, blue quartz, a horned skeleton or orange shelf mushrooms. The corridor lengths, widths, vaults, rock colours and side chambers vary from cave to cave and stay the same on repeat visits. The minimap and **M** map follow the contours of the passages, chambers and rock pillars.
 
 Watch for small lizards darting across the floor and bats circling overhead. They leave the passage open for the rider and the rescued animal.
 
@@ -96,6 +98,8 @@ Umbrella acacias and baobabs rise above the grass. Look for fan palms by water, 
 
 Look for elephants, buffalo and zebras at waterholes and out on the plains. Giraffes browse near acacias. Gazelles and ostriches favour open grass. Only one herd starts at each waterhole. Buffalo move in groups, while rhinos graze alone. Lions and hyenas rest on rocky outcrops during the day and stalk nearby prey at night. These are simplified behaviors for exploration. Predators do not injure the player or other animals.
 
+Watch for elephants curling their trunks after a sip, ripples at the waterline and grazers lifting their heads to chew. A roaring lion braces and opens its jaw in time with its call.
+
 Herd members set out at different times for nearby grazing spots. Stragglers catch up, and a startled grazer can send the group running together. Wildlife and your following cheetah steer around trees and one another. They leave room for larger animals and slow down to let others cross.
 
 ## Development
@@ -115,7 +119,7 @@ Terrain reuses 25 plane buffers and 49 ground cover fields. Each field shares gr
 - `src/game/player.ts` owns the rider, companion, gait, jumping and mounting state.
 - `src/game/navigation.ts` handles animal steering, yielding and player collisions. `weather.ts` coordinates changes in sky, wind, rain, ground moisture and storm sounds.
 - `src/game/terrain.ts` defines elevations, paths, water and trees. `rocks.ts` defines the stone profiles used by both ground sampling and `src/render/outcrops.ts`. `grid.ts` manages the loaded regions for terrain, ground cover and wildlife.
-- `src/game/wildlife.ts` defines species and individual behavior. `herds.ts` coordinates group journeys and escape. Each species has matching proportions and geometry in `src/models/animals.ts`.
+- `src/game/wildlife.ts` defines species and individual behavior. `herds.ts` coordinates group journeys and escape. `companion.ts` guides the most recently healed animal. `src/models/animals.ts` builds the rigs and `wildlifeMotion.ts` animates feeding and roaring.
 - `src/models/` contains the procedural shapes, coats, articulated rigs and animation. `gallop.ts` samples the stride for the spine and paws. `spine.ts` binds the coat to the moving bones. The rider follows the saddle pose from `cheetah.ts` and uses inverse kinematics to stay in contact with the pommel. `hair.ts` animates the rider's locks with damped springs.
 - `src/render/` contains the camera, grass, reflections, sky, lights, particles and post-processing. `fade.ts` controls distance fades across the scene, reflections and shadow passes.
 - `src/game/terrain.ts` seeds dry cave entrances. `src/game/passage.ts` builds the cave geometry and torch layout shared by movement, rendering and the atlas. `src/game/dungeon.ts` handles rescues. `src/render/cavern.ts` reuses one interior scene, `galleries.ts` streams the rock and `landmarks.ts` builds the formations at each fork. `src/render/caveLife.ts` animates and batches the rigs in `src/models/caveLife.ts`.

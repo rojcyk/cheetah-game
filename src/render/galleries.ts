@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { Grid } from '../game/grid.ts'
 import { mix, randomSeed, smooth, TAU, type Point } from '../game/math.ts'
-import { bracketLength, type CavePlan, floorY, gateZ, torchHeight, tunnelEnd } from '../game/passage.ts'
+import { bracketLength, type CavePlan, floorY, torchHeight, tunnelEnd } from '../game/passage.ts'
 import { seedAt } from '../game/terrain.ts'
 import { Forms, shade, type Vec } from '../models/forms.ts'
 import { brazier, crag } from './caveMouth.ts'
@@ -41,6 +41,17 @@ function remains(f: Forms, x: number, z: number, rand: () => number, skull: bool
   }
 }
 
+// Bands of darker stone cross the route at different depths in each cave.
+const layers = [
+  { sand: 0x9b6951, rock: 0x604456, ledge: 0x825858 },
+  { sand: 0x897169, rock: 0x474359, ledge: 0x675a6a },
+  { sand: 0xa36c47, rock: 0x72453d, ledge: 0x975f45 },
+] as const
+function seam(plan: CavePlan, z: number) {
+  const d = z / plan.gate.z - plan.profile * 0.17
+  return smooth(0.13, 0.37, d) * smooth(0.79, 0.56, d)
+}
+
 // Clip each triangle of a 2 m grid against the tunnel boundary. Reuse
 // the same intersection for the floor, vaulted roof and exposed wall.
 // The halo of grid samples shared by two chunks must be identical.
@@ -50,8 +61,9 @@ function sample(plan: CavePlan, x: number, z: number, depth: number) {
   const height = plan.vaultHeight(x, z, depth) + noise * 0.74
   const floor: Vec = [x, y - 0.015, z]
   const roof: Vec = [x, y + height, z]
-  const slate = smooth(-55, -86, z) * smooth(-155, -119, z)
-  const sand = new T.Color(0x493849).lerp(new T.Color(0x9b6951), smooth(0, 4, depth))
+  const slate = seam(plan, z)
+  const layer = layers[plan.profile]!
+  const sand = new T.Color(0x493849).lerp(new T.Color(layer.sand), smooth(0, 4, depth))
   sand.lerp(new T.Color(0x665b75), slate * 0.68)
   // Bake contact shadows into the floor where formations meet the sand.
   for (const rock of plan.obstacles) {
@@ -59,7 +71,7 @@ function sample(plan: CavePlan, x: number, z: number, depth: number) {
     const gap = Math.hypot(x - rock.x, z - rock.z) - rock.radius
     sand.multiplyScalar(0.35 + 0.65 * smooth(-0.9, 2.4, gap))
   }
-  const stratum = new T.Color(0x604456).lerp(new T.Color(0x494667), slate)
+  const stratum = new T.Color(layer.rock).lerp(new T.Color(0x494667), slate)
   return {
     x,
     z,
@@ -111,7 +123,7 @@ function shell(plan: CavePlan, stone: Forms, rand: () => number, triangle: Sampl
     dz = -dz
   }
   const height = a.roof[1] - y
-  const tone = z < -64 && z > -140 ? 0x5b526d : rand() < 0.5 ? 0x825858 : 0x665064
+  const tone = seam(plan, z) > 0.5 ? 0x5b526d : rand() < 0.65 ? layers[plan.profile]!.ledge : 0x665064
   // Exposed strata break up long flat walls. Broad caps follow the
   // ceiling and overhang the rubble, above the riding clearance.
   const ledge = 0.5 + 0.5 * Math.sin(0.37 * x + 0.21 * z)
@@ -255,7 +267,7 @@ export function galleries(scene: T.Scene, plan: CavePlan) {
         if (x < x0 || x >= x0 + gallerySize || z < z0 || z >= z0 + gallerySize) continue
         const y = floorY(z) + torchHeight
         brazier(details, x, y, z)
-        if (z === gateZ) continue
+        if (z === plan.gate.z) continue
         details.rod(
           [x, y - 1.21, z],
           [x + dx * bracketLength, y - 0.88, z + dz * bracketLength],

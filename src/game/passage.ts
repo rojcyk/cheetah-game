@@ -5,10 +5,8 @@ import { hasSpace } from './navigation.ts'
 
 // The mouth is at z=0. All the galleries share a gently sloping floor,
 // so even two routes meeting at an angle join at exactly the same height.
-export const gateZ = -170
 export const gateHalfWidth = 3.25
 export const tunnelEnd = 8
-export const backZ = gateZ - 9
 export const floorY = (z: number) => z * 0.095
 export const slope = (actor: Actor) => ({
   y: floorY(actor.z),
@@ -16,7 +14,7 @@ export const slope = (actor: Actor) => ({
 })
 
 type Section = Point & { radius: number }
-type Landmark = 'roots' | 'quartz' | 'bones'
+type Landmark = 'roots' | 'quartz' | 'bones' | 'mushrooms'
 export const bracketLength = 2
 export const torchHeight = 2.24
 
@@ -53,60 +51,70 @@ type JunctionPlan = {
   origin: Section
   branch: Section[]
   outcrop: Section
+  facing: number
 }
 
-// Work downhill, one fork and chamber at a time. Reserving a straight
-// approach to every fork keeps the landmark visible from both passages.
+// Three straight runs, two easy-to-read turns. Only the widths change
+// between corners, so every path off the main route is a short dead end.
 function layout(rand: () => number) {
   const range = (low: number, high: number) => mix(low, high, rand())
   const section = (x: number, z: number, radius: number): Section => ({ x, z, radius })
-  const descent = [section(0, tunnelEnd, 5.1), section(0, -9, range(3.35, 3.8))]
-  const junctions: JunctionPlan[] = []
-  const hollows: Section[][] = []
-  const pillars: Section[] = []
-  const chambers: Section[] = []
-  const kinds: Landmark[] = ['roots', 'quartz', 'bones']
-  const forks = [-range(21, 26), -range(69, 74), -range(117, 122), gateZ]
-  const bareChamber = Math.floor(rand() * 3)
-  let x = 0
-  for (let i = 0; i < forks.length - 1; i++) {
-    const z = forks[i]!,
-      nextZ = forks[i + 1]!
-    const last = nextZ === gateZ
-    // A bend near the edge turns back towards the gate. The main passage
-    // and its blind spur always leave the room on opposite sides.
-    const side = Math.abs(x) > (last ? 1 : 7) ? -Math.sign(x) : rand() < 0.5 ? -1 : 1
-    const origin = section(x, z, range(8.7, 9.7))
+  const side = rand() < 0.5 ? -1 : 1
+  const heading = side * range(0.61, 0.98)
+  const dx = Math.sin(heading),
+    dz = -Math.cos(heading)
+  const first = section(0, -range(19, 28), range(8.4, 10.1))
+  const span = range(36, 46)
+  const along = (d: number, radius: number) => section(dx * d, first.z + dz * d, radius)
+  const second = along(span, range(8.5, 10.4))
+  const gate = section(second.x, second.z - range(26, 36), 6)
+  const throat = () => range(3.1, 4)
+  const hall = along(span * range(0.46, 0.54), range(5.5, 10.3))
+  const descent = [
+    section(0, tunnelEnd, 5.1),
+    section(0, first.z * 0.46, throat()),
+    first,
+    along(9, throat()),
+    hall,
+    along(span - 9, throat()),
+    second,
+    section(gate.x, second.z - range(9, 13), throat()),
+    section(gate.x, gate.z + 9, 6),
+    gate,
+  ]
+  const kinds: Landmark[] = ['roots', 'quartz', 'bones', 'mushrooms']
+  const junctions: JunctionPlan[] = [first, second].map((origin, i) => {
     const kind = kinds.splice(Math.floor(rand() * kinds.length), 1)[0]!
-    const bend = section(x - side * range(10.6, 11.35), z - range(8.3, 9), range(3.1, 3.65))
-    const end = section(bend.x - side * range(5.35, 6.1), bend.z + range(-2, 1.65), range(4.95, 5.85))
-    const outcrop = section(x - side * 0.75, z - origin.radius + 0.32, kind === 'bones' ? 3.25 : 2.55)
-    junctions.push({ kind, origin, branch: [origin, bend, end], outcrop })
-    const neck = section(x + side * range(10.5, 12.5), z - 12, range(3.35, 3.85))
-    const nextX = last ? 0 : x + side * range(1, 17)
-    const hall = section(x + side * range(13, 19), mix(z, nextZ, range(0.47, 0.55)), range(8.4, 10.5))
-    const approach = section(nextX, nextZ + 10, last ? 6 : range(3.4, 4.1))
-    descent.push(origin, neck, hall, approach)
-    chambers.push(hall)
-    // Extend the outer wall, leaving the middle free for the fleeing animal.
-    const pocket = section(hall.x + side * range(7.5, 10), hall.z + range(-3, 3), range(5.5, 7.2))
-    hollows.push([hall, pocket])
-    if (i !== bareChamber) pillars.push(section(hall.x + side * 7.1, hall.z, range(1.45, 2)))
-    x = nextX
+    const fork = i === 0 ? -side * range(1.05, 1.35) : side * range(1.57, 1.86)
+    const middle = (fork + (i === 0 ? heading : 0)) / 2
+    const off = (angle: number, d: number, r: number) =>
+      section(origin.x + Math.sin(angle) * d, origin.z - Math.cos(angle) * d, r)
+    const outcrop = off(middle, origin.radius - 0.18, kind === 'bones' ? 3.25 : 2.6)
+    const branch = [origin, off(fork, 9.5, range(3, 4)), off(fork, range(13, 17.5), range(4.1, 5.9))]
+    return { origin, kind, branch, outcrop, facing: -middle }
+  })
+  // Hollow out either flank of the middle chamber. A few have a fluted
+  // column at the edge, never in the lane used by the escaping animal.
+  const pillars: Section[] = [],
+    hollows: Section[][] = []
+  const flank = rand() < 0.5 ? -1 : 1
+  const wings = rand() < 0.3 ? 2 : 1
+  for (let i = 0; i < wings; i++) {
+    const sign = i ? -flank : flank
+    const wall = (d: number, r: number) => section(hall.x - dz * d * sign, hall.z + dx * d * sign, r)
+    hollows.push([hall, wall(range(6.8, 10), range(4.2, 7.4))])
+    if (rand() < 0.65) pillars.push(wall(range(5.7, 7), range(1.1, 1.75)))
   }
-  descent.push(section(0, gateZ, 6))
-  const length = descent.slice(1).reduce((sum, p, i) => sum + distance(descent[i]!, p), -tunnelEnd)
-  return { descent, junctions, pillars, hollows, chambers, length }
+  return { descent, junctions, pillars, hollows, chambers: [hall], gate }
 }
 
 export function cavePlan(seed: number) {
   const rand = randomSeed(seed)
-  // Limit detours to keep the walk 25–33% shorter than the old 282 m.
-  let route = layout(rand)
-  for (let i = 0; i < 16 && (route.length < 188 || route.length > 211); i++) route = layout(rand)
-  const { descent, junctions, pillars, hollows, chambers } = route
+  const { descent, junctions, pillars, hollows, chambers, gate } = layout(rand)
+  const gateZ = gate.z,
+    backZ = gateZ - 9
   const obstacles = [...pillars, ...junctions.map((j) => j.outcrop)]
-  const pen = [descent.at(-1)!, { x: 0, z: gateZ - 3, radius: 6 }]
+  const pen = [gate, { ...gate, z: gateZ - 3 }]
   const routes = [descent, ...junctions.map((j) => j.branch)].flatMap(sweep)
   const segments = [...routes, ...hollows.flatMap(sweep), ...sweep(pen)]
 
@@ -154,12 +162,23 @@ export function cavePlan(seed: number) {
     return descent.at(-1)!
   }
   const phase = rand() * Math.PI * 2
+  // Narrow rifts, rounded chambers and broad low shelves share a clear
+  // riding lane. Vary both the cross section and the spacing of high vaults.
+  const profile = (seed >>> 0) % 3
+  const peak = mix(3.8, 8.6, rand())
+  const frequency = mix(0.13, 0.28, rand())
   function vaultHeight(x: number, z: number, depth: number) {
-    const vault = 0.5 + 0.5 * Math.sin(z * 0.127 + phase + 0.12 * x)
+    const vault = 0.5 + 0.5 * Math.sin(z * frequency + phase + 0.12 * x)
     const hall = smooth(3.2, 9, depth)
-    return 3.75 + 1.12 * Math.sqrt(Math.max(0, depth)) + vault * 1.6 + hall * (2.5 + vault * 2.7)
+    const arch =
+      profile === 0
+        ? smooth(0, 6, depth) * 2.1
+        : profile === 1
+          ? 0.54 * Math.max(0, depth)
+          : 0.83 * Math.sqrt(Math.max(0, depth))
+    return 3.9 + arch + vault * 2.15 + hall * (1.6 + peak * vault)
   }
-  const torchSites = [-1, 1].map((side) => ({ x: side * gateHalfWidth, z: gateZ, dx: 0, dz: 0 }))
+  const torchSites = [-1, 1].map((side) => ({ x: gate.x + side * gateHalfWidth, z: gateZ, dx: 0, dz: 0 }))
   for (const { a, ux, uz, length } of routes) {
     const count = Math.ceil(length / 8.5)
     for (let i = 0; i < count; i++) {
@@ -196,6 +215,9 @@ export function cavePlan(seed: number) {
   }
   return {
     seed,
+    profile,
+    gate,
+    backZ,
     descent,
     junctions,
     chambers,
@@ -215,6 +237,10 @@ export type CavePlan = ReturnType<typeof cavePlan>
 export type Junction = CavePlan['junctions'][number]
 
 export function confineToPassage(p: Point, actor: Actor, room: Dungeon) {
+  const {
+    gate: { x: gateX, z: gateZ },
+    backZ,
+  } = room.plan
   const radius = actor.clearance
   const open = room.freed && (!room.animals[0] || room.animals[0].z > gateZ + 3)
   p.z = clamp(p.z, open ? backZ + 1.3 + radius : gateZ + radius + 1.35, 0.65)
@@ -223,11 +249,11 @@ export function confineToPassage(p: Point, actor: Actor, room: Dungeon) {
     open &&
     p.z < gateZ + radius &&
     p.z > gateZ - gateHalfWidth - radius &&
-    Math.abs(p.x) > gateHalfWidth - 0.1 - radius
+    Math.abs(p.x - gateX) > gateHalfWidth - 0.1 - radius
   ) {
     if (actor.z >= gateZ + radius) p.z = gateZ + radius
     else if (actor.z <= gateZ - gateHalfWidth - radius) p.z = gateZ - gateHalfWidth - radius
-    else p.x = clamp(p.x, radius + 0.1 - gateHalfWidth, gateHalfWidth - 0.1 - radius)
+    else p.x = clamp(p.x, gateX + radius + 0.1 - gateHalfWidth, gateX + gateHalfWidth - 0.1 - radius)
   }
   for (const stone of room.plan.obstacles) {
     if (Math.abs(stone.z - p.z) > radius + stone.radius) continue
