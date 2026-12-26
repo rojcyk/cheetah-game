@@ -26,9 +26,12 @@ test('adaptive resolution ignores brief hitches, limits reductions, and restores
   sample(20)
   sample(45)
   assert.equal(rate.scale, 1)
-  for (let i = 0; i < 3; i++) sample(30)
+  // Sustained 53 FPS should trigger a reduction, even on a 60 Hz panel.
+  for (let i = 0; i < 3; i++) sample(40)
   assert.equal(rate.scale, 0.85)
   for (let i = 0; i < 10; i++) sample(30)
+  assert.equal(rate.scale, 0.7)
+  for (let i = 0; i < 16; i++) sample(44)
   assert.equal(rate.scale, 0.7)
   for (let i = 0; i < 15; i++) sample(45)
   assert.equal(rate.scale, 0.7)

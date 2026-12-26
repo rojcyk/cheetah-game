@@ -4,6 +4,10 @@ import * as T from 'three'
 // what is in range. The player's position is independent of camera orbit.
 export const streamOrigin = { value: new T.Vector2() }
 
+// The lake's mirror camera sees the default layer. Fine ground cover
+// is smaller than a reflection texel, so draw it only in the main view.
+export const groundDetailLayer = 1
+
 export const range = {
   groundCover: [27, 41],
   landscape: [63, 101],

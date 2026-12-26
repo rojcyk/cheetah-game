@@ -30,8 +30,8 @@ export class FrameRate {
     const fps = (1000 * this.frames) / elapsed
     this.start = now
     this.frames = 0
-    this.slow = fps < 48 ? this.slow + 1 : 0
-    this.fast = fps > 57 ? this.fast + 1 : 0
+    this.slow = fps < 56 ? this.slow + 1 : 0
+    this.fast = fps > 59 ? this.fast + 1 : 0
     if (this.slow >= 3 && this.level < scales.length - 1) {
       this.level++
       this.slow = 0

@@ -22,7 +22,7 @@ import {
   trailWidth,
   type Region,
 } from '../game/terrain.ts'
-import { faded, range, shadowFade, streamOrigin } from './fade.ts'
+import { faded, groundDetailLayer, range, shadowFade, streamOrigin } from './fade.ts'
 import { Grid } from '../game/grid.ts'
 import { Forms, matte, type Vec } from '../models/forms.ts'
 
@@ -54,6 +54,40 @@ function sway<M extends T.Material>(material: M) {
 }
 
 const resolution = 96
+// Reuse the same vertex buffers at both distances. Along the outer rim
+// keep every sample, even where a coarse tile meets a full-detail one.
+function distantTerrainIndices() {
+  const row = resolution + 1
+  const indices: number[] = []
+  for (let z = 0; z < resolution; z += 2) {
+    for (let x = 0; x < resolution; x += 2) {
+      const a = z * row + x,
+        b = a + 2 * row,
+        c = b + 2,
+        d = a + 2
+      if (x && z && x + 2 < resolution && z + 2 < resolution) {
+        indices.push(a, b, d, b, c, d)
+        continue
+      }
+      const center = a + row + 1
+      const edge = (from: number, to: number, border: boolean) => {
+        if (border) {
+          const middle = (from + to) / 2
+          indices.push(center, from, middle, center, middle, to)
+        } else indices.push(center, from, to)
+      }
+      edge(a, b, x === 0)
+      edge(b, c, z + 2 === resolution)
+      edge(c, d, x + 2 === resolution)
+      edge(d, a, z === 0)
+    }
+  }
+  return new T.Uint16BufferAttribute(indices, 1)
+}
+
+const distantIndices = distantTerrainIndices()
+const nearIndices = new T.PlaneGeometry(REGION, REGION, resolution, resolution).index!
+
 function terrainPlane() {
   const plane = new T.PlaneGeometry(REGION, REGION, resolution, resolution)
   plane.rotateX(-Math.PI / 2)
@@ -62,7 +96,9 @@ function terrainPlane() {
   return plane
 }
 
-function surface(area: Region, g: T.PlaneGeometry) {
+// Prepare a strip at a time as the rider crosses a region boundary. The
+// mesh stays hidden until its heights, colours and normals are all ready.
+function* fillTerrain(area: Region, g: T.PlaneGeometry) {
   const sand = new T.Color(0xe5ac70),
     path = new T.Color(0xd99c61)
   const yellow = new T.Color(0xb18742),
@@ -74,6 +110,7 @@ function surface(area: Region, g: T.PlaneGeometry) {
   const colors = g.getAttribute('color')
   const c = new T.Color()
   for (let i = 0; i < pos.count; i++) {
+    if (i > 0 && i % ((resolution + 1) * 16) === 0) yield
     const x = pos.getX(i) + area.x,
       z = pos.getZ(i) + area.z
     // Coordinates seed both sides of each shared edge identically.
@@ -114,9 +151,6 @@ function surface(area: Region, g: T.PlaneGeometry) {
     normals.setXYZ(i, normal.x, normal.y, normal.z)
   }
   normals.needsUpdate = true
-  const tile = new T.Mesh(g, dampSoil)
-  tile.receiveShadow = true
-  return tile
 }
 
 function landscape(scene: T.Scene, fire: TorchFire) {
@@ -134,7 +168,11 @@ function landscape(scene: T.Scene, fire: TorchFire) {
       const area = region(ix, iz)
       const group = new T.Group()
       group.position.set(area.x, 0, area.z)
-      group.add(surface(area, planes.pop() ?? terrainPlane()))
+      const terrain = new T.Mesh(planes.pop() ?? terrainPlane(), dampSoil)
+      terrain.receiveShadow = true
+      terrain.visible = false
+      const fill = fillTerrain(area, terrain.geometry)
+      group.add(terrain)
       const canopyTips = new Canopy()
       shapes.forEach(({ shape, variant, kind, tips }) => {
         const instances = area.trees.filter((tree) => tree.kind === kind && tree.variant === variant)
@@ -161,7 +199,7 @@ function landscape(scene: T.Scene, fire: TorchFire) {
         boulders.build(group, distant).customDepthMaterial = shadows
       }
       scene.add(group)
-      return { group, torches, caveId: area.cave?.id, canopy: canopyTips }
+      return { group, terrain, fill, torches, caveId: area.cave?.id, canopy: canopyTips }
     },
     ({ group, torches }) => {
       for (const torch of torches) fire.remove(torch)
@@ -179,6 +217,11 @@ function landscape(scene: T.Scene, fire: TorchFire) {
 }
 
 const fieldSize = 18
+function distanceToTile(x: number, z: number, center: T.Vector3, size: number) {
+  const dx = Math.max(0, Math.abs(x - center.x) - size / 2)
+  const dz = Math.max(0, Math.abs(z - center.z) - size / 2)
+  return Math.sqrt(dx * dx + dz * dz)
+}
 // Cull entire batches only after their last vertex has faded. The margin
 // includes foliage bending in gusts and plants overhanging a field edge.
 function withinRange(
@@ -195,10 +238,15 @@ function withinRange(
   return dx * dx + dz * dz < radius * radius
 }
 
-function tuftGeometry(seed: number) {
+const farBlades = 6,
+  midBlades = 10,
+  seedHeads = 3
+const midRange = 14,
+  farRange = 24
+function tuftGeometry(seed: number, count: number) {
   const rand = randomSeed(seed)
   const f = new Forms()
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < count; i++) {
     const a = rand() * TAU
     const s = Math.sin(a),
       c = Math.cos(a),
@@ -219,7 +267,7 @@ function tuftGeometry(seed: number) {
       root,
       tint,
     )
-    if (i < 3) {
+    if (i < seedHeads) {
       f.tri(
         [x + dx * 0.7, h * 0.7, z + dz * 0.7],
         [x + dx * 1.14 - w * s * 0.59, h * 1.21, z + dz * 1.14 + w * c * 0.59],
@@ -252,10 +300,17 @@ straw.onBeforeCompile = (shader) => {
       `
     #include <begin_vertex>
     vec3 loc = modelMatrix[3].xyz + instanceMatrix[3].xyz;
+    // The non-indexed tufts share a prefix of blades and seed heads.
+    // Shrink the remaining triangles away before dropping them from the batch.
+    if(gl_VertexID >= ${(farBlades + seedHeads) * 3}) {
+      float endRange = gl_VertexID >= ${(midBlades + seedHeads) * 3} ? ${midRange}. : ${farRange}.;
+      float weight = 1.-smoothstep(endRange-6.,endRange,distance(loc.xz,streamOrigin));
+      transformed *= weight;
+    }
     float wave=sin(wind.x*1.5-loc.x*.84+loc.z*.33)+.43*sin(wind.x*2.7+loc.z);
     float bend=wind.y*(.65+.35*wave)+wave*.10;
     mat2 orientation=mat2(normalize(instanceMatrix[0].xz),normalize(instanceMatrix[2].xz));
-    transformed.xz+=vec2(bend,-.28*bend)*orientation*max(0.,position.y);
+    transformed.xz+=vec2(bend,-.28*bend)*orientation*max(0.,transformed.y);
     transformed.y*=1.-min(.41,bend*bend*.25);
     // Part the tips on either side of the swept trail. The roots stay put.
     vec2 delta=loc.xz-pawPath.xy;
@@ -309,7 +364,9 @@ function flowerGeometry() {
 
 // Each field owns a small, fixed block of transforms and colours. The
 // underlying vertex data is shared across the whole streaming window.
-const tuft = tuftGeometry(143)
+const tuft = tuftGeometry(143, 16)
+const midTuft = tuftGeometry(143, midBlades)
+const farTuft = tuftGeometry(143, farBlades)
 const aloe = aloeGeometry()
 const flower = flowerGeometry()
 const pebble = new Forms()
@@ -324,8 +381,11 @@ const gold = new T.Color(0xffc329),
 class Patch extends T.InstancedMesh {
   constructor(shape: T.BufferGeometry, capacity: number) {
     super(shape, shape === tuft ? blades : details, capacity)
+    this.layers.set(groundDetailLayer)
     this.receiveShadow = true
-    this.castShadow = shape !== tuft
+    // Keep the larger leaf shadows. The contact shading pass already
+    // handles the tiny pebbles, flower heads and individual grass blades.
+    this.castShadow = shape === aloe
     this.customDepthMaterial = detailShadow
     this.instanceMatrix.setUsage(T.DynamicDrawUsage)
     this.count = 0
@@ -357,6 +417,11 @@ class Field {
   constructor(scene: T.Scene) {
     this.root.add(...this.patches)
     scene.add(this.root)
+  }
+  updateVisibility(x: number, z: number) {
+    const distance = distanceToTile(x, z, this.root.position, fieldSize)
+    this.root.visible = distance < range.groundCover[1] + 2
+    this.grass.geometry = distance >= farRange ? farTuft : distance >= midRange ? midTuft : tuft
   }
   fill(ix: number, iz: number) {
     this.meadow.reset(ix, iz, fieldSize)
@@ -468,11 +533,28 @@ export class Land {
     streamOrigin.value.set(x, z)
     wind.value.set(t * 0.7 + weather.flow * 1.63, weather.wind)
     dampSoil.color.setRGB(1 - weather.wet * 0.36, 1 - weather.wet * 0.24, 1 - weather.wet * 0.11)
-    this.terrain.update(cell(x), cell(z), 1)
+    const ix = cell(x),
+      iz = cell(z)
+    const rebuild = !this.terrain.get(ix, iz)
+    this.terrain.update(ix, iz, 1)
     this.drips.update(this.terrain.values(), x, z, t, day, weather)
     this.fields.update(cell(x, fieldSize), cell(z, fieldSize), 1)
     const takeoff = player && this.meadow.update(this.fields.values(), player, t, day, weather)
-    for (const { group: tile, torches, caveId } of this.terrain.values()) {
+    let preparedStrip = false
+    for (const { group: tile, terrain, fill, torches, caveId } of this.terrain.values()) {
+      const distance = distanceToTile(x, z, tile.position, REGION)
+      // New tiles normally arrive 144 m away. Finish immediately on load,
+      // teleport or if the camera could see the tile through the fog.
+      if (!terrain.visible) {
+        const urgent = rebuild || distance < 120
+        if (urgent || !preparedStrip) {
+          do {
+            terrain.visible = !!fill.next().done
+          } while (urgent && !terrain.visible)
+          preparedStrip = true
+        }
+      }
+      terrain.geometry.setIndex(distance < 30 ? nearIndices : distantIndices)
       if (caveId && torches.length && this.cleared.has(caveId)) {
         for (const torch of torches) this.fire.remove(torch)
         torches.length = 0
@@ -492,18 +574,7 @@ export class Land {
       }
     }
     this.fire.update(x, z, t, weather.wind)
-    const r = fieldSize / 2
-    for (const { root } of this.fields.values()) {
-      root.visible = withinRange(
-        x - root.position.x,
-        z - root.position.z,
-        -r,
-        r,
-        -r,
-        r,
-        range.groundCover[1] + 2,
-      )
-    }
+    for (const field of this.fields.values()) field.updateVisibility(x, z)
     return takeoff
   }
 }

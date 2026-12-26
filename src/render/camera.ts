@@ -3,6 +3,7 @@ import { clamp, damp, mix, smooth, turn } from '../game/math.ts'
 import type { Player } from '../game/player.ts'
 import { floorY } from '../game/passage.ts'
 import { obstacles, obstacleRadius, waterDepth } from '../game/terrain.ts'
+import { groundDetailLayer } from './fade.ts'
 
 export class ChaseCamera {
   camera = new T.PerspectiveCamera(49, 1, 0.065, 620)
@@ -21,6 +22,7 @@ export class ChaseCamera {
 
   constructor(mode: 'locked' | 'orbit' = 'orbit') {
     this.locked = mode === 'locked'
+    this.camera.layers.enable(groundDetailLayer)
   }
 
   startOrbit() {

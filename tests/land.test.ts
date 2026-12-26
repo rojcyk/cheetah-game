@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { Weather } from '../src/game/weather.ts'
-import { ground, outcrop, region, soil } from '../src/game/terrain.ts'
+import { ground, outcrop, region, REGION, soil } from '../src/game/terrain.ts'
 import { monumentStyles, rockStyles, type Kopje } from '../src/game/rocks.ts'
 import { Player } from '../src/game/player.ts'
 import { Meadow, MeadowLife } from '../src/render/meadow.ts'
@@ -133,10 +133,18 @@ test('trees shed droplets after a storm, then the batch goes dormant when the ca
   weather.cycle()
   assert.equal(tick(3.2), 0)
   weather.cycle()
-  const count = tick(3.2)
-  assert.ok(count > 0 && drops.visible)
-  assert.ok(tick(12) < count)
-  assert.equal(tick(22), 0)
+  assert.ok(tick(3.2) > 0 && drops.visible)
+  // Individual drops land at different times. Compare full cycles, not
+  // two snapshots that could catch a lull or a cluster of impacts.
+  const sample = () => {
+    let total = 0
+    for (let i = 0; i < 24; i++) total += tick(0.2)
+    return total
+  }
+  const early = sample()
+  tick(8)
+  assert.ok(sample() < early * 0.5)
+  assert.equal(tick(5), 0)
   assert.ok(!drops.visible)
 })
 
@@ -164,6 +172,47 @@ test('lake spray starts at footfalls or landing and expires without leaving geom
   Object.assign(p.cat, { stride: 3 * Math.PI, speed: 5 })
   fx.update(p, 3, 1)
   assert.ok(!rings.visible && !spray.visible)
+})
+
+test('distant ground keeps every edge sample and regains full detail as the rider approaches', () => {
+  const scene = new T.Scene(),
+    land = new Land(scene),
+    weather = new Weather()
+  land.update(0, 0, 0, weather)
+  function plane(x: number): T.Mesh<T.PlaneGeometry> {
+    for (const tile of scene.children) {
+      if (tile.position.x !== x || tile.position.z !== 0) continue
+      for (const mesh of tile.children) {
+        if (mesh instanceof T.Mesh && mesh.geometry instanceof T.PlaneGeometry) return mesh
+      }
+    }
+    assert.fail('Missing terrain tile')
+  }
+  const near = plane(0).geometry.index!,
+    neighbour = plane(REGION).geometry,
+    far = neighbour.index!
+  assert.ok(far.count < near.count / 2)
+  const samples = new Set(far.array)
+  const positions = neighbour.getAttribute('position')
+  for (let i = 0; i < positions.count; i++) {
+    if (Math.max(Math.abs(positions.getX(i)), Math.abs(positions.getZ(i))) === REGION / 2)
+      assert.ok(samples.has(i))
+  }
+  land.update(REGION / 2, 0, 1, weather)
+  assert.equal(neighbour.index, near)
+  // The closest new tile is still beyond the fog. A partial buffer
+  // must never appear in the scene, even when reusing an old mesh.
+  const arriving = plane(3 * REGION)
+  assert.equal(arriving.visible, false)
+  for (let frame = 1; frame <= 45; frame++) land.update(REGION / 2, 0, 1 + frame / 60, weather)
+  assert.equal(arriving.visible, true)
+  const heights = arriving.geometry.getAttribute('position')
+  const last = heights.count - 1
+  const expected = soil(3 * REGION + heights.getX(last), heights.getZ(last)) - 0.014
+  assert.ok(Math.abs(heights.getY(last) - expected) < 1e-5)
+  land.update(0, 0, 2, weather)
+  assert.equal(neighbour.index, far)
+  assert.equal(neighbour.getAttribute('position'), positions)
 })
 
 test('crossing the streaming window reuses terrain and ground cover buffers and releases old trees', () => {
