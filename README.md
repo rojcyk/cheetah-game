@@ -96,13 +96,19 @@ Umbrella acacias and baobabs rise above the grass. Look for fan palms by water, 
 
 ## Wildlife
 
-Look for elephants, buffalo and zebras at waterholes and out on the plains. Giraffes browse near acacias. Gazelles and ostriches favour open grass. Only one herd starts at each waterhole. Buffalo move in groups, while rhinos graze alone.
+Look for elephants, buffalo and zebras at waterholes and out on the plains. Giraffes browse near acacias. Gazelles and ostriches favour open grass. Only one herd starts at each waterhole. Buffalo move in groups, while rhinos usually graze alone.
+
+All nine wild species can have young. About one group in ten has a single youngster that keeps close to an adult, even when the herd scatters. Hunters leave the young alone. In a pride or clan with a cub, one adult stays with it on the rocks.
 
 Lions and hyenas often rest on rocky outcrops. Occasionally one stalks a wild gazelle, zebra or ostrich, then sprints for a few seconds. Chases are more common at night. The hunter slows down and stops well short, even if the other animal can't move. Nobody gets caught or hurt. Sick animals and your companion are never targets.
+
+After a chase the hunter and any patrolling group mates return to their own outcrop. Each picks a free ledge and turns to lie along the rock. They rest for at least 15 seconds before another hunt.
 
 Elephants, gazelles and giraffes go around rocky outcrops. Elephants sometimes reach up to pluck leaves from low acacia and marula branches and curl their trunks to eat. Watch for ripples at the waterline and grazers lifting their heads to chew. A roaring lion braces and opens its jaw in time with its call.
 
 Wild grazers keep their distance from your cheetah and even resting lions and hyenas. They react sooner to a stalking predator. A startled grazer can send the whole herd running, with elephants, buffalo and rhinos retreating more slowly. Carnivores don't scare one another. Your healed companion stays with you.
+
+After a chase the herd pauses to look around. Stragglers trot back to the main group, giving the hunter a wide berth. They slow down as they find space beside their herd mates and resume grazing. If danger returns, the herd scatters again.
 
 Herd members set out at different times for nearby grazing spots. Stragglers catch up. Wildlife and your following cheetah steer around trees and one another. They leave room for larger animals and slow down to let others cross.
 
@@ -123,7 +129,7 @@ Terrain reuses 25 plane buffers and 49 ground cover fields. Each field shares gr
 - `src/game/player.ts` owns the rider, companion, gait, jumping and mounting state.
 - `src/game/navigation.ts` handles animal steering, yielding and player collisions. `weather.ts` coordinates changes in sky, wind, rain, ground moisture and storm sounds.
 - `src/game/terrain.ts` defines elevations, paths, water and trees. `rocks.ts` defines the stone profiles used by both ground sampling and `src/render/outcrops.ts`. `grid.ts` manages the loaded regions for terrain, ground cover and wildlife.
-- `src/game/wildlife.ts` defines species and individual behavior. `herds.ts` coordinates group journeys and escape. `companion.ts` guides the most recently healed animal. `src/models/animals.ts` builds the rigs and `wildlifeMotion.ts` animates feeding and roaring.
+- `src/game/wildlife.ts` defines species and individual behavior. `herds.ts` coordinates group journeys, escape and regrouping. `young.ts` places youngsters and keeps them near their guardians. `pursuit.ts` handles hunts and the trip home. `companion.ts` guides the most recently healed animal. `src/models/animals.ts` builds the rigs and `wildlifeMotion.ts` animates feeding and roaring.
 - `src/models/` contains the procedural shapes, coats, articulated rigs and animation. `gallop.ts` samples the stride for the spine and paws. `spine.ts` binds the coat to the moving bones. The rider follows the saddle pose from `cheetah.ts` and uses inverse kinematics to stay in contact with the pommel. `hair.ts` animates the rider's locks with damped springs.
 - `src/render/` contains the camera, grass, reflections, sky, lights, particles and post-processing. `fade.ts` controls distance fades across the scene, reflections and shadow passes.
 - `src/game/terrain.ts` seeds dry cave entrances. `src/game/passage.ts` builds the cave geometry and torch layout shared by movement, rendering and the atlas. `src/game/dungeon.ts` handles rescues. `src/render/cavern.ts` reuses one interior scene, `galleries.ts` streams the rock and `landmarks.ts` builds the formations at each fork. `src/render/caveLife.ts` animates and batches the rigs in `src/models/caveLife.ts`.

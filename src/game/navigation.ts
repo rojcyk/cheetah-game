@@ -14,7 +14,14 @@ import {
 } from './terrain.ts'
 import type { Animal } from './wildlife.ts'
 
-type Walker = Actor & { herd?: Animal['herd'] }
+type Walker = Actor & Partial<Pick<Animal, 'herd' | 'action' | 'predator'>>
+
+// Give the hunter room on the way back, even if it is standing between
+// two halves of a herd. The rider and cheetah also need a quiet approach.
+export function regroupClearance(other: Walker) {
+  if (other.predator && other.action !== 'sick') return 13
+  return other.herd ? 0 : 7.5
+}
 
 function barrier(a: Walker, p: Point) {
   const species = a.herd?.species
@@ -42,7 +49,7 @@ export const pathClearance = (actor: Actor) => actor.clearance + 0.32
 
 // Aim beside the first obstruction. Keep the destination so an animal can
 // resume its route once the path is clear.
-export function course(actor: Walker, target: Point, neighbours: readonly Actor[]) {
+export function course(actor: Walker, target: Point, neighbours: readonly Walker[]) {
   const length = distance(actor, target)
   if (length < 0.001) return { heading: actor.yaw, pace: 0 }
   const dx = (target.x - actor.x) / length
@@ -73,6 +80,13 @@ export function course(actor: Walker, target: Point, neighbours: readonly Actor[
     if (actor === other) continue
     const x = other.x - actor.x
     const z = other.z - actor.z
+    if (actor.action === 'regroup') {
+      const buffer = regroupClearance(other)
+      if (buffer) {
+        avoid(x, z, buffer, 'animal')
+        continue
+      }
+    }
     const radius = margin + other.clearance
     if (Math.abs(x) > ahead + radius + other.speed || Math.abs(z) > ahead + radius + other.speed) continue
     // Project the other animal to the time of closest approach. This

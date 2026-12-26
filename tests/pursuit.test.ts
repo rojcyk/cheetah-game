@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { distance } from '../src/game/math.ts'
 import { Player } from '../src/game/player.ts'
 import { pursuing } from '../src/game/pursuit.ts'
-import { Wildlife, type Animal, type Species } from '../src/game/wildlife.ts'
+import { ground, soil } from '../src/game/terrain.ts'
+import { Wildlife, populate, type Animal, type Species } from '../src/game/wildlife.ts'
 
 const dt = 1 / 60
 
@@ -96,4 +97,103 @@ test('predators pass over sick and recovering animals, companions and other carn
   world.update(dt, player.focus, true)
   assert.equal(hunter.action, 'stalk')
   assert.equal(hunter.target, ostrich)
+})
+
+for (const [kind, cell] of [
+  ['lion', 0],
+  ['hyena', 1],
+] as const) {
+  test(`a ${kind} returns to its own outcrop and lies down with its group after a chase`, () => {
+    const group = populate(cell, cell).filter((a) => a.herd.species === kind)
+    const [hunter, patrol] = group
+    assert.ok(hunter && patrol)
+    const hill = hunter.herd.kopje!
+    const player = new Player()
+    Object.assign(player.cat, { x: hill.x + 10, z: hill.z + 11 })
+    const world = new Wildlife(player.focus)
+    const prey = place(world, 'gazelle', hill.x + 33, hill.z + 32)
+    Object.assign(hunter, {
+      x: hill.x + 20,
+      z: hill.z + 21,
+      action: 'stalk',
+      timer: 0,
+      target: prey,
+      lying: 0,
+    })
+    Object.assign(patrol, { x: hill.x - 9, action: 'walk', timer: 15, target: hill, lying: 0 })
+    world.animals = [...group, prey]
+    world.update(dt, player.focus, true)
+    assert.equal(group[0]?.action, 'chase')
+    let returning = false,
+      rested = 0
+    for (let frame = 0; frame < 60 * 45; frame++) {
+      world.update(dt, player.focus, true)
+      if (hunter.action === 'return') returning = true
+      if (returning) assert.ok(!group.some(pursuing))
+      if (returning && group.every((a) => a.lying > 0.96 && a.action === 'rest')) {
+        rested += dt
+        if (rested >= 6) break
+      }
+    }
+    assert.ok(returning && rested >= 6)
+    for (const a of group) {
+      assert.ok(distance(a, hill) < hill.r)
+      assert.ok(ground(a.x, a.z) > soil(a.x, a.z) + 0.4)
+      for (const b of group) if (a !== b) assert.ok(distance(a, b) >= a.clearance + b.clearance - 1e-6)
+    }
+  })
+}
+
+function splitHerd() {
+  const world = new Wildlife()
+  const player = new Player()
+  const lion = place(world, 'lion', 0, 26)
+  const stray = place(world, 'zebra', 15, 26)
+  const first = place(world, 'zebra', -15, 26)
+  const second = place(world, 'zebra', -17, 30)
+  first.herd = second.herd = stray.herd
+  stray.herd.count = 3
+  Object.assign(lion, { action: 'chase', target: stray, timer: 0.35 })
+  world.animals = [lion, stray, first, second]
+  for (const a of world.animals) a.yaw = Math.PI
+  const tick = () => world.update(dt, player.focus, false)
+  return { tick, lion, stray, first, second }
+}
+
+test('a scattered zebra goes around the hunter to rejoin its herd and graze', () => {
+  const { tick, lion, stray, first, second } = splitHerd()
+  let separated = false,
+    returned = false
+  for (let frame = 0; frame < 60 * 23; frame++) {
+    tick()
+    if (stray.action === 'flee' && distance(stray, first) > 40) separated = true
+    if (stray.action === 'regroup') {
+      assert.ok(separated && !pursuing(lion))
+      assert.ok(distance(stray, lion) > 11)
+      assert.ok(distance(stray.target, first) < 8)
+      returned = true
+    }
+    for (const peer of [first, second]) {
+      assert.ok(distance(stray, peer) >= stray.clearance + peer.clearance - 1e-6)
+    }
+    if (returned && [first, second, stray].every((a) => a.action === 'graze')) break
+  }
+  assert.ok(returned)
+  assert.ok(distance(stray, first) < 6 && distance(stray, second) < 8)
+  assert.ok([first, second, stray].every((a) => a.action === 'graze'))
+  assert.equal(stray.herd.regroup, undefined)
+})
+
+test('renewed danger interrupts the return trip, then the herd regroups again', () => {
+  const { tick, lion, stray, first } = splitHerd()
+  for (let frame = 0; frame < 60 * 8 && stray.action !== 'regroup'; frame++) tick()
+  assert.equal(stray.action, 'regroup')
+  Object.assign(lion, { x: stray.x + 7, z: stray.z, action: 'alert', timer: 60 })
+  tick()
+  assert.equal(stray.action, 'flee')
+  assert.ok(stray.target.x < stray.x)
+  lion.z = -25
+  for (let frame = 0; frame < 60 * 30 && stray.herd.regroup; frame++) tick()
+  assert.ok(distance(stray, first) < 7)
+  assert.equal(stray.herd.regroup, undefined)
 })

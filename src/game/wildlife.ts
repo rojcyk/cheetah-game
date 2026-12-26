@@ -1,7 +1,8 @@
 import { damp, distance, randomSeed, smooth, TAU, turn, type Point } from './math.ts'
 import { animalStep, course, hasSpace, offRocks, pathClearance, skirtRocks } from './navigation.ts'
-import { centreOf, fleeTogether, herdSpeed, leadHerd, strideRate, walkTo, wary } from './herds.ts'
-import { pursuing, tryPursuit, updatePursuit } from './pursuit.ts'
+import { centreOf, fleeTogether, herdSpeed, leadHerd, regroup, strideRate, walkTo, wary } from './herds.ts'
+import { pursuing, restingView, returnToRocks, settleOnRocks, tryPursuit, updatePursuit } from './pursuit.ts'
+import type { Kopje } from './rocks.ts'
 import {
   cell,
   cellKey,
@@ -22,6 +23,7 @@ import {
   type Lake,
 } from './terrain.ts'
 import { Companion } from './companion.ts'
+import { followAdult, placeYoung, type Play } from './young.ts'
 import { browseCycle, browseSite, type Bough } from './browse.ts'
 import { Grid } from './grid.ts'
 import type { Actor, Player } from './player.ts'
@@ -29,18 +31,35 @@ import type { Actor, Player } from './player.ts'
 export type Species =
   'elephant' | 'giraffe' | 'zebra' | 'gazelle' | 'lion' | 'hyena' | 'rhino' | 'buffalo' | 'ostrich'
 type Action =
-  'graze' | 'walk' | 'drink' | 'flee' | 'rest' | 'stalk' | 'chase' | 'browse' | 'alert' | 'sick' | 'recover'
+  | 'graze'
+  | 'walk'
+  | 'drink'
+  | 'flee'
+  | 'regroup'
+  | 'play'
+  | 'rest'
+  | 'stalk'
+  | 'chase'
+  | 'return'
+  | 'browse'
+  | 'alert'
+  | 'sick'
+  | 'recover'
 
 interface Herd extends Point {
   species: Species
   count: number
   lake?: Lake
+  kopje?: Kopje
   range: number
   huntCooldown?: number
+  regroup?: { wait: number; remaining: number; chased?: Animal }
   positions?: Point[]
 }
 export interface Animal extends Actor {
   herd: Herd
+  guardian?: Animal
+  play?: Play
   scale: number
   action: Action
   timer: number
@@ -115,7 +134,7 @@ export function herdHomes(ix: number, iz: number) {
   if (area.kopje && (start || rand() < 0.85)) {
     const { x, z, r } = area.kopje
     const species = start || rand() < 0.5 ? 'lion' : 'hyena'
-    herds.push({ x, z, species, count: species === 'lion' ? 2 : 3, range: r })
+    herds.push({ x, z, species, count: species === 'lion' ? 2 : 3, range: r, kopje: area.kopje })
   }
   if (start) {
     herds.push({
@@ -183,6 +202,7 @@ function makeRoom(a: Animal, neighbours: readonly Actor[]) {
 export function populate(ix: number, iz: number) {
   const animals: Animal[] = []
   const rand = randomSeed(seedAt(ix, iz, 91))
+  const family = randomSeed(seedAt(ix, iz, 93))
   for (const herd of herdHomes(ix, iz)) {
     const elephant = herd.species === 'elephant'
     const predator = herd.species === 'lion' || herd.species === 'hyena'
@@ -213,7 +233,7 @@ export function populate(ix: number, iz: number) {
             : herd.positions && !i
               ? 'alert'
               : 'graze'
-      const scale = elephant && i === 1 ? 0.64 : 0.91 + rand() * 0.18
+      const scale = elephant && i === 1 ? 0.9 : 0.91 + rand() * 0.18
       const radius = clearance[herd.species] * scale
       clearTrunks(p, radius)
       const animal: Animal = {
@@ -235,7 +255,18 @@ export function populate(ix: number, iz: number) {
         lying: predator ? 1 : 0,
       }
       makeRoom(animal, animals)
+      if (predator) {
+        animal.target = restingView(animal)
+        animal.yaw = lookAt(animal, animal.target)
+      }
       animals.push(animal)
+    }
+    if (family() < 0.1) {
+      const young = placeYoung(animals.at(-1)!, animals)
+      if (young) {
+        herd.count++
+        animals.push(young)
+      }
     }
   }
   return animals
@@ -332,6 +363,7 @@ export class Wildlife {
     return this.rescuedAnimal?.timer ?? 0
   }
   private rand = randomSeed(115)
+  private readonly playRand = randomSeed(116)
   private readonly grid = new Grid<Animal[]>(
     2,
     (ix, iz) => {
@@ -419,7 +451,13 @@ export class Wildlife {
     this.animals.push(animal)
   }
 
-  private decide(a: Animal, night: boolean, group: readonly Animal[], centre: Point) {
+  private decide(
+    a: Animal,
+    night: boolean,
+    group: readonly Animal[],
+    centre: Point,
+    neighbours: readonly Actor[],
+  ) {
     const { herd } = a
     const browsed = !!a.bough
     a.bough = undefined
@@ -437,6 +475,14 @@ export class Wildlife {
     const roll = this.rand()
     a.timer = 4 + this.rand() * 9
     if (a.predator) {
+      // One adult stays with a cub even when the rest of the group hunts.
+      if (
+        herd.kopje &&
+        (a.action === 'return' || herd.huntCooldown || this.animals.some((b) => b.guardian === a))
+      ) {
+        returnToRocks(a, herd.kopje, group, neighbours)
+        return
+      }
       const home = distance(a, herd)
       const resting = home > 37 || (herd.huntCooldown ?? 0) > 0
       const interested = night || a.action === 'stalk' || roll < 0.24
@@ -446,7 +492,7 @@ export class Wildlife {
         if (home > herd.range * 0.46) walkTo(a, herd)
         else {
           a.action = 'rest'
-          a.target = herd
+          a.target = herd.kopje ? restingView(a) : herd
         }
         return
       }
@@ -507,6 +553,7 @@ export class Wildlife {
     this.grid.update(cell(focus.x), cell(focus.z))
     this.patient = undefined
     const groups = new Map<Herd, Animal[]>()
+    const young: Animal[] = []
     const neighbours = companion ? [focus, companion] : [focus]
     const threats = [...neighbours]
     for (const a of this.animals) {
@@ -523,6 +570,10 @@ export class Wildlife {
       const d = distance(a, focus)
       if (d > 120) continue
       neighbours.push(a)
+      if (a.guardian) {
+        young.push(a)
+        continue
+      }
       // Still an obstacle, but outside herd decisions and predator targeting.
       if (a.action === 'sick') {
         a.phase += dt * 2.6
@@ -541,20 +592,27 @@ export class Wildlife {
     this.companion?.update(dt, focus, neighbours)
     for (const [herd, group] of groups) {
       const { species } = herd
-      if (herd.huntCooldown) herd.huntCooldown = Math.max(0, herd.huntCooldown - dt)
+      if (herd.huntCooldown) {
+        const returning = group.some((a) => a.action === 'return')
+        herd.huntCooldown = Math.max(returning ? 15 : 0, herd.huntCooldown - dt)
+      }
       const centre = centreOf(group)
       const skittish = wary(species)
       fleeTogether(group, centre, threats, companion ?? focus)
+      if (herd.regroup) regroup(group, threats, dt)
       for (const a of group) {
         const gap = distance(a, focus)
         makeRoom(a, neighbours)
         a.timer -= dt
         if (pursuing(a)) updatePursuit(a, focus)
-        if (a.timer <= 0) this.decide(a, night, group, centre)
+        if (a.timer <= 0 && (!herd.regroup || a.action === 'flee'))
+          this.decide(a, night, group, centre, neighbours)
         a.reaction = Math.max(0, a.reaction - dt)
         if (
           !skittish &&
           a.action !== 'flee' &&
+          a.action !== 'return' &&
+          !(herd.huntCooldown && a.action === 'rest') &&
           gap < (species === 'buffalo' || species === 'rhino' ? 6 : 3.8)
         ) {
           a.action = 'alert'
@@ -563,13 +621,16 @@ export class Wildlife {
           a.follow = undefined
           a.timer = 2
         }
-        const moving = a.action === 'walk' || a.action === 'flee' || pursuing(a)
+        const walking = a.action === 'walk' || a.action === 'regroup'
+        const moving = walking || a.action === 'return' || a.action === 'flee' || pursuing(a)
         const remaining = distance(a, a.target)
         const arriving =
           moving &&
           (remaining < 0.49 ||
-            (a.action === 'walk' && remaining < a.clearance + 1.6 && !hasSpace(a, a.target, neighbours)))
-        if (arriving && a.bough && remaining < 0.5) {
+            (walking && remaining < a.clearance + 1.6 && !hasSpace(a, a.target, neighbours)))
+        if (arriving && a.action === 'return') {
+          settleOnRocks(a)
+        } else if (arriving && a.bough && remaining < 0.5) {
           a.action = 'browse'
           a.phase = 0
           a.timer = 2 * browseCycle
@@ -593,7 +654,9 @@ export class Wildlife {
           const { heading, pace: traffic } = course(a, a.target, neighbours)
           a.yaw = turn(a.yaw, heading, a.action === 'flee' || a.action === 'chase' ? 7 : 4, dt)
           alignment = traffic * smooth(-0.15, 0.85, Math.cos(heading - a.yaw))
-        } else if (a.action === 'alert' && gap < 6) a.yaw = turn(a.yaw, lookAt(a, a.target), 4, dt)
+        } else if ((a.action === 'alert' && gap < 6) || (a.action === 'rest' && herd.kopje)) {
+          a.yaw = turn(a.yaw, lookAt(a, a.target), 4, dt)
+        }
         a.speed = damp(a.speed, herdSpeed(a, centre) * alignment, 4, dt)
         if (a.speed > 0.02) {
           const travelled = animalStep(a, a.yaw, a.speed * dt, neighbours, 0.978)
@@ -611,6 +674,10 @@ export class Wildlife {
         a.headDown = damp(a.headDown, lower, drinking ? 5.8 : 4.7, dt)
         a.lying = damp(a.lying, a.action === 'rest' ? 1 : 0, 3, dt)
       }
+    }
+    for (const a of young) {
+      makeRoom(a, neighbours)
+      followAdult(a, neighbours, groups.get(a.herd), dt, this.playRand)
     }
   }
 }

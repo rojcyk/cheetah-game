@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { populate, Wildlife } from '../src/game/wildlife.ts'
+import { placeYoung } from '../src/game/young.ts'
 import { Player } from '../src/game/player.ts'
 import { browseCycle } from '../src/game/browse.ts'
 import { Fauna } from '../src/models/animals.ts'
@@ -62,6 +63,32 @@ test('each wildlife variant shares a coat, animates independently and returns to
   }
 })
 
+test('young animals have their own designs and reuse a single spare rig per species', () => {
+  const scene = new T.Scene()
+  const fauna = new Fauna(scene)
+  const sample = populate(0, 0).find((a) => !a.male && a.herd.species === 'elephant')!
+  const calf = placeYoung(sample, [sample])!
+  const skinFor = (a: typeof sample) => {
+    fauna.update([a], a, 0)
+    scene.updateMatrixWorld()
+    const skin = scene.getObjectByProperty('isSkinnedMesh', true) as T.SkinnedMesh
+    assert.ok(skin.skeleton.bones.every((b) => b.matrixWorld.elements.every(Number.isFinite)))
+    fauna.update([], a, 1)
+    return skin
+  }
+  for (const species of Object.keys(shapes) as Species[]) {
+    const adult = {
+      ...sample,
+      herd: { ...sample.herd, species },
+      predator: species === 'lion' || species === 'hyena',
+    }
+    const young = { ...calf, herd: adult.herd, guardian: adult, predator: adult.predator }
+    const model = skinFor(young)
+    assert.notEqual(skinFor(adult).geometry, model.geometry)
+    assert.equal(skinFor({ ...young }), model)
+  }
+})
+
 test('drinking curls the trunk and sends ripples from its tip only while touching the lake', () => {
   const scene = new T.Scene(),
     fauna = new Fauna(scene)
@@ -92,6 +119,8 @@ test('a waterhole elephant walks to a reachable branch, plucks leaves and curls 
   const w = new Wildlife()
   const player = new Player()
   const elephant = w.animals.find((a) => a.male && a.herd.species === 'elephant' && a.herd.lake?.x === -13)!
+  // Keep the timing of this feeding sequence independent of other herds' decisions.
+  w.animals = w.animals.filter((a) => a.herd === elephant.herd)
   for (let i = 0; i < 60 * 90 && elephant.action !== 'browse'; i++) w.update(1 / 60, player.focus, false)
   assert.equal(elephant.action, 'browse')
   const branch = elephant.bough!

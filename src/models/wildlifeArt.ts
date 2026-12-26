@@ -30,7 +30,7 @@ export const shapes = {
   },
 }
 
-export function torso(f: Sculpt, species: Species, male: boolean) {
+export function torso(f: Sculpt, species: Species, male: boolean, young: boolean) {
   const { length: l, width: w, depth: h, hide, pattern } = shapes[species]
   const heavy = species === 'buffalo' || species === 'elephant' || species === 'rhino'
   const gazelle = species === 'gazelle',
@@ -38,7 +38,7 @@ export function torso(f: Sculpt, species: Species, male: boolean) {
     lion = species === 'lion'
   const slope = species === 'giraffe' ? 0.27 : hyena ? 0.3 : species === 'buffalo' ? 0.115 : 0
   const tuck = heavy ? 0.812 : lion || gazelle ? 0.64 : 0.715
-  f.pattern = pattern
+  f.pattern = young && lion ? 6.1 : pattern
   f.profile(
     [
       [0, h * (0.12 + slope), -l, 0.38 * w, 0.48 * h, hide],
@@ -174,9 +174,10 @@ export function predatorNeck(f: Sculpt, lion: boolean, male: boolean) {
   }
 }
 
-export function ostrichBody(f: Sculpt, male: boolean) {
-  const feather = male ? 0x362738 : 0x926855,
-    mantle = male ? 0x47374d : 0xb28463
+export function ostrichBody(f: Sculpt, male: boolean, young: boolean) {
+  const feather = young ? 0xe9b061 : male ? 0x362738 : 0x926855,
+    mantle = young ? 0xffda90 : male ? 0x47374d : 0xb28463
+  if (young) f.pattern = 7.2
   f.profile(
     [
       [0, 0.067, -0.634, 0.184, 0.198, feather],
@@ -188,6 +189,7 @@ export function ostrichBody(f: Sculpt, male: boolean) {
     ],
     11,
   )
+  f.pattern = 0
   for (const s of sides) {
     for (let i = 0; i < 3; i++) {
       const x = s * (0.332 + i * 0.021),

@@ -46,12 +46,12 @@ export function grazerNeck(f: Sculpt, kind: Grazer, hide: number) {
   }
 }
 
-export function grazerHead(f: Sculpt, kind: Grazer, hide: number, male: boolean) {
+export function grazerHead(f: Sculpt, kind: Grazer, hide: number, male: boolean, young: boolean) {
   const tall = kind === 'giraffe',
     striped = kind === 'zebra'
   const mascara = striped ? ink : 0x4c2624,
     muzzle = striped ? ink : tall ? 0x7d4230 : 0x3e2124
-  const stop = striped ? -3.16 : tall ? -2.94 : -2.36
+  const stop = (striped ? -3.16 : tall ? -2.94 : -2.36) + (young ? 0.27 : 0)
   f.pattern = striped ? -2 : 0
   f.profile(
     [
@@ -171,7 +171,16 @@ export function grazerHead(f: Sculpt, kind: Grazer, hide: number, male: boolean)
         0xffbd64,
       )
       const reach = male ? 1 : 0.5
-      if (tall) {
+      if (tall && young) {
+        f.sweep(
+          [
+            [s * 0.43, 0.77, 0.14, 0.2, hide],
+            [s * 0.46, 1.15, 0.16, 0.16, 0x633125],
+            [s * 0.46, 1.23, 0.16, 0.075, ink],
+          ],
+          7,
+        )
+      } else if (tall) {
         f.sweep(
           [
             [s * 0.432, 0.726, 0.141, 0.227, hide],
@@ -181,7 +190,7 @@ export function grazerHead(f: Sculpt, kind: Grazer, hide: number, male: boolean)
           ],
           7,
         )
-      } else {
+      } else if (!young) {
         f.sweep(
           [
             [s * 0.401, 0.866, -0.134, 0.221, 0x53332d],
@@ -196,12 +205,20 @@ export function grazerHead(f: Sculpt, kind: Grazer, hide: number, male: boolean)
         )
       }
     }
-    eye(f, s, [0.771, 0.149, -0.897], tall ? 0.276 : striped ? 0.265 : 0.339, 0.896, 0xc86a24, 0.156)
+    eye(
+      f,
+      s,
+      [0.771, 0.149, -0.897],
+      (tall ? 0.276 : striped ? 0.265 : 0.339) * (young ? 1.14 : 1),
+      0.896,
+      0xc86a24,
+      0.156,
+    )
   }
   return { start, end }
 }
 
-export function heavyHead(f: Sculpt, rhino: boolean, hide: number) {
+export function heavyHead(f: Sculpt, rhino: boolean, hide: number, young: boolean) {
   const jaw = rhino ? hide : 0x433038
   f.profile(
     [
@@ -227,7 +244,16 @@ export function heavyHead(f: Sculpt, rhino: boolean, hide: number) {
     8,
   )
   const end = f.count
-  if (rhino) {
+  if (rhino && young) {
+    f.sweep(
+      [
+        [0, -0.015, -1.093, 0.13, 0x58433c],
+        [0, 0.13, -1.1, 0.085, 0xb09475],
+        [0, 0.185, -1.12, 0.03, ivory],
+      ],
+      8,
+    )
+  } else if (rhino) {
     f.sweep(
       [
         [0, -0.015, -1.093, 0.165, 0x58433c],
@@ -287,8 +313,8 @@ export function heavyHead(f: Sculpt, rhino: boolean, hide: number) {
       shade(hide, 1.43),
       hide,
     )
-    eye(f, s, [0.339, 0.071, -0.83], 0.063, 1.132, 0xff9f40, 0.227)
-    if (!rhino) {
+    eye(f, s, [0.339, 0.071, -0.83], young ? 0.085 : 0.063, 1.132, 0xff9f40, 0.227)
+    if (!rhino && !young) {
       f.sweep(
         [
           [s * 0.029, 0.328, -0.691, 0.158, 0x87664e],
@@ -318,7 +344,7 @@ export function heavyHead(f: Sculpt, rhino: boolean, hide: number) {
   return { start, end }
 }
 
-export function elephantHead(f: Sculpt, hide: number, male: boolean) {
+export function elephantHead(f: Sculpt, hide: number, male: boolean, young: boolean) {
   f.profile(
     [
       [0, 0.261, -1.291, 0.292, 0.383, hide],
@@ -378,7 +404,8 @@ export function elephantHead(f: Sculpt, hide: number, male: boolean) {
       shade(hide, 1.29),
       hide,
     )
-    eye(f, s, [0.504, 0.208, -1.113], 0.087, 0.958, 0xe8983c, 0.046)
+    eye(f, s, [0.504, 0.208, -1.113], young ? 0.113 : 0.087, 0.958, 0xe8983c, 0.046)
+    if (young) continue
     const length = male ? 1 : 0.68
     f.sweep(
       [

@@ -1,5 +1,5 @@
 import { clamp, distance, mix, smooth, TAU, turn, type Point } from './math.ts'
-import { hasSpace, offRocks, pathClearance } from './navigation.ts'
+import { hasSpace, offRocks, pathClearance, regroupClearance } from './navigation.ts'
 import { clearTrunks, lakeDistance } from './terrain.ts'
 import type { Animal, Species } from './wildlife.ts'
 import type { Actor } from './player.ts'
@@ -22,6 +22,42 @@ export function walkTo(a: Animal, p: Point) {
   a.follow = undefined
 }
 
+// Reserve individual destinations so two herd members never aim for the
+// same space, including while one is still waiting to start walking.
+function freeSpot(a: Animal, p: Point, group: readonly Animal[]) {
+  clearTrunks(p, pathClearance(a))
+  if (lakeDistance(p.x, p.z) < 1.02 || !offRocks(a, p) || !hasSpace(a, p, group, 0.3)) return false
+  for (const b of group) {
+    if (b === a) continue
+    const target = b.follow ?? (b.action === 'walk' || b.action === 'regroup' ? b.target : undefined)
+    if (target && distance(p, target) < a.clearance + b.clearance + 0.5) return false
+  }
+  return true
+}
+
+// Try a neighbouring spot on the same flank before crossing the herd.
+function nearbySpot(
+  a: Animal,
+  group: readonly Animal[],
+  centre: Point,
+  radius: number,
+  bearing: number,
+  threats?: readonly Threat[],
+) {
+  const steps = threats ? 12 : 10
+  for (let i = 0; i < steps; i++) {
+    const angle = bearing + ((i % 2 ? 1 : -1) * Math.ceil(i / 2) * TAU) / steps
+    const p = { x: centre.x + Math.sin(angle) * radius, z: centre.z + Math.cos(angle) * radius }
+    if (!freeSpot(a, p, group)) continue
+    if (
+      threats &&
+      (distance(p, centre) > radius + 1 || threats.some((t) => distance(p, t) < regroupClearance(t)))
+    )
+      continue
+    return p
+  }
+}
+
 // Any member can initiate a trip. The others finish a mouthful before
 // setting out. Preserve some of their relative positions and allow the group
 // to fan out in the new patch instead of converging on one point.
@@ -33,21 +69,8 @@ export function leadHerd(leader: Animal, goal: Point, group: readonly Animal[], 
     const gap = a.clearance + leader.clearance
     const spread = clamp(distance(a, leader) * 0.74, gap + 0.9, gap + 4)
     const angle = Math.atan2(a.x - leader.x, a.z - leader.z) + (rand() - 0.5) * 0.7
-    for (let i = 0; i < 10; i++) {
-      // Try a neighbouring spot on the same flank before crossing the herd.
-      const direction = angle + ((i % 2 ? 1 : -1) * Math.ceil(i / 2) * TAU) / 10
-      const p = { x: goal.x + Math.sin(direction) * spread, z: goal.z + Math.cos(direction) * spread }
-      clearTrunks(p, pathClearance(a))
-      if (lakeDistance(p.x, p.z) < 1.02 || !offRocks(a, p)) continue
-      const reserved = group.some((b) => {
-        const target = b.follow ?? (b.action === 'walk' ? b.target : undefined)
-        return target && distance(p, target) < a.clearance + b.clearance + 0.5
-      })
-      if (reserved || !hasSpace(a, p, group, 0.3)) continue
-      a.follow = p
-      a.timer = 0.4 + rand() * 2.2
-      break
-    }
+    a.follow = nearbySpot(a, group, goal, spread, angle)
+    if (a.follow) a.timer = 0.4 + rand() * 2.2
   }
 }
 
@@ -55,7 +78,7 @@ export function wary(species: Species) {
   return species === 'gazelle' || species === 'ostrich' || species === 'zebra' || species === 'giraffe'
 }
 
-type Threat = Actor & Partial<Pick<Animal, 'predator' | 'action'>>
+type Threat = Actor & Partial<Pick<Animal, 'predator' | 'action' | 'target'>>
 
 // If the herd's escape route leads towards another predator, break off
 // sideways. When flanked, prefer the way the animal is already facing.
@@ -84,7 +107,8 @@ export function fleeTogether(
   cheetah: Actor,
 ) {
   if (group[0]!.predator) return
-  const species = group[0]!.herd.species
+  const herd = group[0]!.herd
+  const { species } = herd
   const skittish = wary(species)
   const small = species === 'gazelle' || species === 'ostrich'
   function alarmRange(threat: Threat) {
@@ -102,13 +126,18 @@ export function fleeTogether(
     for (const a of group) {
       if (Math.abs(threat.x - a.x) > reach || Math.abs(threat.z - a.z) > reach) continue
       const d = distance(a, threat)
-      if (d < reach && d < closest) {
+      if (d >= reach) continue
+      if (group.length > 1 && threat.action === 'chase' && !herd.regroup) {
+        herd.regroup = { wait: 1.25, remaining: 30, chased: group.find((b) => b === threat.target) }
+      }
+      if (d < closest) {
         danger = threat
         closest = d
       }
     }
   }
   if (!danger) return
+  if (herd.regroup) herd.regroup.wait = 1.25
   const away = Math.atan2(centre.x - danger.x, centre.z - danger.z)
   for (const a of group) {
     const gap = distance(a, danger) - closest
@@ -138,6 +167,68 @@ export function fleeTogether(
   }
 }
 
+// Choose a member of the tightest cluster. The arithmetic centre could be
+// across a lake, on a kopje or right beside the predator that split the herd.
+function coreMember(group: readonly Animal[], chased?: Animal) {
+  let best = group[0]!
+  let smallest = Infinity
+  for (const a of group) {
+    // In a pair, let the chased animal return to its partner.
+    let score = a === chased ? 1 : 0
+    for (const b of group) score += Math.min(distance(a, b), 12)
+    if (score < smallest) {
+      smallest = score
+      best = a
+    }
+  }
+  return best
+}
+
+export function regroup(group: readonly Animal[], threats: readonly Threat[], dt: number) {
+  const herd = group[0]!.herd
+  const state = herd.regroup
+  if (!state || group.some((a) => a.action === 'flee')) return
+  if (state.chased && threats.some((t) => t.action === 'chase' && t.target === state.chased)) return
+  state.wait -= dt
+  state.remaining -= dt
+  if (state.wait > 0) return
+  const core = coreMember(group, state.chased)
+  let together = true
+  for (const a of group) {
+    const radius = core.clearance + a.clearance + 1.65
+    if (state.remaining <= 0 || distance(a, core) < radius + 1.6) {
+      if (a.action === 'walk' || a.action === 'regroup') {
+        a.action = 'alert'
+        a.bough = undefined
+      }
+      a.follow = undefined
+      continue
+    }
+    together = false
+    if (a.action === 'regroup' && a.timer > 0) continue
+    const bearing = Math.atan2(a.x - core.x, a.z - core.z)
+    a.follow = undefined
+    a.bough = undefined
+    const p = nearbySpot(a, group, core, radius, bearing, threats)
+    if (p) {
+      a.action = 'regroup'
+      a.target = p
+      a.timer = 3
+    } else a.action = 'alert'
+  }
+  // Retry blocked approaches without searching every simulation step.
+  // Release the group if terrain has kept the straggler away too long.
+  if (!together) {
+    state.wait = 0.7
+    return
+  }
+  herd.regroup = undefined
+  for (const a of group) {
+    if (a.action === 'alert') a.action = herd.species === 'giraffe' ? 'browse' : 'graze'
+    a.timer = Math.max(a.timer, 4 + Math.sin(a.phase))
+  }
+}
+
 // Radians per metre. The hunters take longer bounds as they accelerate.
 export function strideRate(a: Animal) {
   const species = a.herd.species
@@ -149,6 +240,8 @@ export function strideRate(a: Animal) {
 
 export function herdSpeed(a: Animal, centre: Point) {
   if (pursuing(a)) return pursuitSpeed(a)
+  if (a.action === 'return') return mix(1, 3.8, smooth(1, 9, distance(a, a.target)))
+  if (a.action === 'regroup') return mix(1.1, 4.2, smooth(1, 11, distance(a, a.target)))
   if (a.action === 'flee') {
     if (a.reaction > 0) return 0
     const fast = a.herd.species === 'gazelle' || a.herd.species === 'ostrich'

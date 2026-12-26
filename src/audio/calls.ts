@@ -82,7 +82,7 @@ export class CallScheduler {
     let best = 0
     let caller: Animal | undefined
     for (const a of animals) {
-      if (a.action === 'sick' || a.action === 'recover') continue
+      if (a.guardian || a.action === 'sick' || a.action === 'recover') continue
       const kind = a.herd.species
       if (!this.available(kind) || pursuing(a) || (a.action === 'rest' && kind !== 'hyena')) continue
       const d = distance(a, player.focus)
