@@ -3,6 +3,7 @@ import { hasSpace, offRocks, pathClearance } from './navigation.ts'
 import { clearTrunks, lakeDistance } from './terrain.ts'
 import type { Animal, Species } from './wildlife.ts'
 import type { Actor } from './player.ts'
+import { gallop, pursuing, pursuitSpeed } from './pursuit.ts'
 
 export function centreOf(group: readonly Animal[]): Point {
   let x = 0,
@@ -91,7 +92,7 @@ export function fleeTogether(
     // more space than a resting one, and react earlier to a fast mount.
     if (!threat.predator && threat !== cheetah && !skittish) return 0
     return threat.predator
-      ? (skittish ? 11 : 8) + (threat.action === 'stalk' ? 3 : 0)
+      ? (skittish ? 11 : 8) + (threat.action === 'chase' ? 9 : threat.action === 'stalk' ? 3 : 0)
       : (small ? 6.8 : skittish ? 5 : 4.4) + threat.speed * 0.35
   }
   let danger: Actor | undefined
@@ -137,8 +138,17 @@ export function fleeTogether(
   }
 }
 
+// Radians per metre. The hunters take longer bounds as they accelerate.
+export function strideRate(a: Animal) {
+  const species = a.herd.species
+  if (species === 'giraffe') return 1.7
+  if (species === 'elephant') return 2.1
+  if (a.predator) return mix(3.47, species === 'lion' ? 1.63 : 1.89, gallop(a))
+  return 3.47
+}
+
 export function herdSpeed(a: Animal, centre: Point) {
-  if (a.action === 'stalk') return 2.15
+  if (pursuing(a)) return pursuitSpeed(a)
   if (a.action === 'flee') {
     if (a.reaction > 0) return 0
     const fast = a.herd.species === 'gazelle' || a.herd.species === 'ostrich'

@@ -96,7 +96,9 @@ Umbrella acacias and baobabs rise above the grass. Look for fan palms by water, 
 
 ## Wildlife
 
-Look for elephants, buffalo and zebras at waterholes and out on the plains. Giraffes browse near acacias. Gazelles and ostriches favour open grass. Only one herd starts at each waterhole. Buffalo move in groups, while rhinos graze alone. Lions and hyenas rest on rocky outcrops during the day and stalk nearby prey at night. These are simplified behaviors for exploration. Predators do not injure the player or other animals.
+Look for elephants, buffalo and zebras at waterholes and out on the plains. Giraffes browse near acacias. Gazelles and ostriches favour open grass. Only one herd starts at each waterhole. Buffalo move in groups, while rhinos graze alone.
+
+Lions and hyenas often rest on rocky outcrops. Occasionally one stalks a wild gazelle, zebra or ostrich, then sprints for a few seconds. Chases are more common at night. The hunter slows down and stops well short, even if the other animal can't move. Nobody gets caught or hurt. Sick animals and your companion are never targets.
 
 Elephants, gazelles and giraffes go around rocky outcrops. Elephants sometimes reach up to pluck leaves from low acacia and marula branches and curl their trunks to eat. Watch for ripples at the waterline and grazers lifting their heads to chew. A roaring lion braces and opens its jaw in time with its call.
 

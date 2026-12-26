@@ -1,4 +1,5 @@
 import { clamp, distance, smooth, type Point } from '../game/math.ts'
+import { pursuing } from '../game/pursuit.ts'
 import type { Animal, Species } from '../game/wildlife.ts'
 import type { Player } from '../game/player.ts'
 
@@ -83,7 +84,7 @@ export class CallScheduler {
     for (const a of animals) {
       if (a.action === 'sick' || a.action === 'recover') continue
       const kind = a.herd.species
-      if (!this.available(kind) || a.action === 'stalk' || (a.action === 'rest' && kind !== 'hyena')) continue
+      if (!this.available(kind) || pursuing(a) || (a.action === 'rest' && kind !== 'hyena')) continue
       const d = distance(a, player.focus)
       if (d > reach[kind] * 0.9) continue
       const interest = a.action === 'alert' || a.action === 'flee' ? 1.5 : 1

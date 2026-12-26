@@ -1,6 +1,7 @@
 import { damp, distance, randomSeed, smooth, TAU, turn, type Point } from './math.ts'
 import { animalStep, course, hasSpace, offRocks, pathClearance, skirtRocks } from './navigation.ts'
-import { centreOf, fleeTogether, herdSpeed, leadHerd, walkTo, wary } from './herds.ts'
+import { centreOf, fleeTogether, herdSpeed, leadHerd, strideRate, walkTo, wary } from './herds.ts'
+import { pursuing, tryPursuit, updatePursuit } from './pursuit.ts'
 import {
   cell,
   cellKey,
@@ -27,13 +28,15 @@ import type { Actor, Player } from './player.ts'
 
 export type Species =
   'elephant' | 'giraffe' | 'zebra' | 'gazelle' | 'lion' | 'hyena' | 'rhino' | 'buffalo' | 'ostrich'
-type Action = 'graze' | 'walk' | 'drink' | 'flee' | 'rest' | 'stalk' | 'browse' | 'alert' | 'sick' | 'recover'
+type Action =
+  'graze' | 'walk' | 'drink' | 'flee' | 'rest' | 'stalk' | 'chase' | 'browse' | 'alert' | 'sick' | 'recover'
 
 interface Herd extends Point {
   species: Species
   count: number
   lake?: Lake
   range: number
+  huntCooldown?: number
   positions?: Point[]
 }
 export interface Animal extends Actor {
@@ -347,6 +350,7 @@ export class Wildlife {
       for (const a of this.animals)
         if (group.some((b) => a.target === b)) {
           a.target = a.herd
+          if (pursuing(a)) a.action = 'alert'
           a.timer = 0
         }
     },
@@ -432,24 +436,18 @@ export class Wildlife {
     }
     const roll = this.rand()
     a.timer = 4 + this.rand() * 9
-    if (a.predator && (!night || distance(a, herd) > 37)) {
-      if (distance(a, herd) > herd.range * 0.46) {
-        a.action = 'walk'
-        a.target = herd
-      } else a.action = 'rest'
-      return
-    }
     if (a.predator) {
-      let prey: Animal | undefined
-      for (const b of this.animals) {
-        if (b === this.follower || b.action === 'sick' || b.action === 'recover') continue
-        if (b.herd.species !== 'gazelle' && b.herd.species !== 'zebra') continue
-        if (distance(a, b) < (prey ? distance(a, prey) : 39)) prey = b
-      }
-      if (prey) {
-        a.action = 'stalk'
-        a.target = prey
-        a.timer = 4
+      const home = distance(a, herd)
+      const resting = home > 37 || (herd.huntCooldown ?? 0) > 0
+      const interested = night || a.action === 'stalk' || roll < 0.24
+      if (!resting && interested && tryPursuit(a, group, this.animals, this.follower, night, this.rand))
+        return
+      if (resting || !night) {
+        if (home > herd.range * 0.46) walkTo(a, herd)
+        else {
+          a.action = 'rest'
+          a.target = herd
+        }
         return
       }
     }
@@ -541,7 +539,9 @@ export class Wildlife {
       else groups.set(a.herd, [a])
     }
     this.companion?.update(dt, focus, neighbours)
-    for (const [{ species }, group] of groups) {
+    for (const [herd, group] of groups) {
+      const { species } = herd
+      if (herd.huntCooldown) herd.huntCooldown = Math.max(0, herd.huntCooldown - dt)
       const centre = centreOf(group)
       const skittish = wary(species)
       fleeTogether(group, centre, threats, companion ?? focus)
@@ -549,6 +549,7 @@ export class Wildlife {
         const gap = distance(a, focus)
         makeRoom(a, neighbours)
         a.timer -= dt
+        if (pursuing(a)) updatePursuit(a, focus)
         if (a.timer <= 0) this.decide(a, night, group, centre)
         a.reaction = Math.max(0, a.reaction - dt)
         if (
@@ -562,7 +563,7 @@ export class Wildlife {
           a.follow = undefined
           a.timer = 2
         }
-        const moving = a.action === 'walk' || a.action === 'flee' || a.action === 'stalk'
+        const moving = a.action === 'walk' || a.action === 'flee' || pursuing(a)
         const remaining = distance(a, a.target)
         const arriving =
           moving &&
@@ -590,14 +591,14 @@ export class Wildlife {
         let alignment = 1
         if (moving && !arriving && a.reaction === 0) {
           const { heading, pace: traffic } = course(a, a.target, neighbours)
-          a.yaw = turn(a.yaw, heading, a.action === 'flee' ? 7 : 4, dt)
+          a.yaw = turn(a.yaw, heading, a.action === 'flee' || a.action === 'chase' ? 7 : 4, dt)
           alignment = traffic * smooth(-0.15, 0.85, Math.cos(heading - a.yaw))
         } else if (a.action === 'alert' && gap < 6) a.yaw = turn(a.yaw, lookAt(a, a.target), 4, dt)
         a.speed = damp(a.speed, herdSpeed(a, centre) * alignment, 4, dt)
         if (a.speed > 0.02) {
           const travelled = animalStep(a, a.yaw, a.speed * dt, neighbours, 0.978)
           a.speed = travelled / dt
-          a.stride += travelled * (species === 'giraffe' ? 1.7 : species === 'elephant' ? 2.1 : 3.47)
+          a.stride += travelled * strideRate(a)
         }
         const drinking = a.action === 'drink'
         const grazing = a.action === 'graze' || a.action === 'browse'

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { mix, smooth, type Point } from '../game/math.ts'
 import { browseCycle } from '../game/browse.ts'
+import { gallop as gallopWeight, pursuing } from '../game/pursuit.ts'
 import { SipRipples } from '../render/sips.ts'
 import { faded, range, shadowFade } from '../render/fade.ts'
 import { slope } from '../game/passage.ts'
@@ -191,6 +192,7 @@ class AnimalModel {
     const sway = t * 1.71 + a.phase,
       gait = smooth(0, 1.3, a.speed),
       speed = smooth(1.5, 5, a.speed)
+    const gallop = gallopWeight(a)
     const body = this.bones[0]!,
       neck = this.bones[1]!,
       head = this.bones[2]!,
@@ -207,6 +209,10 @@ class AnimalModel {
       mix(hip, depth * 1.013, a.lying) + 0.03 * gait * Math.cos(a.stride * 2) + 0.009 * Math.sin(sway)
     body.rotation.x = 0.062 * brace - (species === 'buffalo' || species === 'rhino' ? 0.062 : 0.025) * lean
     body.position.z = -0.071 * lean - 0.047 * brace
+    if (gallop) {
+      body.position.y += gallop * (0.03 + 0.055 * Math.sin(a.stride))
+      body.rotation.x += 0.093 * gallop * Math.cos(a.stride)
+    }
     // Upper, lower and foot triplets follow the four axial joints.
     // The hind legs pass outside the forelegs as the stride lengthens.
     for (let i = 4; i < this.legEnd; i += 3) {
@@ -215,13 +221,19 @@ class AnimalModel {
       const index = (i - 4) / 3,
         front = bird || index % 2 === 0
       const side = leg.position.x < 0 ? -1 : 1
-      const step = a.stride + ((front ? side : -side) < 0 ? Math.PI : 0) + (front ? 0 : 0.26 * speed)
+      // Bring the left and right paws closer in phase during a bound,
+      // keeping a slight lead on one side at full extension.
+      const step =
+        a.stride +
+        ((front ? side : -side) < 0 ? Math.PI : 0) +
+        (front ? 0 : 0.26 * speed) -
+        (side < 0 ? 2.5 * gallop : 0)
       const lift = gait * Math.max(0, Math.cos(step))
       const flex = (front && !bird ? -1 : 1) * lift * (heavy ? 0.216 : 0.428 + speed * 0.227)
       const rest = -side * 0.055 * (front ? 1 : -1)
       leg.rotation.z = bird ? 0 : side * (front ? -1 : 1) * 0.072 * speed
       leg.rotation.x = mix(
-        (0.32 + speed * 0.258) * gait * Math.sin(step) - flex * 0.39 + rest * (1 - gait),
+        (0.32 + speed * 0.258 + 0.21 * gallop) * gait * Math.sin(step) - flex * 0.39 + rest * (1 - gait),
         front ? 0.878 : 0.788,
         a.lying,
       )
@@ -240,6 +252,14 @@ class AnimalModel {
       0.056 * Math.sin(sway) * (1 - a.headDown) - a.headDown * (species === 'zebra' ? 1.901 : 2.009)
     head.rotation.x = 1.409 * a.headDown + 0.058 * Math.sin(sway * 0.77) * (1 - a.headDown)
     head.rotation.y = 0.157 * Math.sin(0.826 * sway)
+    if (a.predator) {
+      const focus = pursuing(a) ? gait : gallop
+      neck.rotation.x -= focus * (0.2 + body.rotation.x)
+      head.rotation.x += 0.13 * focus
+      head.rotation.y *= 1 - focus
+      neck.rotation.y *= 1 - focus
+      tail.rotation.z *= 1 - 0.7 * gallop
+    }
     if (a.action === 'sick' || a.action === 'recover') {
       const breath = Math.sin(a.phase)
       body.position.y += (0.012 + 0.014 * breath) * a.lying
