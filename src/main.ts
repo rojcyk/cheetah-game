@@ -3,6 +3,7 @@ import { Atmosphere } from './render/atmosphere.ts'
 import { Caves } from './game/dungeon.ts'
 import { Cavern } from './render/cavern.ts'
 import { DayClock } from './game/clock.ts'
+import type { Point } from './game/math.ts'
 import { Player } from './game/player.ts'
 import { ground } from './game/terrain.ts'
 import { Weather } from './game/weather.ts'
@@ -117,21 +118,23 @@ async function start() {
       const focus = player.focus
       const room = player.dungeon
       rider.update(player, cat.update(player, elapsed), elapsed, room ? 0 : weather.wind)
-      sky.update(clock.hour, view.camera, focus, weather)
+      sky.update(clock.hour, view.camera, focus, weather, elapsed)
       const target = rescues.update(room ?? wildlife, reducedMotion.matches)
+      let takeoff: Point | undefined
       if (room && cavern) {
         cavern.update(room, player, elapsed, sky.day * (1 - 0.6 * weather.rain), view.camera, target)
         film.render(cavern.scene, view.camera, undefined, elapsed, 0)
       } else {
         fauna.update(wildlife.animals, focus, elapsed)
         fieldHeart(wildlife, fauna, view.camera, target, wildlife.patient)
-        land.update(focus.x, focus.z, elapsed, weather)
+        takeoff = land.update(focus.x, focus.z, elapsed, weather, player, sky.day)
         water.update(focus, sky, elapsed, weather)
         atmosphere.update(player, sky.day, elapsed, dt, weather)
         film.render(scene, view.camera, sky, elapsed, reducedMotion.matches ? 0 : player.trailEffect)
       }
       if (!controls.paused)
         audio.update(player, sky.day, dt, {
+          takeoff,
           weather,
           animals: room?.animals ?? wildlife.animals,
           yaw: view.yaw,

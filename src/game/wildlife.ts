@@ -626,7 +626,7 @@ export class Wildlife {
         const remaining = distance(a, a.target)
         const arriving =
           moving &&
-          (remaining < 0.49 ||
+          (remaining < (a.action === 'return' ? 0.23 : 0.49) ||
             (walking && remaining < a.clearance + 1.6 && !hasSpace(a, a.target, neighbours)))
         if (arriving && a.action === 'return') {
           settleOnRocks(a)

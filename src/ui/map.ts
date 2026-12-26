@@ -4,6 +4,7 @@ import {
   cellKey,
   lakeDistance,
   moisture,
+  oldBaobab,
   region,
   seedAt,
   trailX,
@@ -27,6 +28,33 @@ const palette = [
   [171, 156, 88],
   [201, 162, 94],
 ] as const
+
+// Use the same ink as the ordinary map terrain. These are small drawings
+// on the paper, so they rotate and zoom with the rest of the landscape.
+function landmark(ctx: CanvasRenderingContext2D, p: Point, kind: 'baobab' | 'mesa' | 'spires') {
+  ctx.save()
+  ctx.translate(p.x, p.z)
+  const fill = (path: string, tint: string) => {
+    ctx.fillStyle = tint
+    ctx.fill(new Path2D(path))
+  }
+  if (kind === 'baobab') {
+    fill(
+      'M-3 6 Q-1 5 -1.6 0 L-6 -4 L-4 -4 L-1 -2 L-1 -5 L1 -5 L1 -2 L4 -4 L6 -4 L1.6 0 Q1 5 3 6 Z',
+      '#714225',
+    )
+    fill('M-8 -3 Q-8 -7 -3 -6 Q0 -10 4 -6 Q8 -7 8 -3 Q5 -1 2 -3 Q0 -2 -2 -3 Q-6 -1 -8 -3', '#575d2c')
+    fill('M-7 -4 Q-5 -7 -3 -5 Q0 -9 3 -5 Q6 -6 7 -4 L2 -4 L0 -5 Z', '#89923b')
+  } else if (kind === 'spires') {
+    fill('M-10 6 L-7 0 L-5 -5 L-3 -5 L-1 1 L2 -8 L4 -9 L7 0 L10 6 Z', '#73432e')
+    fill('M-10 6 L-5 -5 L-4 0 L-6 6 Z M-3 6 L2 -8 L4 -9 L2 0 L1 6 Z', '#ba7341')
+  } else {
+    fill('M-11 5 L-8 0 L-7 -6 L2 -6 L4 -3 L7 -3 L8 1 L11 5 Z', '#8f4429')
+    fill('M-11 5 L-8 0 L-7 -6 L-1 -6 L-2 0 L-5 5 Z M1 5 L4 -3 L6 -3 L5 5 Z', '#c16b39')
+    fill('M-7 -6 L2 -6 L3 -4 L-7 -4 Z M-8 0 L-2 0 L-3 1 L-9 1 Z', '#e3a766')
+  }
+  ctx.restore()
+}
 
 function paper(ix: number, iz: number, map: HTMLCanvasElement, image: ImageData) {
   const area = region(ix, iz)
@@ -79,8 +107,9 @@ function paper(ix: number, iz: number, map: HTMLCanvasElement, image: ImageData)
     ctx.strokeStyle = '#ffdc8a'
     ctx.stroke()
   }
-  if (area.kopje) {
-    const k = area.kopje
+  const k = area.kopje
+  if (k && (k.style === 'mesa' || k.style === 'spires')) landmark(ctx, k, k.style)
+  else if (k) {
     for (let i = 0; i < 9; i++) {
       const x = k.x + (rand() - 0.5) * k.r * 1.6,
         z = k.z + (rand() - 0.5) * k.r * 1.6
@@ -99,6 +128,10 @@ function paper(ix: number, iz: number, map: HTMLCanvasElement, image: ImageData)
     }
   }
   for (const tree of area.trees) {
+    if (oldBaobab(tree)) {
+      landmark(ctx, tree, 'baobab')
+      continue
+    }
     for (let i = 0; i < 6; i++) {
       const x = tree.x + (rand() - 0.5) * 3,
         z = tree.z + (rand() - 0.5) * 3

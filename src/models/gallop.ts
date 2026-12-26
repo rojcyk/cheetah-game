@@ -9,8 +9,8 @@ interface SpinePoint {
   pitch: number
 }
 
-export function sampleGait(phase: number, speed: number, lift: number) {
-  const leap = smooth(0, 0.55, lift)
+export function sampleGait(phase: number, speed: number, lift: number, slope = 0) {
+  const leap = smooth(0, 0.36, lift)
   const moving = smooth(0, 1.6, speed) * (1 - leap)
   const gallop = smooth(5.2, 11.5, speed)
   const sprint = moving * gallop
@@ -43,7 +43,14 @@ export function sampleGait(phase: number, speed: number, lift: number) {
       pitch: -0.36 * extension - 0.11 * load,
     },
   }
-  return { phase, leap, sprint, extension, load, bounce, trot, spine }
+  const arc = leap * slope
+  spine.neck.y += 0.24 * arc
+  spine.shoulders.y += 0.135 * arc
+  spine.pelvis.y -= 0.125 * arc
+  spine.back.pitch += 0.26 * arc
+  spine.neck.z -= 0.078 * leap
+  spine.pelvis.z += 0.064 * leap
+  return { phase, leap, slope, sprint, extension, load, bounce, trot, spine }
 }
 
 export type Gait = ReturnType<typeof sampleGait>
@@ -68,5 +75,16 @@ export function pawTarget(gait: Gait, front: boolean, side: number) {
   const pitch = -0.82 * tuck - sprint * airborne * clamp(travel * 1.33 + recovery, -0.93, 1.57)
   // The hind paws travel outside the forelegs as the spine folds.
   const width = 0.158 + sprint * gathered * (front ? -0.036 : 0.098)
-  return { reach, height, pitch, x: side * width }
+  // Hind paws finish pushing off as the front pair fold. Reach for the
+  // landing with the forepaws first, leaving a small lead between sides.
+  const { leap, slope } = gait
+  const landing = smooth(0.34, -0.75, slope + 0.05 * side)
+  const flightReach = front ? mix(0.11, -0.42, landing) : mix(0.55, -0.16, landing)
+  const flightHeight = front ? mix(0.46, 0.04, landing) : mix(0.17, 0.42, landing)
+  return {
+    reach: mix(reach, flightReach + side * 0.044, leap),
+    height: mix(height, flightHeight + (1 - slope * slope) * 0.085, leap),
+    pitch: mix(pitch, front ? mix(-1.25, 0.18, landing) : -0.82, leap),
+    x: side * width,
+  }
 }

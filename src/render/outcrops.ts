@@ -1,6 +1,6 @@
 import { Color } from 'three'
 import { mix } from '../game/math.ts'
-import { stoneY, type Kopje } from '../game/rocks.ts'
+import { stoneY, type Kopje, type RockStyle } from '../game/rocks.ts'
 import { Forms, matte, shade, type Vec } from '../models/forms.ts'
 
 // Patchy mineral staining at two different scales. Coordinates stay
@@ -47,14 +47,25 @@ function between(a: Vec, b: Vec, t: number): Vec {
   return [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)]
 }
 
+const palettes: Record<RockStyle, [number, number, number]> = {
+  granite: [0x877473, 0xb17b58, 0xddb68a],
+  terraces: [0xa55137, 0xc37845, 0xf6c48a],
+  ridge: [0x604e54, 0x806058, 0xcb9b79],
+  domes: [0x827879, 0xad9890, 0xf7d6a8],
+  tor: [0x925141, 0xa96a56, 0xd99966],
+  mesa: [0xad442c, 0xcf6940, 0xffd697],
+  spires: [0x574557, 0x855446, 0xffbb78],
+}
+
 // Exposed granite bleaches on top. Rust-coloured faces darken close to
 // the earth and where the stone splits along the joint planes.
 export function outcropMesh(k: Kopje, ox: number, oz: number, rand: () => number) {
   const mesh = new Forms()
-  const granite = new Color(0x877473).lerp(new Color(0xb17b58), rand())
+  const [base, vein, bleached] = palettes[k.style]
+  const granite = new Color(base).lerp(new Color(vein), rand())
   for (const stone of k.rocks) {
     const tint = shade(granite, 0.79 + rand() * 0.32)
-    const cap = tint.clone().lerp(new Color(0xddb68a), 0.38 + rand() * 0.18)
+    const cap = tint.clone().lerp(new Color(bleached), 0.38 + rand() * 0.18)
     const foot = tint.clone().lerp(new Color(0x493342), 0.67)
     const rings = stone.profile.map(([radius, h]) =>
       stone.rim.map((p): Vec => {
@@ -63,7 +74,23 @@ export function outcropMesh(k: Kopje, ox: number, oz: number, rand: () => number
         return [x - ox, stoneY(stone, x, z, h), z - oz]
       }),
     )
-    const colors = [cap, shade(cap, 0.93), tint, shade(tint, 0.78), foot]
+    const colors =
+      k.style === 'mesa'
+        ? [
+            cap,
+            shade(cap, 0.94),
+            shade(tint, 1.2),
+            shade(tint, 0.65),
+            shade(cap, 0.87),
+            tint,
+            shade(tint, 0.82),
+            shade(tint, 0.66),
+            shade(tint, 1.08),
+            foot,
+          ]
+        : k.style === 'spires'
+          ? [cap, shade(cap, 0.95), shade(tint, 1.29), tint, shade(tint, 0.67), shade(tint, 0.91), foot]
+          : [cap, shade(cap, 0.93), tint, shade(tint, 0.78), foot]
     for (let i = 0; i < stone.rim.length; i++) {
       const j = (i + 1) % stone.rim.length
       const value = 0.91 + rand() * 0.16

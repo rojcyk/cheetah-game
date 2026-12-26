@@ -1,5 +1,13 @@
 import { clamp, damp, distance, smooth, turn, type Point } from './math.ts'
-import { animalStep, course, hasSpace, offRocks, pathClearance, skirtRocks } from './navigation.ts'
+import {
+  animalStep,
+  course,
+  freeTravel,
+  hasSpace,
+  offRocks,
+  pathClearance,
+  skirtRocks,
+} from './navigation.ts'
 import type { Actor } from './player.ts'
 import { clearTrunks, confine } from './terrain.ts'
 import type { Animal } from './wildlife.ts'
@@ -21,10 +29,14 @@ export class Companion {
     const a = this.animal
     const sin = Math.sin(focus.yaw),
       cos = Math.cos(focus.yaw)
-    const offset = this.side * (a.clearance + 1.53)
+    // Drop behind when the rider has to slide around a trunk or cave.
+    // Holding the usual shoulder position can block the only way past.
+    const narrow = freeTravel(focus, focus.yaw, 2.8, []) < 2.8
+    const offset = this.side * (narrow ? 0.62 : a.clearance + 1.53)
+    const behind = narrow ? a.clearance + focus.clearance + 1.24 : 0.36
     const last = this.trail.at(-1)
-    const x = focus.x + offset * cos + sin * 0.36,
-      z = focus.z - offset * sin + cos * 0.36
+    const x = focus.x + offset * cos + sin * behind,
+      z = focus.z - offset * sin + cos * behind
     if (a.lying > 0) return
     if (!last || Math.hypot(x - last.x, z - last.z) > 0.68) {
       const p = { x, z }
@@ -56,7 +68,7 @@ export class Companion {
       trail.shift()
     const target = trail[0]!
     const d = distance(a, target)
-    const waiting = focus.speed < 0.25 && gap < 4.2
+    const waiting = focus.speed < 0.25 && gap < 4.2 && (!narrow || d < 0.75)
     const catchUp = (d - 0.65) * 2.9 + (trail.length - 1) * 1.4
     const desired = waiting ? 0 : clamp(focus.speed + catchUp, 0, 20)
     const pace = damp(a.speed, desired, 7, dt)

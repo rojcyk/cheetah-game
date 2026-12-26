@@ -4,6 +4,7 @@ import * as T from 'three'
 import { Player } from '../src/game/player.ts'
 import { TAU } from '../src/game/math.ts'
 import { Cheetah } from '../src/models/cheetah.ts'
+import { Gestures } from '../src/models/gestures.ts'
 import { Rider } from '../src/models/rider.ts'
 import { pawTarget, sampleGait } from '../src/models/gallop.ts'
 
@@ -36,6 +37,60 @@ test('sprint blends away for a trot or jump', () => {
     assert.equal(gait.spine.back.pitch, 0)
     assert.equal(gait.spine.back.y, 0)
   }
+})
+
+test('a jump tucks the forelegs on takeoff, reaches on descent and cushions touchdown', () => {
+  const p = new Player()
+  const input = { forward: 0, right: 0, mount: false, jump: true, sprint: false }
+  const poses = []
+  for (let i = 0; i < 80; i++) {
+    p.update(1 / 60, input)
+    input.jump = false
+    const gait = sampleGait(p.cat.stride, p.cat.speed, p.lift, p.jumpSlope)
+    poses.push({
+      fore: pawTarget(gait, true, 1),
+      hind: pawTarget(gait, false, 1),
+      pitch: gait.spine.back.pitch,
+      landing: p.landing,
+    })
+  }
+  const up = poses[5]!,
+    down = poses[40]!
+  assert.ok(up.pitch > 0 && down.pitch < 0)
+  assert.ok(up.fore.height > up.hind.height && down.fore.height < down.hind.height)
+  assert.ok(down.fore.reach < up.fore.reach - 0.35)
+  assert.ok(poses.some((pose) => pose.landing > 0.95))
+  assert.equal(p.landing, 0)
+})
+
+test('quiet time brings all four gestures, with hugs only in the saddle and no gestures in deep water', () => {
+  const p = new Player()
+  function watch(mounted: boolean, depth: number) {
+    p.mounted = mounted
+    const g = new Gestures()
+    const seen = new Set<string>()
+    for (let i = 0; i < 1100; i++) {
+      g.update(p, i / 10, depth)
+      const active = (['hug', 'yawn', 'groom', 'stretch'] as const).filter((key) => g[key] > 0.9)
+      assert.ok(active.length <= 1)
+      if (active[0]) seen.add(active[0])
+    }
+    return seen
+  }
+  assert.deepEqual(watch(true, 0), new Set(['hug', 'yawn', 'groom', 'stretch']))
+  assert.deepEqual(watch(false, 0), new Set(['yawn', 'groom', 'stretch']))
+  assert.equal(watch(true, 0.8).size, 0)
+})
+
+test('moving out of a hug releases the rider without delaying movement', () => {
+  const p = new Player(),
+    cat = new Cheetah()
+  cat.update(p, 7)
+  assert.equal(cat.update(p, 8.5).hug, 1)
+  p.update(1 / 60, { forward: 1, right: 0, jump: false, mount: false, sprint: false })
+  assert.ok(p.cat.speed > 0)
+  cat.update(p, 8.52)
+  assert.equal(cat.update(p, 8.73).hug, 0)
 })
 
 test('rider follows the moving saddle and stays connected through a banked stride', () => {

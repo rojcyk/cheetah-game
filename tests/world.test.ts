@@ -8,6 +8,9 @@ import {
   cell,
   ground,
   lakeDistance,
+  oldBaobab,
+  trailDistance,
+  soil,
   region,
   trailX,
   move,
@@ -32,14 +35,45 @@ test('terrain, herds and landmarks regenerate in either hemisphere after cache e
 })
 
 test('height is continuous at region and basin boundaries including negative coordinates', () => {
-  const near = 1e-5
+  // Basin lines can run through steep spires. Keep the height tolerance
+  // fixed and probe close enough that a continuous cliff also passes.
+  const near = 1e-6
   for (let i = -16; i <= 16; i++)
     for (let j = -150; j <= 150; j += 3) {
       for (const boundary of [(i + 0.5) * REGION, (i + 0.5) * REGION * 2]) {
+        assert.ok(Math.abs(soil(boundary - 1e-5, j) - soil(boundary + 1e-5, j)) < 0.0001)
+        assert.ok(Math.abs(soil(j, boundary - 1e-5) - soil(j, boundary + 1e-5)) < 0.0001)
         assert.ok(Math.abs(ground(boundary - near, j) - ground(boundary + near, j)) < 0.0001)
         assert.ok(Math.abs(ground(j, boundary - near) - ground(j, boundary + near)) < 0.0001)
       }
     }
+})
+
+test('natural landmarks stand on dry ground, clear of trails and cell seams', () => {
+  assert.equal(region(1, 0).kopje?.style, 'spires')
+  assert.equal(region(-1, -1).kopje?.style, 'mesa')
+  assert.ok(region(0, -1).trees.some(oldBaobab))
+  const seen = { mesa: 0, spires: 0, elder: 0 }
+  for (let ix = -14; ix <= 14; ix++)
+    for (let iz = -14; iz <= 14; iz++) {
+      const area = region(ix, iz),
+        hill = area.kopje,
+        tree = area.trees.find(oldBaobab)
+      if (hill && (hill.style === 'mesa' || hill.style === 'spires')) {
+        seen[hill.style]++
+        assert.ok(hill.h > 12 && hill.r > 11 && !area.cave)
+        assert.ok(Math.abs(hill.x - area.x) + hill.footprint < REGION / 2)
+        assert.ok(Math.abs(hill.z - area.z) + hill.footprint < REGION / 2)
+        assert.ok(lakeDistance(hill.x, hill.z) > 2.35 && trailDistance(hill.x, hill.z) > hill.r)
+      }
+      if (tree) {
+        seen.elder++
+        assert.ok(trunkRadius(tree) > 3 && !area.cave && !hill)
+        assert.ok(trailDistance(tree.x, tree.z) > trunkRadius(tree) + 2)
+        assert.ok(lakeDistance(tree.x, tree.z) > 2)
+      }
+    }
+  for (const count of Object.values(seen)) assert.ok(count > 2 && count < 80)
 })
 
 test('trails can be followed far outside the original clearing in every direction', () => {

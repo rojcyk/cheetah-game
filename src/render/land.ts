@@ -1,10 +1,13 @@
 import * as T from 'three'
 import type { Weather } from '../game/weather.ts'
+import type { Player } from '../game/player.ts'
 import { TorchFire } from './fire.ts'
+import { Meadow, MeadowLife } from './meadow.ts'
 import { addCaveMouth } from './caveMouth.ts'
 import { makeTrees } from './trees.ts'
+import { Canopy, CanopyDrips } from './canopyDrips.ts'
 import { outcropMesh, graniteMaterial } from './outcrops.ts'
-import { clamp, randomSeed, smooth, TAU } from '../game/math.ts'
+import { clamp, damp, randomSeed, smooth, TAU } from '../game/math.ts'
 import {
   cell,
   moisture,
@@ -120,6 +123,7 @@ function landscape(scene: T.Scene, fire: TorchFire) {
   const shapes = makeTrees()
   const planes: T.PlaneGeometry[] = []
   const matrix = new T.Matrix4()
+  const tip = new T.Vector3()
   const distant = faded(graniteMaterial(), range.landscape)
   const shadows = shadowFade(range.landscape)
   const canopy = sway(faded(matte, range.landscape))
@@ -131,7 +135,8 @@ function landscape(scene: T.Scene, fire: TorchFire) {
       const group = new T.Group()
       group.position.set(area.x, 0, area.z)
       group.add(surface(area, planes.pop() ?? terrainPlane()))
-      shapes.forEach(({ shape, variant, kind }) => {
+      const canopyTips = new Canopy()
+      shapes.forEach(({ shape, variant, kind, tips }) => {
         const instances = area.trees.filter((tree) => tree.kind === kind && tree.variant === variant)
         if (!instances.length) return
         const mesh = new T.InstancedMesh(shape, canopy, instances.length)
@@ -140,6 +145,10 @@ function landscape(scene: T.Scene, fire: TorchFire) {
           matrix.makeRotationY(p.seed).scale(new T.Vector3().setScalar(p.size))
           matrix.setPosition(p.x - area.x, ground(p.x, p.z), p.z - area.z)
           mesh.setMatrixAt(index, matrix)
+          for (const leaf of tips) {
+            tip.fromArray(leaf).applyMatrix4(matrix)
+            canopyTips.add(tip.x + area.x, tip.y, tip.z + area.z)
+          }
         })
         mesh.castShadow = mesh.receiveShadow = true
         mesh.computeBoundingBox()
@@ -152,7 +161,7 @@ function landscape(scene: T.Scene, fire: TorchFire) {
         boulders.build(group, distant).customDepthMaterial = shadows
       }
       scene.add(group)
-      return { group, torches, caveId: area.cave?.id }
+      return { group, torches, caveId: area.cave?.id, canopy: canopyTips }
     },
     ({ group, torches }) => {
       for (const torch of torches) fire.remove(torch)
@@ -229,11 +238,15 @@ function tuftGeometry(seed: number) {
   return geometry
 }
 const wind = { value: new T.Vector2() }
+const pawPath = { value: new T.Vector4() }
+const pressure = { value: 0 }
 const straw = matte.clone()
 straw.onBeforeCompile = (shader) => {
   shader.uniforms.wind = wind
+  shader.uniforms.pawPath = pawPath
+  shader.uniforms.pressure = pressure
   shader.vertexShader =
-    'uniform vec2 wind;\n' +
+    'uniform vec2 wind; uniform vec4 pawPath; uniform float pressure;\n' +
     shader.vertexShader.replace(
       '#include <begin_vertex>',
       `
@@ -244,6 +257,17 @@ straw.onBeforeCompile = (shader) => {
     mat2 orientation=mat2(normalize(instanceMatrix[0].xz),normalize(instanceMatrix[2].xz));
     transformed.xz+=vec2(bend,-.28*bend)*orientation*max(0.,position.y);
     transformed.y*=1.-min(.41,bend*bend*.25);
+    // Part the tips on either side of the swept trail. The roots stay put.
+    vec2 delta=loc.xz-pawPath.xy;
+    if(pressure>.001 && dot(delta,delta)<64.){
+      vec2 trail=pawPath.zw-pawPath.xy;
+      float age=clamp(dot(delta,trail)/max(.001,dot(trail,trail)),0.,1.);
+      vec2 away=delta-age*trail;
+      float crush=pressure*(1.-smoothstep(.19,1.04,length(away)))*(1.-.78*age);
+      vec2 push=away*inversesqrt(dot(away,away)+.035)-trail*.085;
+      transformed.xz+=push*orientation*crush*max(0.,position.y)*1.12;
+      transformed.y*=1.-.73*crush;
+    }
 
   `,
     )
@@ -322,6 +346,7 @@ class Patch extends T.InstancedMesh {
 }
 
 class Field {
+  readonly meadow = new Meadow()
   readonly root = new T.Group()
   private grass = new Patch(tuft, 1270)
   private flowers = new Patch(flower, 320)
@@ -334,6 +359,7 @@ class Field {
     scene.add(this.root)
   }
   fill(ix: number, iz: number) {
+    this.meadow.reset(ix, iz, fieldSize)
     const rand = randomSeed(seedAt(ix, iz, 71))
     const ox = ix * fieldSize,
       oz = iz * fieldSize
@@ -377,6 +403,7 @@ class Field {
         this.plants.plant(m)
       }
       if (rand() < 0.016 && h > 0.26) {
+        this.meadow.flower(x + 0.36, y + 0.41, z + 0.36)
         const colour = rand() < 0.63 ? gold : coral
         for (let j = 0; j < 8; j++) {
           const bx = x - ox + rand() * 0.74,
@@ -400,11 +427,16 @@ class Field {
 }
 
 export class Land {
+  private readonly drips: CanopyDrips
+  private readonly meadow: MeadowLife
+  private lastTime = 0
   private terrain: ReturnType<typeof landscape>
   private fire: TorchFire
   private fields: Grid<Field>
   private readonly cleared: ReadonlySet<string>
   constructor(scene: T.Scene, cleared: ReadonlySet<string> = new Set()) {
+    this.drips = new CanopyDrips(scene)
+    this.meadow = new MeadowLife(scene)
     this.cleared = cleared
     this.fire = new TorchFire(scene, false)
     this.terrain = landscape(scene, this.fire)
@@ -422,12 +454,24 @@ export class Land {
       },
     )
   }
-  update(x: number, z: number, t: number, weather: Weather) {
+  update(x: number, z: number, t: number, weather: Weather, player?: Player, day = 1) {
+    const dt = Math.min(0.1, t - this.lastTime)
+    this.lastTime = t
+    if (player) {
+      const { cat, lift } = player
+      const path = pawPath.value
+      if (Math.hypot(cat.x - path.x, cat.z - path.y) > 4 || lift > 0.38) path.set(cat.x, cat.z, cat.x, cat.z)
+      path.set(cat.x, cat.z, damp(path.z, cat.x, 3.8, dt), damp(path.w, cat.z, 3.8, dt))
+      const strength = smooth(0.1, 4, cat.speed) * smooth(0.43, 0, lift)
+      pressure.value = damp(pressure.value, strength, strength > pressure.value ? 20 : 7, dt)
+    } else pressure.value = 0
     streamOrigin.value.set(x, z)
     wind.value.set(t * 0.7 + weather.flow * 1.63, weather.wind)
     dampSoil.color.setRGB(1 - weather.wet * 0.36, 1 - weather.wet * 0.24, 1 - weather.wet * 0.11)
     this.terrain.update(cell(x), cell(z), 1)
+    this.drips.update(this.terrain.values(), x, z, t, day, weather)
     this.fields.update(cell(x, fieldSize), cell(z, fieldSize), 1)
+    const takeoff = player && this.meadow.update(this.fields.values(), player, t, day, weather)
     for (const { group: tile, torches, caveId } of this.terrain.values()) {
       if (caveId && torches.length && this.cleared.has(caveId)) {
         for (const torch of torches) this.fire.remove(torch)
@@ -460,5 +504,6 @@ export class Land {
         range.groundCover[1] + 2,
       )
     }
+    return takeoff
   }
 }

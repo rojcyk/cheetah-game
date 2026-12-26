@@ -187,18 +187,18 @@ const direction = new T.Vector3(),
   wrist = new T.Vector3()
 const rotation = new T.Quaternion(),
   inverse = new T.Quaternion()
-function holdPommel(arm: ReturnType<typeof limb>, upper: T.Group, rise: number, seat: number) {
+function holdPommel(arm: ReturnType<typeof limb>, upper: T.Group, rise: number, seat: number, hug: number) {
   const { shoulder, elbow, side, hand } = arm
   inverse.copy(upper.quaternion).invert()
   grip
-    .set(side * 0.042, 0.12 - rise, -0.274)
+    .set(side * mix(0.042, 0.144, hug), 0.12 - rise - 0.265 * hug, -0.274 - 0.343 * hug)
     .applyQuaternion(inverse)
     .sub(shoulder.position)
   const length = Math.min(grip.length(), elbow.position.length() + hand.length() - 0.001)
   grip.normalize()
   const along = (length * length + elbow.position.lengthSq() - hand.lengthSq()) / (2 * length)
   const out = Math.sqrt(Math.max(0, elbow.position.lengthSq() - along * along))
-  pole.set(side * 0.56, -1, 0.55)
+  pole.set(side * (0.56 + hug), -1, 0.55)
   pole.addScaledVector(grip, -pole.dot(grip)).normalize().multiplyScalar(out).addScaledVector(grip, along)
   rotation.setFromUnitVectors(wrist.copy(elbow.position).normalize(), direction.copy(pole).normalize())
   shoulder.quaternion.slerp(rotation, seat)
@@ -251,16 +251,27 @@ export class Rider {
     const sprint = saddle.sprint * seat
     // Rise out of the seat as the back flattens. Bend into the saddle as it
     // arches, countering most of its pitch through the waist and neck.
-    const rise = 0.046 * (sprint + extension) - 0.009 * load
+    const hug = saddle.hug * seat
+    const leap = seat * smooth(0, 0.65, player.lift)
+    const rise = 0.046 * (sprint + extension) - 0.009 * load + 0.065 * leap + 0.035 * player.landing
     this.root.position.set(pose.x, pose.y, pose.z)
     this.root.rotation.y = pose.yaw
     this.body.rotation.set(pitch, 0, saddle.roll * seat)
     const hipHeight = mix(0.574 + 0.033 * Math.abs(Math.sin(girl.stride)) * walking, 0.048, seat) + rise
     this.body.position.set(0, hipHeight, 0).applyQuaternion(this.body.quaternion)
     const lean = -0.105 * seat - 0.24 * running - 0.145 * sprint + 0.084 * extension
-    this.upper.rotation.x = lean - 0.7 * pitch - 0.03 * load + 0.018 * Math.sin(t * 2.7)
-    this.face.head.rotation.y = (-0.24 * Math.sin(t * 0.84) - 0.12) * (1 - running)
-    this.face.head.rotation.x = 0.18 * running + 0.22 * sprint - 0.27 * pitch - 0.065 * extension
+    this.upper.rotation.x =
+      lean -
+      0.7 * pitch -
+      0.03 * load +
+      0.018 * Math.sin(t * 2.7) -
+      1.14 * hug -
+      leap * (0.19 + player.jumpSlope * 0.14) -
+      0.16 * player.landing
+    this.upper.rotation.z = -0.16 * hug
+    this.face.head.rotation.y = (-0.24 * Math.sin(t * 0.84) - 0.12) * (1 - running) * (1 - hug) + 0.56 * hug
+    this.face.head.rotation.x =
+      0.18 * running + 0.22 * sprint - 0.27 * pitch - 0.065 * extension + 0.52 * hug + leap * 0.15
     this.face.hair.update(
       t,
       pose.yaw + this.face.head.rotation.y,
@@ -275,7 +286,7 @@ export class Rider {
       const stride = walking * Math.sin(girl.stride) * side
       shoulder.rotation.set(-stride * 0.52, 0, side * 0.13)
       elbow.rotation.set(0.14, 0, 0)
-      if (seat > 0) holdPommel(arm, this.upper, rise, seat)
+      if (seat > 0) holdPommel(arm, this.upper, rise, seat, hug)
       hip.rotation.order = 'ZXY'
       hip.rotation.z = side * (seat * 1.15 - rise * 2.18)
       hip.rotation.x = mix(stride * 0.66, 0.6, seat) - rise * 1.06 - 0.055 * load

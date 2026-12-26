@@ -1,5 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { Vector3 } from 'three'
+import { Cheetah } from '../src/models/cheetah.ts'
 import { distance } from '../src/game/math.ts'
 import { Player } from '../src/game/player.ts'
 import {
@@ -12,6 +14,7 @@ import {
   ground,
   soil,
   trunkRadius,
+  waterDepth,
 } from '../src/game/terrain.ts'
 import { populate, Wildlife } from '../src/game/wildlife.ts'
 
@@ -175,14 +178,23 @@ test('a sprint clears a stationary animal without pushing it', () => {
   assert.equal(elephant.z, 20)
 })
 
-test('the rider skirts a curved bank without entering deep water', () => {
+test('the rider runs through the lake, keeps her mount’s head clear and exits on the far bank', () => {
   const p = new Player()
+  const cat = new Cheetah(),
+    head = cat.root.getObjectByName('head')!
+  const lake = localLake(-11, -2)!
   Object.assign(p.cat, { x: -11, z: -2, yaw: 0 })
-  for (let i = 0; i < 120; i++) {
+  let deepest = 0
+  for (let i = 0; i < 149; i++) {
     p.update(dt, sprint)
-    assert.ok(lakeDistance(p.cat.x, p.cat.z) >= 0.937)
+    cat.update(p, i * dt)
+    const muzzle = head.localToWorld(new Vector3(0, -0.08, -0.31))
+    if (waterDepth(muzzle.x, muzzle.z) > 0) assert.ok(muzzle.y > lake.level + 0.08)
+    deepest = Math.max(deepest, waterDepth(p.cat.x, p.cat.z))
   }
-  assert.ok(p.cat.z < -18 && p.cat.speed > 5)
+  assert.ok(deepest > 0.8 && deepest < 1)
+  assert.ok(p.cat.z < -31 && p.cat.speed > 5)
+  assert.equal(waterDepth(p.cat.x, p.cat.z), 0)
 })
 
 test('the girl and cheetah can cross the whole kopje without jumping', () => {

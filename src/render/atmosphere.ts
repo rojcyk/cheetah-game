@@ -3,7 +3,8 @@ import { mix, randomSeed, smooth, TAU } from '../game/math.ts'
 import type { Weather } from '../game/weather.ts'
 import { Precipitation } from './precipitation.ts'
 import type { Player } from '../game/player.ts'
-import { ground } from '../game/terrain.ts'
+import { ground, waterDepth } from '../game/terrain.ts'
+import { Splashes } from './splashes.ts'
 import { Forms, joint } from '../models/forms.ts'
 
 function bird(scene: T.Scene, plumage: T.Material) {
@@ -32,6 +33,7 @@ interface Puff {
 
 export class Atmosphere {
   private rain: Precipitation
+  private readonly splashes: Splashes
   private plumage = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, transparent: true })
   private flock: ReturnType<typeof bird>[]
   private readonly random = randomSeed(534)
@@ -44,6 +46,7 @@ export class Atmosphere {
   private lastLift = 0
   private kicked = 0
   constructor(scene: T.Scene) {
+    this.splashes = new Splashes(scene)
     this.rain = new Precipitation(scene)
     this.flock = Array.from({ length: 9 }, () => bird(scene, this.plumage))
     const g = new T.BufferGeometry()
@@ -81,6 +84,7 @@ export class Atmosphere {
   }
   update(player: Player, day: number, t: number, dt: number, weather: Weather) {
     this.sunlight.value = day
+    this.splashes.update(player, t, day)
     const a = player.focus
     this.rain.update(weather, a, day, t, dt)
     this.plumage.opacity =
@@ -118,7 +122,8 @@ export class Atmosphere {
     this.kicked += a.speed * dt
     const landed = this.lastLift > 0 && player.lift === 0
     this.lastLift = player.lift
-    if (landed || (player.lift === 0 && this.kicked > 0.39)) {
+    if (waterDepth(a.x, a.z) > 0) this.kicked = 0
+    else if (landed || (player.lift === 0 && this.kicked > 0.39)) {
       this.kicked = 0
       for (let j = 0; j < (landed ? 13 : 2); j++) {
         const theta = this.random() * TAU

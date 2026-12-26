@@ -79,6 +79,8 @@ export function restingView(a: Animal): Point {
 }
 
 export function settleOnRocks(a: Animal) {
+  // Brake at the lip of a narrow shelf before folding the legs.
+  a.speed = Math.min(a.speed, 0.42)
   a.action = 'rest'
   a.target = restingView(a)
   a.timer = Math.max(15, a.herd.huntCooldown ?? 0)

@@ -8,6 +8,7 @@ const skyShader = `
   uniform vec3 zenith, horizon, sun;
   uniform float flow, day, warmth, cover, flash;
   uniform vec2 strike;
+  uniform vec4 meteor;
   float hash(vec2 p) {
     vec3 v=fract(p.xyx*vec3(.1031,.103,.0973));
     v+=dot(v,v.yzx+33.33);
@@ -34,9 +35,44 @@ const skyShader = `
     vec3 glow=mix(vec3(.28,.52,1.),vec3(1.,.51,.14),day);
     sky+=glow*halo*mix(.17,.95,day);
     sky+=glow*exp(-d*17.)*mix(.38,1.45,day);
-    vec2 st=vec2(atan(dir.x,dir.z),asin(dir.y))*294.;
-    float star=smoothstep(.991,1.,hash(floor(st)))*(1.-smoothstep(.0,.32,length(fract(st)-.5)));
-    sky+=vec3(.92,1.,1.4)*star*(1.-day)*smoothstep(.03,.37,h);
+    if(day<.99 && h>.01){
+      // A fixed band on the celestial sphere. Project through the band
+      // instead of scrolling a texture with the camera or the cloud layer.
+      vec3 pole=normalize(vec3(-.27,.95,.18));
+      vec3 axis=normalize(cross(pole,vec3(0.,0.,1.)));
+      vec2 uvGalaxy=vec2(dot(dir,axis),dot(dir,cross(pole,axis)));
+      float lat=dot(dir,pole);
+      vec2 dustUV=uvGalaxy*7.+vec2(4.,lat*11.);
+      float dust=clouds(dustUV);
+      float swirls=clouds(dustUV*3.1+vec2(4.,dust));
+      float arc=lat+.14*(dust-.48)+.043*(swirls-.5);
+      float band=exp(-abs(arc)*15.);
+      float lane=1.-.88*exp(-abs(arc+.015+.048*(swirls-.5))*71.);
+      float light=band*lane*(.16+.84*smoothstep(.25,.76,dust*.51+swirls*.49));
+      vec3 galaxy=mix(vec3(.145,.16,.53),vec3(.49,.26,.38),smoothstep(.28,.7,dust))*light;
+      galaxy+=vec3(.12,.18,.28)*exp(-abs(arc)*6.)*swirls*.6;
+      vec2 st=vec2(atan(dir.x,dir.z),asin(dir.y))*234.;
+      vec2 cell=floor(st);
+      float seed=hash(cell);
+      vec2 center=.2+.6*vec2(hash(cell+17.),hash(cell-5.));
+      float brightness=smoothstep(.985-.026*band,1.,seed);
+      float point=length(fract(st)-center);
+      vec3 stars=mix(vec3(.62,.85,1.35),vec3(1.31,1.15,.85),hash(cell+2.));
+      stars*=brightness*(1.-smoothstep(.015,.16+.15*brightness,point));
+      galaxy+=light*vec3(.4,.55,.86)*smoothstep(.84,1.,hash(floor(st*3.)));
+      // Keep the diffuse Milky Way faint independently of individual stars.
+      sky+=(galaxy*.24+stars)*(1.-day)*smoothstep(.02,.23,h);
+      if(meteor.z>0. && meteor.z<1. && dot(dir.xz,meteor.xy)>.72){
+        float side=dot(dir.xz,vec2(-meteor.y,meteor.x))*meteor.w;
+        float along=meteor.z*.66-.33-side;
+        float offLine=abs(h-(.25-.36*side));
+        float tail=smoothstep(-.003,.002,along)*(1.-smoothstep(.0,.21,along));
+        float core=exp(-300.*length(vec2(along,offLine)));
+        float glow=exp(-62.*length(vec2(along,offLine)));
+        float pulse=smoothstep(0.,.16,meteor.z)*(1.-smoothstep(.68,1.,meteor.z));
+        sky+=vec3(.62,.87,1.34)*pulse*(3.5*core+.36*glow+tail*(1.9*exp(-690.*offLine)+.16*exp(-128.*offLine)));
+      }
+    }
     sky+=mix(vec3(1.7,2.,3.),vec3(6.,4.7,2.4),day)*(1.-smoothstep(.023,.0245,d));
     vec2 uv=dir.xz/(h+.09)*vec2(1.29,1.92)+vec2(-flow*.097,2.+flow*.023);
     sky=mix(sky,mix(horizon,zenith,smoothstep(.03,.48,h)),smoothstep(.1,.77,cover));
@@ -122,6 +158,10 @@ export class Sky {
   sunVisibility = 1
   private readonly reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   private strike = new T.Vector2()
+  private meteor = new T.Vector4(0, 0, -1, 1)
+  private nextMeteor = 0
+  private lastMeteor = -10
+  private random = randomSeed(881)
   private sunLight = new T.DirectionalLight()
   private fill = new T.HemisphereLight()
   private bounce = new T.DirectionalLight()
@@ -141,6 +181,7 @@ export class Sky {
         cover: { value: 0 },
         flash: { value: 0 },
         strike: { value: this.strike },
+        meteor: { value: this.meteor },
       },
       vertexShader: `varying vec3 ray;
       void main(){ ray=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
@@ -163,7 +204,7 @@ export class Sky {
     this.bounce.position.set(1, 1.7, 1.87)
     scene.add(this.sky, ...this.ridges, this.fill, key, key.target, this.bounce)
   }
-  update(hour: number, camera: T.Camera, focus: Point, weather: Weather) {
+  update(hour: number, camera: T.Camera, focus: Point, weather: Weather, elapsed: number) {
     const angle = ((hour - 6.15) * TAU) / 24
     const elevation = Math.sin(angle)
     const day = (this.day = smooth(-0.24, 0.052, elevation))
@@ -177,6 +218,19 @@ export class Sky {
     u.day!.value = day
     u.warmth!.value = warm
     const { cover, dust } = weather
+    if (day > 0.1 || cover > 0.42 || this.reduceMotion.matches) {
+      this.meteor.z = -1
+      this.nextMeteor = elapsed + 4
+    } else {
+      if (elapsed >= this.nextMeteor) {
+        const look = camera.getWorldDirection(new T.Vector3())
+        const bearing = Math.atan2(look.z, look.x) + (this.random() - 0.5) * 0.39
+        this.meteor.set(Math.cos(bearing), Math.sin(bearing), 0, this.random() < 0.5 ? -1 : 1)
+        this.lastMeteor = elapsed
+        this.nextMeteor = elapsed + 12 + this.random() * 20
+      }
+      this.meteor.z = (elapsed - this.lastMeteor) / 1.08
+    }
     const flash = this.reduceMotion.matches ? 0 : weather.lightning ** 2
     if (flash > 0 && u.flash!.value === 0) {
       const look = camera.getWorldDirection(new T.Vector3())

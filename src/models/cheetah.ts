@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { clamp, mix, smooth } from '../game/math.ts'
 import { slope } from '../game/passage.ts'
-import { footing } from '../game/terrain.ts'
+import { footing, waterDepth } from '../game/terrain.ts'
+import { Gestures } from './gestures.ts'
 import type { Player, Pose } from '../game/player.ts'
 import { coat, joint, type Vec } from './forms.ts'
 import { Sculpt, ink, ivory, rig, sides, weights } from './sculpt.ts'
@@ -10,6 +11,7 @@ import { pawTarget, sampleGait, spineZ } from './gallop.ts'
 import { bindSpine } from './spine.ts'
 
 export interface SaddlePose extends Pose {
+  hug: number
   pitch: number
   roll: number
   sprint: number
@@ -27,10 +29,33 @@ const saddle = 0x9a4226,
 
 function face(parent: T.Object3D) {
   const head = joint(parent, 0, 0.316, -0.954 - spineZ.neck)
+  head.name = 'head'
   const f = new Sculpt()
-  predatorFace(f, 'cheetah', fur)
-  f.build(head, coat)
-  return head
+  const { start, end, lining } = predatorFace(f, 'cheetah', fur)
+  const skull = new T.Bone(),
+    jaw = new T.Bone(),
+    tongue = new T.Bone()
+  jaw.name = 'jaw'
+  jaw.position.set(0, -0.075, -0.071)
+  skull.add(jaw)
+  jaw.add(tongue)
+  const tongueStart = f.count
+  f.profile(
+    [
+      [0, -0.126, -0.32, 0.038, 0.015, 0xff9090],
+      [0, -0.112, -0.28, 0.062, 0.023, 0xee7478],
+      [0, -0.102, -0.22, 0.057, 0.024, 0xa53b54],
+    ],
+    8,
+  )
+  const geometry = weights(f.geometry(), (i, y) => {
+    if (i >= tongueStart) return [2]
+    if (i >= start && i < end) return [1]
+    if (i >= end && i < lining) return [0, 1, smooth(-0.08, -0.155, y)]
+    return [0]
+  })
+  rig(head, geometry, coat, [skull, jaw, tongue])
+  return { head, jaw, tongue }
 }
 
 function tack(parent: T.Group) {
@@ -271,13 +296,7 @@ function makeLeg(parent: T.Group, side: number, front: boolean) {
 
 // Solve the two linkages in the leg's local YZ plane. Front elbows bend
 // backwards and hind knees bend forwards, with the paw level in stance.
-function plantPaw(
-  leg: ReturnType<typeof makeLeg>,
-  reach: number,
-  drop: number,
-  pawPitch: number,
-  leap: number,
-) {
+function plantPaw(leg: ReturnType<typeof makeLeg>, reach: number, drop: number, pawPitch: number) {
   const { upper, knee, ankle, front, thigh, shin, thighRest, shinRest } = leg
   const d = clamp(Math.hypot(reach, drop), 0.15, thigh + shin - 0.001)
   const base = Math.atan2(-reach, drop)
@@ -285,16 +304,17 @@ function plantPaw(
   const angle = (a: number, b: number) => Math.acos(clamp((d * d + a * a - b * b) / (2 * d * a), -1, 1))
   const thighX = base + bend * angle(thigh, shin) - thighRest
   const shinX = base - bend * angle(shin, thigh) - shinRest
-  upper.rotation.x = mix(thighX, front ? 1.12 : -0.92, leap)
-  knee.rotation.x = mix(shinX - thighX, front ? -0.52 : 0.38, leap)
-  ankle.rotation.x = mix(pawPitch - shinX, -0.51, leap)
+  upper.rotation.x = thighX
+  knee.rotation.x = shinX - thighX
+  ankle.rotation.x = pawPitch - shinX
 }
 
 export class Cheetah {
   readonly root = new T.Group()
   private body = joint(this.root)
   private spine: ReturnType<typeof bindSpine>
-  private head: T.Group
+  private face: ReturnType<typeof face>
+  private gestures = new Gestures()
   private saddle = new T.Group()
   private seat = joint(this.saddle, 0, 0.366, 0)
   private seatPosition = new T.Vector3()
@@ -367,7 +387,7 @@ export class Cheetah {
       teal,
     )
     this.spine = bindSpine(this.body, f.geometry())
-    this.head = face(this.spine.neck)
+    this.face = face(this.spine.neck)
     this.spine.back.add(this.saddle)
     tack(this.saddle)
     // Continuous skin over the tail joints, with widening bands and a pale brush.
@@ -396,25 +416,55 @@ export class Cheetah {
   update(player: Player, t: number): SaddlePose {
     const { cat, lift } = player
     const action = smooth(0, 1.6, cat.speed)
-    const gait = sampleGait(cat.stride, cat.speed, lift)
+    const depth = player.dungeon ? 0 : waterDepth(cat.x, cat.z)
+    this.gestures.update(player, t, depth)
+    const { stretch, yawn, groom, lick, hug } = this.gestures
+    const gait = sampleGait(cat.stride, cat.speed, lift, player.jumpSlope)
     const { sprint, extension, load, leap, bounce, spine } = gait
     const bank = player.mounted ? -player.steering * smooth(0, 12, cat.speed) * 0.19 : 0
     const support = player.dungeon ? slope(cat) : footing(cat, cat.yaw, 0.68)
     const tilt = support.pitch * (1 - smooth(0, 0.65, lift))
     this.root.position.set(cat.x, support.y + lift, cat.z)
     this.root.rotation.set(tilt, cat.yaw, 0, 'YXZ')
-    this.body.position.y = 0.932 + 0.009 * Math.sin(t * 2.7) * (1 - action) + bounce
+    this.body.position.y = 0.932 + 0.009 * Math.sin(t * 2.7) * (1 - action) + bounce - 0.108 * player.landing
+    // Play bow with the hind legs planted, or gather a paw under the chin.
+    spine.shoulders.y -= 0.39 * stretch + 0.052 * player.landing
+    spine.shoulders.z += 0.075 * stretch
+    spine.neck.y +=
+      -0.56 * stretch + 0.08 * yawn - 0.23 * groom + 0.105 * hug + 0.23 * smooth(0.35, 0.9, depth)
+    spine.neck.z += 0.09 * groom + 0.045 * hug
+    spine.back.y -= 0.18 * stretch
+    spine.back.pitch -= 0.35 * stretch + 0.064 * player.landing
+    spine.pelvis.pitch -= 0.16 * stretch
     this.spine.pose(gait)
     this.saddle.rotation.z = bank
-    this.head.rotation.y = 0.29 * Math.sin(0.87 * t) * (1 - action)
-    this.head.rotation.x =
-      Math.sin(t * 1.86) * 0.054 * (1 - action) - 0.12 * action - spine.neck.pitch + sprint * 0.095
+    const { head, jaw, tongue } = this.face
+    head.rotation.y = 0.29 * Math.sin(0.87 * t) * (1 - action) * (1 - groom) - 0.61 * groom + 0.36 * hug
+    head.rotation.z = 0.16 * hug - 0.13 * groom
+    head.rotation.x =
+      Math.sin(t * 1.86) * 0.054 * (1 - action) -
+      0.12 * action -
+      spine.neck.pitch +
+      sprint * 0.095 +
+      0.41 * yawn -
+      0.79 * groom -
+      0.15 * lick -
+      0.24 * stretch +
+      0.18 * hug +
+      0.14 * leap * gait.slope
+    jaw.rotation.x = -0.95 * yawn - 0.23 * lick
+    tongue.position.z = -0.11 * lick
     const c = Math.cos(cat.yaw),
       s = Math.sin(cat.yaw)
     for (const leg of this.legs) {
       const { upper, front, side } = leg
       const socket = front ? spine.shoulders : spine.pelvis
-      const { reach, height, pitch, x } = pawTarget(gait, front, side)
+      const paw = pawTarget(gait, front, side)
+      const raised = front && side > 0 ? groom : 0
+      const x = paw.x + side * (0.055 * raised + 0.07 * stretch)
+      const reach = paw.reach - (front ? 0.65 : -0.085) * stretch - 0.51 * raised
+      const height = paw.height + 0.57 * raised
+      const pitch = paw.pitch + 0.35 * raised
       const z = socket.z + reach
       const slope = clamp(
         player.elevation(cat.x + c * x + s * z, cat.z - s * x + c * z) - support.y + Math.sin(tilt) * z,
@@ -423,19 +473,24 @@ export class Cheetah {
       )
       upper.position.set(x, socket.y + 0.016 - bounce * 0.49 + slope * 0.42, socket.z)
       const drop = this.body.position.y + upper.position.y - 0.184 - slope - height
-      plantPaw(leg, reach, drop, pitch, leap)
+      plantPaw(leg, reach, drop, pitch)
     }
     for (let i = 0; i < this.tail.length; i++) {
       const part = this.tail[i]!
       const wave = sprint * Math.sin(cat.stride - 0.42 * i)
       part.rotation.x =
         i === 0
-          ? mix(0.96, 0.16, Math.max(action, leap)) - spine.pelvis.pitch * 0.81 + 0.082 * load
+          ? mix(0.96, 0.16, Math.max(action, leap)) -
+            spine.pelvis.pitch * 0.81 +
+            0.082 * load -
+            0.72 * stretch -
+            0.38 * hug +
+            0.25 * leap * gait.slope
           : mix(-0.095, -0.019, Math.max(action, leap)) + Math.sin(t * 2.45 - i * 0.29) * 0.049 + wave * 0.044
       part.rotation.y =
         (i === 0 ? -0.14 : 0.102 * Math.sin(t * 1.85 - i * 0.24) - 0.052) * (1 - sprint * 0.65) - bank * 0.35
     }
     const { x, y, z } = this.seat.getWorldPosition(this.seatPosition)
-    return { x, y, z, yaw: cat.yaw, pitch: spine.back.pitch + tilt, roll: bank, sprint, extension, load }
+    return { x, y, z, yaw: cat.yaw, pitch: spine.back.pitch + tilt, roll: bank, sprint, extension, load, hug }
   }
 }

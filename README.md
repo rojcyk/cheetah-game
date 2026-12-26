@@ -44,7 +44,9 @@ Open **Pause** for the sound and fullscreen buttons. Fullscreen appears on suppo
 
 On a touchscreen, push the left stick forward or back and steer it left or right. The camera keeps you centred even when an animal follows you. You can still drag the full map to explore. The runner toggles sprint, the upward arrow jumps, and the paw with a downward arrow dismounts. On foot the paw arrow points up to mount again. The pause menu also lets you change the time.
 
-The sprint indicator turns gold when sprint is on. Release the movement keys or stick to stop. Sprint stays selected until you toggle it off. On foot and in the saddle, you can climb the granite ledges without jumping. When you approach a tree, animal or steep bank, movement bends around it where there's room. Steer toward the side you want to pass on.
+The sprint indicator turns gold when sprint is on. Release the movement keys or stick to stop. Sprint stays selected until you toggle it off. On foot and in the saddle, you can climb rock ledges without jumping. When you approach a tree or animal, movement bends around it where there's room. Steer toward the side you want to pass on.
+
+Stop on dry ground for a while to see the cheetah stretch, yawn or groom a paw. In the saddle the rider sometimes leans down to hug her. You can move away at any time. Watch the cheetah tuck her front paws as she jumps, then reach forward and bend her legs to absorb the landing.
 
 Following a trail gives the mounted cheetah up to 20% more speed, reaching 6.24 m/s normally or 18 m/s at a sprint. The speed bonus builds as you follow the path and fades as you leave. Only boosted sprints add golden streaks at the edges of the screen and widen the view further. The system's reduced motion setting turns off both effects.
 
@@ -52,7 +54,9 @@ Under **Pause → Interface**, choose whether to display the minimap, controls, 
 
 The game adjusts the resolution of the 3D scene during sustained slowdowns. The interface stays at the screen's native resolution. Detail returns in stages once the frame rate recovers. The FPS switch only controls the readout.
 
-A full day takes 24 minutes of play. The map has no fixed edge. The radar turns with your view, while north stays at the top of the full map. Use **Center on rider** to return from a distant part of the map. You can wade in the shallows around each waterhole.
+A full day takes 24 minutes of play. The map has no fixed edge. The radar turns with your view, while north stays at the top of the full map. Use **Center on rider** to return from a distant part of the map.
+
+You can ride or walk all the way across a lake. The cheetah lifts her head in deep water. Each step sends ripples across the surface and landing a jump kicks up a larger splash. Wild herds stick to the shore.
 
 ## Savanna rescues
 
@@ -78,7 +82,7 @@ The game saves your total in local storage as soon as you heal or free an animal
 
 The ride begins with a gentle breeze. Fair weather fills about three quarters of play time. Rain, strong wind and occasional thunderstorms last 34–68 seconds each, with a longer fair spell between them. Press **R** or tap the weather beside the clock to try the next condition. Automatic changes resume from there.
 
-Gusts move the grass, treetops, clouds and water. The rider's hair lifts at speed and sways with gusts, turns, jumps and landings. Rain darkens the ground and leaves it damp for a while. During storms, thunder follows each lightning strike after a short delay. Enabling reduced motion on your device turns off lightning flashes.
+Gusts move the grass, treetops, clouds and water. The rider's hair lifts at speed and sways with gusts, turns, jumps and landings. During storms, thunder follows each lightning strike after a short delay. As the rain clears, droplets gather under nearby leaves and fall to the ground. The dripping tapers off as the canopy dries. On clear nights, look for the faint band of the Milky Way and occasional shooting stars. Enabling reduced motion on your device turns off lightning flashes and shooting stars.
 
 ## Sound
 
@@ -93,6 +97,10 @@ Nearby animals call from their position in the world. Listen for spotted hyenas 
 ## Vegetation
 
 Umbrella acacias and baobabs rise above the grass. Look for fan palms by water, pale fever trees in greener areas, and candelabra trees on dry ground. Marulas have a rounded, dense crown. The trees, boulders, grasses and animals fade into view as you approach them.
+
+Grass parts around the running cheetah and springs back behind her. In daylight, butterflies dart around flower patches and small flocks feed on the ground. When the birds take off, listen for a flutter of wings from their direction. The Effects slider controls its volume.
+
+Among the granite shelves, red terraces, domes, ridges and stacks of boulders, look for three rarer landmarks. From the starting clearing, follow the trail north to see an ancient baobab with hanging fruit. Ride east for twin spires or northwest for a broad, striped sandstone mesa. The map shows a drawing of each landmark, and more appear as you explore.
 
 ## Wildlife
 

@@ -6,11 +6,11 @@ import { Forms, shade, type Vec } from '../models/forms.ts'
 
 export function makeTrees() {
   return (Object.keys(treeVariants) as TreeKind[]).flatMap((kind) =>
-    Array.from({ length: treeVariants[kind] }, (_, variant) => ({
-      kind,
-      variant,
-      shape: treeShape(kind, variant),
-    })),
+    Array.from({ length: treeVariants[kind] }, (_, variant) => {
+      const tips: Vec[] = []
+      const shape = treeShape(kind, variant, tips)
+      return { kind, variant, shape, tips }
+    }),
   )
 }
 
@@ -33,15 +33,17 @@ function lowFoliage(f: Forms, kind: TreeKind, variant: number, fork: Vec, wood: 
   }
 }
 
-function treeShape(kind: TreeKind, seed: number) {
+function treeShape(kind: TreeKind, seed: number, tips: Vec[]) {
   const rand = randomSeed(177 + seed * 2796)
-  if (kind === 'fanPalm') return fanPalm(rand)
-  if (kind === 'candelabra') return candelabra(rand)
-  if (kind === 'marula' || kind === 'fever') return woodland(kind, rand, seed)
+  if (kind === 'fanPalm') return fanPalm(rand, tips)
+  if (kind === 'candelabra') return candelabra(rand, tips)
+  if (kind === 'marula' || kind === 'fever') return woodland(kind, rand, seed, tips)
   const f = new Forms()
   const wood = 0x4c3021
   const crown = (p: Vec, r: number) => {
     const h = r * (0.19 + rand() * 0.14)
+    tips.push([p[0] + r * 0.42, p[1] - 0.85 * h, p[2]])
+    if (kind === 'acacia') tips.push([p[0] - r * 0.63, p[1] - 0.74 * h, p[2] + r * 0.18])
     const tint = new T.Color(0x598432).lerp(new T.Color(0x92ac38), rand() * 0.8)
     f.oval(p, [r, h, r * 0.84], shade(tint, 0.75), 1)
     for (let j = 0; j < 9; j++) {
@@ -59,6 +61,10 @@ function treeShape(kind: TreeKind, seed: number) {
     f.oval([p[0] - 0.21 * r, p[1] + 0.63 * h, p[2]], [0.78 * r, h * 0.58, r * 0.61], shade(tint, 1.17), 1)
   }
   if (kind === 'baobab') {
+    if (seed === 1) {
+      ancientBaobab(f, rand, crown)
+      return f.geometry()
+    }
     // Fluted trunk with thick, upward-sweeping limbs under sparse crowns.
     const bark = 0x87523b
     f.loft(
@@ -131,9 +137,101 @@ function treeShape(kind: TreeKind, seed: number) {
   return f.geometry()
 }
 
+// A much older tree has a swollen, furrowed trunk. The heavy limbs divide
+// and turn up again, leaving windows of sky under the outer crowns.
+function ancientBaobab(f: Forms, rand: () => number, crown: (p: Vec, r: number) => void) {
+  const bark = 0x9b6246
+  f.loft(
+    [
+      [0, -0.7, 0, 1.79],
+      [0, 0.41, 0, 1.36],
+      [0.05, 1.63, 0.02, 1.42],
+      [0.04, 2.52, 0.04, 1.36],
+      [-0.12, 3.98, 0.11, 1.09],
+      [-0.22, 4.87, 0.08, 1.21],
+      [-0.26, 5.51, 0.1, 0.76],
+    ],
+    bark,
+    15,
+    true,
+  )
+  for (let i = 0; i < 15; i++) {
+    const a = (TAU * i) / 15
+    const x = Math.cos(a),
+      z = Math.sin(a)
+    const tone = shade(bark, 0.7 + 0.48 * rand())
+    const at = (d: number, h: number, bend: number): Vec => [x * d + z * bend, h, z * d - x * bend]
+    const high = at(1.12, 2.72 + rand(), 0.04)
+    const root = at(1.86 + rand() * 0.45, -0.43, 0.23)
+    const swell = Math.sin(i * 2.39)
+    f.loft(
+      [
+        [...root, 0.23],
+        [...at(1.33, 0.16, 0.03), 0.36],
+        [...at(1.19 + 0.13 * swell, 1.64 + 0.42 * swell, 0.14), 0.265],
+        [...high, 0.13],
+        [x * 0.87 - 0.2, 4.7 + rand() * 0.48, z * 0.87 + 0.08, 0.055],
+      ],
+      tone,
+      7,
+      true,
+    )
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = (i * TAU) / 8 + 0.15 * rand()
+    const x = Math.cos(a),
+      z = Math.sin(a)
+    const at = (d: number, h: number, bend: number): Vec => [
+      x * d + z * bend - 0.22,
+      h,
+      z * d - x * bend + 0.1,
+    ]
+    const reach = 1.84 + rand() * 1.34
+    const h = 7.6 + rand() * 1.9 - 0.83 * (reach - 2)
+    const crook = at(reach * 0.71, 5.22 + rand() * 0.51, -0.28)
+    const fork = at(reach, h - 1.42, 0.09)
+    const tint = shade(bark, 0.62 + rand() * 0.34)
+    f.rod(at(0.47, 4.15 + rand() * 0.45, 0), crook, 0.63, 0.41, tint, 9)
+    f.rod(crook, fork, 0.443, 0.31, tint, 8)
+    for (const side of [-1, 1]) {
+      const joint = at(reach + 0.55, h - 0.81, 0.74 * side)
+      const end = at(reach + rand() * 1.26, h + rand() * 0.46, 0.94 * side)
+      f.rod(fork, joint, 0.272, 0.16, tint, 7)
+      f.rod(joint, end, 0.172, 0.089, tint)
+      const spur = at(reach + 1.27, h - 0.29, 1.15 * side)
+      f.rod(joint, spur, 0.112, 0.049, tint, 5)
+      f.rod(spur, at(reach + 1.47, h + 0.43, 1.25 * side), 0.053, 0.009, tint, 5)
+      if (i === 3 && side === 1) continue
+      crown(end, 1.14 + rand() * 0.74)
+      // Pendulous fruit and a scattering of cream flowers.
+      for (let j = 0; j < 3; j++) {
+        const x = end[0] + rand() - 0.5,
+          z = end[2] + rand() - 0.5
+        const y = end[1] - 0.61 - 0.64 * rand()
+        f.rod([x, end[1], z], [x, y, z], 0.017, 0.009, 0x645439, 4)
+        if (j) f.oval([x, y - 0.084, z], [0.079, 0.165, 0.079], j === 1 ? 0xd4a03e : 0xb67c34, 0)
+        else {
+          for (let petal = 0; petal < 5; petal++) {
+            const angle = (petal * TAU) / 5
+            f.oval(
+              [x + 0.081 * Math.cos(angle), y, z + 0.081 * Math.sin(angle)],
+              [0.083, 0.062, 0.083],
+              0xffefd0,
+              0,
+            )
+          }
+          f.oval([x, y - 0.06, z], [0.076, 0.071, 0.076], 0xfba434, 0)
+        }
+      }
+    }
+  }
+  f.rod([-0.22, 4.81, 0.1], [0.12, 8.48, -0.62], 0.46, 0.125, bark, 8)
+  crown([0.12, 8.48, -0.62], 1.96)
+}
+
 // Fan leaves alternate lit and shaded folds, with split tips that droop
 // farther on older fronds at the bottom of the crown.
-function fanPalm(rand: () => number) {
+function fanPalm(rand: () => number, tips: Vec[]) {
   const f = new Forms(),
     h = 5.4 + rand() * 2.15,
     lean = rand() * 1.25 - 0.625
@@ -171,6 +269,7 @@ function fanPalm(rand: () => number) {
         b = at(right, 0.62)
       const tint = shade(leaf, (0.78 + 0.48 * (j % 2)) * (0.96 + rand() * 0.16))
       const tip = at((left + right) * 0.5, 0.87 + rand() * 0.24)
+      if (j === 4 && i < 14) tips.push(tip)
       f.tri(stem, a, b, shade(leaf, 0.64), tint, tint)
       f.tri(a, b, tip, tint, tint, shade(tint, 1.28))
     }
@@ -178,7 +277,7 @@ function fanPalm(rand: () => number) {
   return f.geometry()
 }
 
-function woodland(kind: 'marula' | 'fever', rand: () => number, variant: number) {
+function woodland(kind: 'marula' | 'fever', rand: () => number, variant: number, tips: Vec[]) {
   const fever = kind === 'fever'
   const f = new Forms(),
     bark = fever ? 0xcaca76 : 0x69402c
@@ -218,6 +317,7 @@ function woodland(kind: 'marula' | 'fever', rand: () => number, variant: number)
           end[1] + rand() * 0.56,
           end[2] + Math.sin(a) * size * 0.6,
         ]
+        if (j === 1) tips.push([p[0], p[1] - w * (fever ? 0.42 : 0.8), p[2]])
         if (fever) f.rod([end[0] * 0.85, end[1] - 0.85, end[2] * 0.85], p, 0.043, 0.019, bark, 4)
         f.oval(p, [w, w * (fever ? 0.43 : 0.82), w * 0.94], shade(green, 0.84 + rand() * 0.42), 0)
       }
@@ -233,7 +333,7 @@ function woodland(kind: 'marula' | 'fever', rand: () => number, variant: number)
 }
 
 // Succulent euphorbia with a woody trunk and upright, ribbed arms.
-function candelabra(rand: () => number) {
+function candelabra(rand: () => number, tips: Vec[]) {
   const f = new Forms()
   f.loft(
     [
@@ -259,6 +359,7 @@ function candelabra(rand: () => number) {
       const tx = r * x + side * z * 0.176,
         tz = r * z - side * x * 0.176
       const tip = top + rand() * 0.28
+      if (side === 1 && i < 12) tips.push([tx + x * 0.16, y + 0.88, tz + z * 0.16])
       f.loft(
         [
           [r * 0.71 * x, y + 0.4, r * 0.71 * z, 0.114],

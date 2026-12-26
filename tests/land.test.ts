@@ -2,7 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { Weather } from '../src/game/weather.ts'
-import { ground, region, soil } from '../src/game/terrain.ts'
+import { ground, outcrop, region, soil } from '../src/game/terrain.ts'
+import { monumentStyles, rockStyles, type Kopje } from '../src/game/rocks.ts'
+import { Player } from '../src/game/player.ts'
+import { Meadow, MeadowLife } from '../src/render/meadow.ts'
+import { Splashes } from '../src/render/splashes.ts'
 import { Land } from '../src/render/land.ts'
 import { outcropMesh } from '../src/render/outcrops.ts'
 import { randomSeed } from '../src/game/math.ts'
@@ -34,23 +38,132 @@ test('a cleared cave keeps its outdoor braziers dark even when streamed back in'
   check(false, 3)
 })
 
-test('the climbable surface matches the granite faces including overlapping slabs', () => {
-  const k = region(0, 0).kopje!
-  const rock = new T.Mesh(
-    outcropMesh(k, 0, 0, randomSeed(5)).geometry(),
-    new T.MeshBasicMaterial({ side: T.DoubleSide }),
-  )
-  const ray = new T.Raycaster()
-  ray.ray.direction.set(0, -1, 0)
-  for (let i = -9; i <= 9; i++)
-    for (let j = -9; j <= 9; j++) {
-      const x = k.x + i * 0.49,
-        z = k.z + j * 0.49
-      ray.ray.origin.set(x, 50, z)
-      const top = ray.intersectObject(rock)[0]?.point.y ?? -Infinity
-      // Seams are drawn up to 7 mm above the rock.
-      assert.ok(Math.abs(ground(x, z) - Math.max(top, soil(x, z))) < 0.009)
+test('outcrops and monumental cliffs match the climbable surface including overlapping slabs', () => {
+  const examples = new Map<string, Kopje>()
+  examples.set('granite', region(0, 0).kopje!)
+  for (let ix = -6; ix <= 6; ix++)
+    for (let iz = -6; iz <= 6; iz++) {
+      const k = outcrop(ix, iz)
+      if (k && !examples.has(k.style)) examples.set(k.style, k)
     }
+  for (const style of [...rockStyles, ...monumentStyles]) {
+    const k = examples.get(style)
+    assert.ok(k, style)
+    const rock = new T.Mesh(
+      outcropMesh(k, 0, 0, randomSeed(5)).geometry(),
+      new T.MeshBasicMaterial({ side: T.DoubleSide }),
+    )
+    const ray = new T.Raycaster()
+    ray.ray.direction.set(0, -1, 0)
+    for (let i = -9; i <= 9; i++)
+      for (let j = -9; j <= 9; j++) {
+        const x = k.x + i * k.r * 0.12,
+          z = k.z + j * k.r * 0.12
+        ray.ray.origin.set(x, 50, z)
+        const top = ray.intersectObject(rock)[0]?.point.y ?? -Infinity
+        // Seams are drawn up to 7 mm above the rock.
+        assert.ok(Math.abs(ground(x, z) - Math.max(top, soil(x, z))) < 0.009, style)
+      }
+  }
+})
+
+test('about a quarter of grass fields host flocks, in groups of two to four', () => {
+  const meadow = new Meadow()
+  let groups = 0
+  for (let ix = -18; ix < 18; ix++)
+    for (let iz = -18; iz < 18; iz++) {
+      meadow.reset(ix, iz, 18)
+      if (meadow.birds.length) groups++
+      assert.ok(meadow.birds.length <= 4)
+    }
+  assert.ok(groups > 36 * 36 * 0.21 && groups < 36 * 36 * 0.3)
+})
+
+test('birds take off on approach and butterflies stay by their flowers in fair daylight', () => {
+  const scene = new T.Scene(),
+    meadow = new Meadow(),
+    life = new MeadowLife(scene)
+  const p = new Player(),
+    weather = new Weather()
+  meadow.reset(0, 0, 18)
+  const bird = meadow.birds[0]!
+  for (let i = 0; i < 30; i++) meadow.flower(1, 0.4, 0)
+  const fields = [{ meadow }]
+  assert.equal(life.update(fields, p, 0, 1, weather), undefined)
+  const [bodies, wings, butterflies] = scene.children
+  assert.ok(
+    bodies instanceof T.InstancedMesh &&
+      wings instanceof T.InstancedMesh &&
+      butterflies instanceof T.InstancedMesh,
+  )
+  assert.ok(bodies.count >= 2 && !wings.visible)
+  assert.ok(butterflies.count > 0 && butterflies.count === 2 * meadow.blooms.length)
+  const m = new T.Matrix4()
+  butterflies.getMatrixAt(0, m)
+  assert.ok(Math.hypot(m.elements[12] - 1, m.elements[14]) < 1)
+  p.relocate({ x: bird.x - 1, z: bird.z }, 0)
+  assert.equal(life.update(fields, p, 1, 1, weather), bird)
+  assert.ok(meadow.birds.every((b) => Number.isFinite(b.launch)))
+  assert.equal(life.update(fields, p, 1.7, 1, weather), undefined)
+  bodies.getMatrixAt(0, m)
+  assert.ok(wings.visible && m.elements[13] > bird.y + 1 && m.elements[12] > bird.x)
+  life.update(fields, p, 2, 0, weather)
+  assert.ok(scene.children.every((mesh) => !mesh.visible))
+  meadow.reset(0, 0, 18)
+  assert.equal(meadow.birds[0]!.launch, Infinity)
+  assert.equal(meadow.blooms.length, 0)
+})
+
+test('trees shed droplets after a storm, then the batch goes dormant when the canopy dries', () => {
+  const scene = new T.Scene(),
+    land = new Land(scene),
+    weather = new Weather(() => 0.5)
+  const drops = scene.getObjectByName('Canopy drips')
+  assert.ok(drops instanceof T.InstancedMesh)
+  const tree = region(0, 0).trees[1]!
+  let time = 0
+  const tick = (dt: number) => {
+    time += dt
+    weather.update(dt)
+    land.update(tree.x, tree.z, time, weather)
+    return drops.count
+  }
+  assert.equal(tick(0), 0)
+  weather.cycle()
+  weather.cycle()
+  assert.equal(tick(3.2), 0)
+  weather.cycle()
+  const count = tick(3.2)
+  assert.ok(count > 0 && drops.visible)
+  assert.ok(tick(12) < count)
+  assert.equal(tick(22), 0)
+  assert.ok(!drops.visible)
+})
+
+test('lake spray starts at footfalls or landing and expires without leaving geometry on shore', () => {
+  const scene = new T.Scene(),
+    fx = new Splashes(scene),
+    p = new Player()
+  const [rings, spray] = scene.children
+  assert.ok(rings instanceof T.InstancedMesh && spray instanceof T.InstancedMesh)
+  p.relocate({ x: -13, z: -19 }, 0)
+  Object.assign(p.cat, { stride: Math.PI, speed: 5 })
+  p.lift = 0.4
+  fx.update(p, 0, 1)
+  assert.ok(!rings.visible && !spray.visible)
+  p.lift = 0
+  fx.update(p, 0.1, 1)
+  fx.update(p, 0.25, 1)
+  assert.equal(rings.count, 4)
+  assert.ok(spray.count > 0)
+  p.cat.stride += Math.PI
+  fx.update(p, 1.5, 1)
+  fx.update(p, 1.6, 1)
+  assert.equal(rings.count, 2)
+  p.relocate({ x: 0, z: 0 }, 0)
+  Object.assign(p.cat, { stride: 3 * Math.PI, speed: 5 })
+  fx.update(p, 3, 1)
+  assert.ok(!rings.visible && !spray.visible)
 })
 
 test('crossing the streaming window reuses terrain and ground cover buffers and releases old trees', () => {

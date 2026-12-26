@@ -23,6 +23,7 @@ export interface Pose extends Point {
 }
 const actor = (clearance: number): Actor => ({ x: 0, z: 0, speed: 0, stride: 0, yaw: -1.11, clearance })
 const HOP_TIME = 0.49
+const JUMP_SPEED = 7.5
 
 // At high speed, lengthen the stride and limit the cadence to about three cycles per second.
 function catCadence(speed: number) {
@@ -36,6 +37,13 @@ export class Player {
   dungeon?: Dungeon
   private transition = 0
   private verticalSpeed = 0
+  private impact = 0
+  get jumpSlope() {
+    return this.lift > 0 ? this.verticalSpeed / JUMP_SPEED : 0
+  }
+  get landing() {
+    return Math.sin(Math.PI * this.impact)
+  }
   private velocity = 0
   steering = 0
   private trailBonus = 0
@@ -65,7 +73,8 @@ export class Player {
 
   relocate(p: Point, yaw: number, dungeon?: Dungeon) {
     this.dungeon = dungeon
-    this.transition = this.velocity = this.verticalSpeed = this.lift = this.steering = this.trailBonus = 0
+    this.transition = this.velocity = this.steering = this.trailBonus = 0
+    this.verticalSpeed = this.lift = this.impact = 0
     this.trail.length = 0
     Object.assign(this.cat, p, { yaw, speed: 0 })
     this.syncRider()
@@ -87,7 +96,7 @@ export class Player {
   private toggleMount(animals: readonly Actor[]) {
     if (!this.canMount) return
     if (this.mounted) {
-      // Prefer the near side, but try the opposite flank when next to a tree or lake.
+      // Prefer the near side, but try the opposite flank when the way is blocked.
       this.syncRider()
       const offset = [0.5, -0.5, 0.75, -0.75, 0.25, -0.25].find((s) => {
         const yaw = this.cat.yaw - s * Math.PI
@@ -108,16 +117,24 @@ export class Player {
   }
 
   update(dt: number, input: Input, animals: readonly Actor[] = []) {
+    this.impact = Math.max(0, this.impact - dt / 0.23)
     this.sprinting = input.sprint && input.forward > 0
     if (input.mount) this.toggleMount(animals)
     if (this.hopping) {
       this.transition = Math.max(0, this.transition - dt)
       return
     }
-    if (this.mounted && input.jump && !this.lift) this.verticalSpeed = 7.5
+    const airborne = this.lift > 0
+    if (this.mounted && input.jump && !airborne) {
+      this.impact = 0
+      this.verticalSpeed = JUMP_SPEED
+    }
     this.verticalSpeed -= 19 * dt
     this.lift = Math.max(0, this.lift + this.verticalSpeed * dt)
-    if (!this.lift) this.verticalSpeed = 0
+    if (!this.lift) {
+      this.verticalSpeed = 0
+      if (airborne) this.impact = 1
+    }
 
     const a = this.focus
     const throttle = clamp(input.forward, -1, 1)
@@ -181,6 +198,7 @@ export class Player {
       Math.cos(girl.yaw) * this.flank * 1.17,
       -Math.sin(girl.yaw) * this.flank * 1.17,
       pathClearance(cat),
+      0,
     )
     const last = trail.at(-1)
     if (!last || distance(beside, last) > 0.36) trail.push(beside)
@@ -194,13 +212,13 @@ export class Player {
       const { heading, pace } = course(cat, target, animals)
       cat.yaw = turn(cat.yaw, heading, 10, dt)
       const step = Math.min(distance(cat, target), cat.speed * dt * pace)
-      const travelled = animalStep(cat, heading, step, animals, 0.938)
+      const travelled = animalStep(cat, heading, step, animals, 0)
       cat.speed = travelled / dt
     }
     cat.stride += dt * catCadence(cat.speed)
     if (gap < 1.1) {
       const angle = Math.atan2(girl.x - cat.x, girl.z - cat.z)
-      animalStep(cat, angle, 1.1 - gap, animals, 0.938)
+      animalStep(cat, angle, 1.1 - gap, animals, 0)
     }
     if (gap < 1.55 || trail.length > 24) trail.length = 0
   }

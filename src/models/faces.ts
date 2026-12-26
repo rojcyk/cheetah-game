@@ -31,7 +31,7 @@ export function predatorFace(f: Sculpt, kind: 'cheetah' | 'lion' | 'hyena', gold
     [0, -0.108, -0.13, 0.147, 0.089, pale],
     [0, -0.061, 0.012, 0.17, 0.116, pale],
   ])
-  if (kind === 'lion') {
+  if (!dog) {
     // The tongue and lower lip ride with the jaw. The canines stay on the skull.
     f.profile([
       [0, -0.117, -0.337, 0.05, 0.014, ink],
@@ -41,7 +41,7 @@ export function predatorFace(f: Sculpt, kind: 'cheetah' | 'lion' | 'hyena', gold
     ])
   }
   const end = f.count
-  if (kind === 'lion') {
+  if (!dog) {
     // Bridge the rear of the mouth between the palate and the lower lip.
     // These facets stretch with the moving lower edge during the roar.
     f.profile(

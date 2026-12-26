@@ -1,5 +1,5 @@
 import { clamp, distance, mix, randomSeed, smooth, TAU, type Point } from './math.ts'
-import { formation, rockHeight, type Kopje } from './rocks.ts'
+import { formation, rockHeight, rockStyles, type Kopje } from './rocks.ts'
 
 export const REGION = 72
 export const BASIN = REGION * 2
@@ -11,7 +11,7 @@ export interface Lake extends Point {
   level: number
   phase: number
 }
-export const treeVariants = { acacia: 8, baobab: 1, fanPalm: 2, fever: 2, marula: 2, candelabra: 2 } as const
+export const treeVariants = { acacia: 8, baobab: 2, fanPalm: 2, fever: 2, marula: 2, candelabra: 2 } as const
 export type TreeKind = keyof typeof treeVariants
 export interface Tree extends Point {
   kind: TreeKind
@@ -89,7 +89,10 @@ const trunk: Record<TreeKind, number> = {
   marula: 0.44,
   candelabra: 0.34,
 }
-export const trunkRadius = (tree: Tree) => tree.size * trunk[tree.kind]
+export const oldBaobab = (tree: Tree) => tree.kind === 'baobab' && tree.variant === 1
+const giantSize = 2.84
+const giantRadius = 1.48
+export const trunkRadius = (tree: Tree) => tree.size * (oldBaobab(tree) ? giantRadius : trunk[tree.kind])
 
 function chooseTree(p: Point, roll: number): TreeKind {
   const wet = moisture(p.x, p.z)
@@ -140,6 +143,19 @@ export function lakeDistance(x: number, z: number) {
   return lake ? lakeRadius(lake, x, z) : Infinity
 }
 
+// Trails meander. Check the full pad as well as its centre before
+// upgrading a site so a landmark never closes the nearby riding route.
+function landmarkSpace(x: number, z: number, r: number) {
+  if (trailDistance(x, z) < r + 2 || lakeDistance(x, z) < 1.5 + r / 8) return false
+  for (let i = 0; i < 32; i++) {
+    const a = (TAU * i) / 32
+    const px = x + r * Math.cos(a),
+      pz = z + r * Math.sin(a)
+    if (trailDistance(px, pz) < 2.5 || lakeDistance(px, pz) < 1.2) return false
+  }
+  return true
+}
+
 export const outcrop = cachedCells((ix, iz): Kopje | undefined => {
   const shape = randomSeed(seedAt(ix, iz, 56))
   if (!ix && !iz) return formation({ x: 14, z: -24, r: 5, h: 2.4 }, shape, soil)
@@ -148,7 +164,22 @@ export const outcrop = cachedCells((ix, iz): Kopje | undefined => {
   const x = ix * REGION + (rand() - 0.5) * 36,
     z = iz * REGION + (rand() - 0.5) * 36
   if (lakeDistance(x, z) < 2.35 || trailDistance(x, z) < 5) return
-  return formation({ x, z, r: 4.2 + rand() * 4.1, h: 1.9 + rand() * 3.4 }, shape, soil)
+  const style = rockStyles[seedAt(ix, iz, 57) % rockStyles.length]!
+  const size = rand()
+  const margin = REGION / 2 - Math.max(Math.abs(x - ix * REGION), Math.abs(z - iz * REGION))
+  // Among existing outcrops, reserve an occasional isolated one for
+  // skyline-scale formations. Two examples are within a short ride of home.
+  const east = ix === 1 && iz === 0,
+    northwest = ix === -1 && iz === -1
+  const monument = randomSeed(seedAt(ix, iz, 587))
+  const radius = Math.min((margin - 1) / 2, 12.4 + size * 2.9)
+  if ((east || northwest || monument() < 0.23) && radius >= 11.5 && landmarkSpace(x, z, radius * 1.45)) {
+    const style = east || (!northwest && monument() < 0.5) ? 'spires' : 'mesa'
+    return formation({ x, z, r: radius, h: 12.4 + monument() * 3.2 }, shape, soil, style)
+  }
+  const r = Math.min((margin - 1) / 2, 3.8 + size ** 1.35 * 7.2)
+  const h = (1.65 + 2.45 * size + 1.65 * rand()) * (style === 'terraces' ? 0.68 : style === 'tor' ? 1.16 : 1)
+  return formation({ x, z, r, h }, shape, soil, style)
 })
 
 export function soil(x: number, z: number) {
@@ -157,7 +188,7 @@ export function soil(x: number, z: number) {
   if (lake) {
     const d = lakeRadius(lake, x, z)
     if (d < 1.75) {
-      const bank = lake.level + clamp((d - 1) * 2.25, -1.05, 0.6)
+      const bank = lake.level + clamp((d - 1) * 2.25, -0.91, 0.6)
       y = mix(bank, y, smooth(1.05, 1.75, d))
     }
   }
@@ -168,6 +199,12 @@ export function ground(x: number, z: number) {
   const k = outcrop(cell(x), cell(z))
   const y = soil(x, z)
   return k ? Math.max(y, rockHeight(k, x, z)) : y
+}
+
+export function waterDepth(x: number, z: number) {
+  const lake = localLake(x, z)
+  if (!lake || lakeRadius(lake, x, z) >= 1) return 0
+  return Math.max(0, lake.level - ground(x, z))
 }
 
 export function rockCover(x: number, z: number) {
@@ -249,6 +286,18 @@ function caveSite(ix: number, iz: number, kopje?: Kopje): Cave | undefined {
   }
 }
 
+function ancientTree(ix: number, iz: number): Tree | undefined {
+  const rand = randomSeed(seedAt(ix, iz, 588))
+  const first = ix === 0 && iz === -1
+  if (!first && rand() > 0.075) return
+  for (let i = 0; i < 8; i++) {
+    const x = first ? 15 : ix * REGION + (rand() - 0.5) * 35
+    const z = first ? -55 : iz * REGION + (rand() - 0.5) * 35
+    if (landmarkSpace(x, z, 5.6))
+      return { x, z, kind: 'baobab', variant: 1, seed: rand() * TAU, size: giantSize - rand() * 0.52 }
+  }
+}
+
 export const region = cachedCells((ix, iz): Region => {
   const x = ix * REGION,
     z = iz * REGION
@@ -283,7 +332,9 @@ export const region = cachedCells((ix, iz): Region => {
       Math.hypot(p.x, p.z) < 31 ||
       lakeDistance(p.x, p.z) < 1.17 ||
       trailDistance(p.x, p.z) < 2.55 ||
-      (kopje && distance(kopje, p) < kopje.r * 1.25) ||
+      (kopje &&
+        distance(kopje, p) <
+          (kopje.style === 'mesa' || kopje.style === 'spires' ? kopje.footprint + 1 : kopje.r * 1.25)) ||
       trees.some((t) => distance(t, p) < 6.2)
     )
       continue
@@ -295,26 +346,32 @@ export const region = cachedCells((ix, iz): Region => {
       kind,
       size,
       seed,
-      variant: Math.floor((seedAt(ix, iz, 110 + i) / 4294967296) * treeVariants[kind]),
+      variant:
+        kind === 'baobab' ? 0 : Math.floor((seedAt(ix, iz, 110 + i) / 4294967296) * treeVariants[kind]),
     })
   }
   // Filter after generation so neighbouring tree variants stay stable.
-  const clear = cave
-    ? trees.filter(
-        (t) => distance(t, cave) > 8 && distance(t, cave.mouth) > 6 && distance(t, cave.approach) > 4,
-      )
-    : trees
+  const elder = !kopje && !cave ? ancientTree(ix, iz) : undefined
+  const clear = elder
+    ? [elder, ...trees.filter((t) => distance(t, elder) > 13)]
+    : cave
+      ? trees.filter(
+          (t) => distance(t, cave) > 8 && distance(t, cave.mouth) > 6 && distance(t, cave.approach) > 4,
+        )
+      : trees
   return { x, z, kopje, cave, trees: clear }
 })
 
 // A large animal can be in reach of a trunk across a region boundary.
-// Include the trunk itself (even a full-size baobab is under 1.6 m in radius).
+// Include even the broadest ancient baobab roots in cross-cell probes.
 export function* nearbyTrees(p: Point, reach: number) {
-  const r = reach + 1.6
+  const r = reach + giantSize * giantRadius
   for (let i = cell(p.x - r); i <= cell(p.x + r); i++)
     for (let j = cell(p.z - r); j <= cell(p.z + r); j++)
-      for (const tree of region(i, j).trees)
-        if (Math.abs(tree.x - p.x) <= r && Math.abs(tree.z - p.z) <= r) yield tree
+      for (const tree of region(i, j).trees) {
+        const extent = reach + (oldBaobab(tree) ? trunkRadius(tree) : 1.6)
+        if (Math.abs(tree.x - p.x) <= extent && Math.abs(tree.z - p.z) <= extent) yield tree
+      }
 }
 
 export function entrance(p: Point) {
@@ -369,6 +426,7 @@ export function move(p: Point, dx: number, dz: number, clearance = 0.29, shoreli
   clearTrunks(p, clearance, shoreline)
 }
 export function confine(p: Point, shoreline = 0.938) {
+  if (shoreline <= 0) return
   const lake = localLake(p.x, p.z)
   if (!lake) return
   const d = lakeRadius(lake, p.x, p.z)

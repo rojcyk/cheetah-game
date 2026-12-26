@@ -2,7 +2,7 @@ import * as T from 'three'
 import { clamp, damp, mix, smooth, turn } from '../game/math.ts'
 import type { Player } from '../game/player.ts'
 import { floorY } from '../game/passage.ts'
-import { obstacles, obstacleRadius } from '../game/terrain.ts'
+import { obstacles, obstacleRadius, waterDepth } from '../game/terrain.ts'
 
 export class ChaseCamera {
   camera = new T.PerspectiveCamera(49, 1, 0.065, 620)
@@ -131,7 +131,8 @@ export class ChaseCamera {
     if (player.dungeon) this.radius = Math.min(this.radius, target)
     const cam = this.camera
     cam.position.copy(a).addScaledVector(dir, this.radius)
-    cam.position.y = Math.max(cam.position.y, player.elevation(cam.position.x, cam.position.z) + 0.37)
+    const depth = player.dungeon ? 0 : waterDepth(cam.position.x, cam.position.z)
+    cam.position.y = Math.max(cam.position.y, player.elevation(cam.position.x, cam.position.z) + depth + 0.37)
     // When a wall cuts the boom short, rise above the hat instead
     // of putting the camera inside the rider.
     if (player.dungeon && this.radius < 2.1)

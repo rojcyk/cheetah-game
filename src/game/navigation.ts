@@ -4,7 +4,6 @@ import {
   cell,
   ground,
   entrance,
-  lakeDistance,
   move,
   obstacles,
   outcrop,
@@ -159,7 +158,7 @@ export function animalStep(
   return Math.min(travelled, step)
 }
 
-// A probe for the rider and dismounts. Stone is walkable terrain.
+// A probe for the rider and dismounts. Stone and water are traversable.
 export function freeTravel(actor: Actor, yaw: number, step: number, animals: readonly Actor[]) {
   const dx = -Math.sin(yaw),
     dz = -Math.cos(yaw)
@@ -179,25 +178,6 @@ export function freeTravel(actor: Actor, yaw: number, step: number, animals: rea
   for (const animal of animals) {
     if (Math.abs(animal.x - actor.x) <= step + actor.clearance + animal.clearance)
       limit(animal, actor.clearance + animal.clearance)
-  }
-  if (travel < 1e-8) return 0
-  const bank = (d: number) => lakeDistance(actor.x + dx * d, actor.z + dz * d)
-  const start = bank(0)
-  // A long probe can cross a small inlet and end back on dry ground.
-  if (start > 1.65) return travel
-  const segments = Math.ceil(travel / 0.18)
-  for (let i = 1; i <= segments; i++) {
-    const end = (travel * i) / segments
-    const depth = bank(end)
-    if (depth >= 0.938 || depth >= start) continue
-    let low = (travel * (i - 1)) / segments
-    travel = end
-    for (let i = 0; i < 10; i++) {
-      const mid = (low + travel) / 2
-      if (bank(mid) >= 0.938) low = mid
-      else travel = mid
-    }
-    return low
   }
   return travel
 }

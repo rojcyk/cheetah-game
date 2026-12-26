@@ -1,4 +1,4 @@
-import { clamp, smooth } from '../game/math.ts'
+import { clamp, distance, smooth, type Point } from '../game/math.ts'
 import type { Player } from '../game/player.ts'
 import { lakeDistance } from '../game/terrain.ts'
 import type { Weather } from '../game/weather.ts'
@@ -8,6 +8,7 @@ import { Foley } from './foley.ts'
 import { Music } from './music.ts'
 
 interface Surroundings {
+  takeoff?: Point
   weather: Weather
   animals: readonly Animal[]
   yaw: number
@@ -49,6 +50,37 @@ function ambience(context: AudioContext, parent: AudioNode, name: string, second
     if (!ready || target === level || (level > 0 && Math.abs(target - level) < 0.001)) return
     target = level
     node.gain.setTargetAtTime(level, context.currentTime, 0.45)
+  }
+}
+
+function wingbeats(context: AudioContext, parent: AudioNode) {
+  const clip = load(context, 'wings.mp3')
+  const pan = context.createStereoPanner()
+  pan.connect(parent)
+  const volume = bus(pan)
+  let busy = false
+  return async (origin: Point, focus: Point, yaw: number) => {
+    if (busy) return
+    busy = true
+    const now = context.currentTime
+    const d = distance(origin, focus)
+    const right = (origin.x - focus.x) * Math.cos(yaw) - (origin.z - focus.z) * Math.sin(yaw)
+    const buffer = await clip
+    if (!buffer || context.currentTime - now > 0.22) {
+      busy = false
+      return
+    }
+    const source = context.createBufferSource()
+    source.buffer = buffer
+    source.playbackRate.value = 0.93 + Math.random() * 0.17
+    pan.pan.value = clamp(right / Math.max(3, d), -0.85, 0.85)
+    volume.gain.value = 0.46 * (1 - 0.64 * smooth(3, 11, d))
+    source.connect(volume)
+    source.onended = () => {
+      source.disconnect()
+      busy = false
+    }
+    source.start()
   }
 }
 
@@ -97,6 +129,7 @@ function createMix() {
     soundtrack,
     effects,
     nature,
+    wings: wingbeats(context, nature),
     foley,
     voices,
     grass,
@@ -193,7 +226,7 @@ export class Soundscape {
     voice.start()
   }
 
-  update(player: Player, day: number, dt: number, { weather, animals, yaw }: Surroundings) {
+  update(player: Player, day: number, dt: number, { weather, animals, yaw, takeoff }: Surroundings) {
     if (!this.mix || this.paused || this.mix.context.state !== 'running') return
     this.mix.soundtrack.update(!!player.dungeon, dt, this.music > 0)
     const { grass, insects, water, foley, voices, weatherMix } = this.mix
@@ -211,6 +244,7 @@ export class Soundscape {
     if (!player.dungeon && this.greeting?.animal.action !== 'recover') this.greeting = undefined
     if (this.effects === 0) return
     if (!player.dungeon) {
+      if (takeoff) void this.mix.wings(takeoff, player.focus, yaw)
       if (!this.greeting) voices.update(player, animals, yaw, day, weather.rain, dt, foley.buffer)
     } else if (!player.dungeon.freed && animals[0]) this.prepareGreeting(animals[0])
   }
