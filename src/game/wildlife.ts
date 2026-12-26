@@ -3,6 +3,7 @@ import { animalStep, course, hasSpace, pathClearance } from './navigation.ts'
 import { centreOf, fleeTogether, herdSpeed, leadHerd, walkTo, wary } from './herds.ts'
 import {
   cell,
+  cellKey,
   clearTrunks,
   confine,
   region,
@@ -10,17 +11,20 @@ import {
   lakeRadius,
   basin,
   move,
+  obstacles,
+  obstacleRadius,
   pushOut,
   seedAt,
   trailDistance,
+  trailWidth,
   type Lake,
 } from './terrain.ts'
 import { Grid } from './grid.ts'
-import type { Actor } from './player.ts'
+import type { Actor, Player } from './player.ts'
 
 export type Species =
   'elephant' | 'giraffe' | 'zebra' | 'gazelle' | 'lion' | 'hyena' | 'rhino' | 'buffalo' | 'ostrich'
-type Action = 'graze' | 'walk' | 'drink' | 'flee' | 'rest' | 'stalk' | 'browse' | 'alert'
+type Action = 'graze' | 'walk' | 'drink' | 'flee' | 'rest' | 'stalk' | 'browse' | 'alert' | 'sick' | 'recover'
 
 interface Herd extends Point {
   species: Species
@@ -228,18 +232,80 @@ export function populate(ix: number, iz: number) {
   return animals
 }
 
+const patients = ['zebra', 'gazelle', 'lion', 'hyena'] as const
+
+// At most one encounter per 144 m square. Use a separate random stream so
+// finding or healing an animal never rerolls the resident herds.
+export function sickAnimal(ix: number, iz: number, residents: readonly Animal[]): Animal | undefined {
+  const bx = Math.floor(ix / 2),
+    bz = Math.floor(iz / 2)
+  const start = bx === 0 && bz === 0
+  const rand = randomSeed(seedAt(bx, bz, 92))
+  const slot = start ? 0 : Math.floor(rand() * 6)
+  if (slot !== ix - 2 * bx + 2 * (iz - 2 * bz)) return
+  const area = region(ix, iz)
+  const species = start ? 'zebra' : patients[Math.floor(rand() * patients.length)]!
+  for (let i = 0; i < 24; i++) {
+    const p = start
+      ? { x: 13, z: -3.4 }
+      : { x: area.x + (rand() - 0.5) * 44, z: area.z + (rand() - 0.5) * 44 }
+    const { x, z } = p
+    // Leave the trail and cave approaches open, with room to dismount.
+    if (
+      lakeDistance(x, z) < 1.28 ||
+      trailDistance(x, z) < trailWidth(x, z) + 1.5 ||
+      (area.kopje && distance(area.kopje, p) < area.kopje.r + 4) ||
+      (area.cave && distance(area.cave, p) < 14) ||
+      residents.some((a) => distance(p, a) < a.clearance + 4) ||
+      [...obstacles(p, 5)].some((o) => distance(o, p) < obstacleRadius(o) + 3.5)
+    )
+      continue
+    const predator = species === 'lion' || species === 'hyena'
+    const scale = 0.96
+    return {
+      ...p,
+      herd: { ...p, species, count: 1, range: 10 },
+      predator,
+      male: rand() < 0.5,
+      scale,
+      clearance: clearance[species] * scale,
+      action: 'sick',
+      target: p,
+      yaw: start ? 0.94 : rand() * TAU,
+      speed: 0,
+      stride: 0,
+      reaction: 0,
+      timer: 0,
+      phase: rand() * TAU,
+      headDown: predator ? 0.14 : 0.42,
+      lying: 1,
+    }
+  }
+}
+
 export class Wildlife {
   animals: Animal[] = []
+  private readonly healed = new Set<string>()
+  patient?: Animal
+  rescuedAnimal?: Animal
+  get rescueAge() {
+    return this.rescuedAnimal?.timer ?? 0
+  }
   private rand = randomSeed(115)
   private readonly grid = new Grid<Animal[]>(
     2,
     (ix, iz) => {
       const group = populate(ix, iz)
+      if (!this.healed.has(cellKey(ix, iz))) {
+        const patient = sickAnimal(ix, iz, group)
+        if (patient) group.push(patient)
+      }
       this.animals.push(...group)
       return group
     },
     (group) => {
       const retired = new Set(group)
+      if (this.rescuedAnimal && retired.has(this.rescuedAnimal)) this.rescuedAnimal = undefined
       this.animals = this.animals.filter((a) => !retired.has(a))
       for (const a of this.animals)
         if (group.some((b) => a.target === b)) {
@@ -250,6 +316,22 @@ export class Wildlife {
   )
   constructor() {
     this.grid.update(0, 0)
+  }
+
+  healable(player: Player) {
+    if (player.dungeon || player.hopping || player.lift) return
+    const animal = this.patient
+    if (animal && distance(player.focus, animal) <= 4.2) return animal
+  }
+
+  heal(player: Player) {
+    const animal = this.healable(player)
+    if (!animal) return
+    this.healed.add(cellKey(cell(animal.x), cell(animal.z)))
+    this.patient = undefined
+    animal.action = 'recover'
+    this.rescuedAnimal = animal
+    return animal
   }
 
   // Adopt a rescued animal into the entrance's streamed group. Its rig and
@@ -280,6 +362,7 @@ export class Wildlife {
     if (a.predator) {
       let prey: Animal | undefined
       for (const b of this.animals) {
+        if (b.action === 'sick' || b.action === 'recover') continue
         if (b.herd.species !== 'gazelle' && b.herd.species !== 'zebra') continue
         if (distance(a, b) < (prey ? distance(a, prey) : 39)) prey = b
       }
@@ -332,13 +415,31 @@ export class Wildlife {
 
   update(dt: number, focus: Actor, night: boolean, companion?: Actor) {
     this.grid.update(cell(focus.x), cell(focus.z))
+    this.patient = undefined
     const groups = new Map<Herd, Animal[]>()
     const neighbours = companion ? [focus, companion] : [focus]
     const threats = [...neighbours]
     for (const a of this.animals) {
+      if (a.action === 'recover') {
+        a.timer += dt
+        a.headDown = damp(a.headDown, 0, 4, dt)
+        a.lying = 1 - smooth(0.25, 1.48, a.timer)
+        if (a.timer >= 4.5) {
+          a.action = 'alert'
+          a.timer = 1
+          if (a === this.rescuedAnimal) this.rescuedAnimal = undefined
+        }
+      }
       const d = distance(a, focus)
       if (d > 120) continue
       neighbours.push(a)
+      // Still an obstacle, but outside herd decisions and predator targeting.
+      if (a.action === 'sick') {
+        a.phase += dt * 2.6
+        if (d < 26 && (!this.patient || d < distance(this.patient, focus))) this.patient = a
+        continue
+      }
+      if (a.action === 'recover') continue
       if (d > 112) continue
       const group = groups.get(a.herd)
       if (group) group.push(a)

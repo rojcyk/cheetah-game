@@ -6,6 +6,7 @@ const sections = [
   ['Logo', 'logo'],
   ['Map name', 'map-name'],
   ['Time & weather', 'status'],
+  ['Rescues', 'rescues'],
   ['FPS', 'fps'],
 ] as const
 

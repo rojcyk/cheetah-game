@@ -158,8 +158,7 @@ export class Soundscape {
     }
   }
 
-  // Decode the short call during the descent. It goes to Effects directly
-  // because the outdoor voices are muffled by the cave walls.
+  // Rescue greetings go to Effects directly, even underground.
   private prepareGreeting(animal: Animal) {
     if (this.greeting?.animal !== animal) {
       const species = animal.herd.species
@@ -170,11 +169,15 @@ export class Soundscape {
   }
 
   async rescue(animal: Animal, player: Player, yaw: number) {
-    if (!this.mix || this.effects === 0) return
+    if (!this.mix) return
+    this.mix.voices.hush()
+    if (this.effects === 0) return
     const { context, effects } = this.mix
+    const room = player.dungeon
     const greeting = this.prepareGreeting(animal)
     const buffer = await greeting.clip
-    if (!buffer || this.greeting !== greeting || !player.dungeon?.freed) return
+    if (!buffer || this.greeting !== greeting || player.dungeon !== room) return
+    if (room ? !room.freed : animal.action !== 'recover') return
     const voice = context.createBufferSource()
     voice.buffer = buffer
     const pan = context.createStereoPanner()
@@ -205,9 +208,10 @@ export class Soundscape {
     water(0.2 * smooth(1.95, 1.02, lakeDistance(x, z)))
     weatherMix(weather)
     foley.update(player)
-    if (!player.dungeon) this.greeting = undefined
+    if (!player.dungeon && this.greeting?.animal.action !== 'recover') this.greeting = undefined
     if (this.effects === 0) return
-    if (!player.dungeon) voices.update(player, animals, yaw, day, weather.rain, dt, foley.buffer)
-    else if (!player.dungeon.freed && animals[0]) this.prepareGreeting(animals[0])
+    if (!player.dungeon) {
+      if (!this.greeting) voices.update(player, animals, yaw, day, weather.rain, dt, foley.buffer)
+    } else if (!player.dungeon.freed && animals[0]) this.prepareGreeting(animals[0])
   }
 }

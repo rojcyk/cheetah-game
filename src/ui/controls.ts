@@ -3,6 +3,7 @@ import type { DayClock } from '../game/clock.ts'
 import type { Input, Player } from '../game/player.ts'
 import type { ChaseCamera } from '../render/camera.ts'
 import type { Caves } from '../game/dungeon.ts'
+import type { Wildlife } from '../game/wildlife.ts'
 import { Atlas } from './map.ts'
 import { visibilityControls } from './visibility.ts'
 
@@ -195,7 +196,7 @@ export class Controls {
     if (!this.fps.hidden) this.fps.textContent = fps + ' FPS'
   }
 
-  draw(player: Player, clock: DayClock, yaw: number) {
+  draw(player: Player, clock: DayClock, yaw: number, wildlife: Wildlife) {
     if (this.panel === 'pause') return
     if (this.panel === 'map') {
       this.atlas.update(player, yaw, true)
@@ -203,10 +204,14 @@ export class Controls {
     }
     this.atlas.update(player, yaw, false)
     const room = player.dungeon
-    const prompt = this.caves.prompt(player)
+    const patient = wildlife.healable(player)
+    const prompt = patient ? 'Heal the ' + patient.herd.species : this.caves.prompt(player)
     const buttonText = element('cave-label')
     element('cave-action').hidden = !prompt
-    if (prompt && buttonText.textContent !== prompt) buttonText.textContent = prompt
+    if (prompt && buttonText.textContent !== prompt) {
+      element('cave-action').classList.toggle('heal', !!patient)
+      buttonText.textContent = prompt
+    }
     const name = room ? 'Torchlight Hollow' : 'Acacia'
     if (element('map-name').textContent !== name) element('map-name').textContent = name
     const weather = element('weather')

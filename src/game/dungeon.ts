@@ -61,6 +61,9 @@ export class Dungeon {
   get rescueAge() {
     return this.freed && this.animals.length ? this.opening : 0
   }
+  get rescuedAnimal() {
+    return this.freed ? this.animals[0] : undefined
+  }
   canFree(p: Point) {
     return !this.freed && Math.hypot(p.x, p.z - gateZ) < 5.4
   }

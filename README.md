@@ -17,7 +17,7 @@ Open the local address Vite prints. The game builds its models and scenery proce
 
 Open the deployed game over HTTPS. On iPhone or iPad, use **Safari → Share → Add to Home Screen**, turn on **Open as Web App** when offered, and tap **Add**. On Android, open **Pause → Install Acacia** when available or use the browser's install menu.
 
-Launch the installed game once while online so the browser can cache the world, controls, music and sound effects. Subsequent launches work offline while the browser retains the site data. A new release downloads in the background. Close all Acacia windows and reopen the game to use the update.
+Launch the installed game once while online so the browser can cache the world, controls, music and sound effects. Subsequent launches work offline while the browser retains the site data. A new release downloads in the background. Once it finishes, reload or reopen the game to use the update. Other Acacia windows can stay open.
 
 To host the game, run `npm run build` and serve the contents of `dist/` at an HTTPS origin or a subdirectory with a trailing slash. Serve `sw.js` as JavaScript and allow it to revalidate. For local testing, use `npm run preview` and open its localhost address. Development mode skips the service worker to keep live edits visible.
 
@@ -30,7 +30,7 @@ To host the game, run `npm run build` and serve the contents of `dist/` at an HT
 | Shift or double-tap W | Toggle sprint on foot or while riding |
 | Space | Jump while riding |
 | E | Dismount or hop back on when the cheetah is close |
-| Enter | Free the animal at the gate or leave near the cave mouth |
+| Enter | Heal a sick animal, free one at a gate or leave a cave |
 | Drag and scroll | Orbit the camera and change the zoom |
 | M | Open the map. Drag to pan, select dry land to set a waypoint, select again to clear it |
 | T | Advance to the next lighting preset |
@@ -48,11 +48,17 @@ The sprint indicator turns gold when sprint is on. Release the movement keys or 
 
 Following a trail gives the mounted cheetah up to 20% more speed, reaching 6.24 m/s normally or 18 m/s at a sprint. The speed bonus builds as you follow the path and fades as you leave. Only boosted sprints add golden streaks at the edges of the screen and widen the view further. The system's reduced motion setting turns off both effects.
 
-Under **Pause → Interface**, choose whether to display the minimap, controls, top buttons, compass, logo, map name, time and weather, and FPS. The optional FPS counter appears beside the weather and averages rendered frames over about three quarters of a second. If you hide the top buttons, press **Esc** or press and hold the scenery to reopen settings. **Show all** restores every section. The game saves these preferences in local storage when available.
+Under **Pause → Interface**, choose whether to display the minimap, controls, top buttons, compass, logo, map name, time and weather, rescue total, and FPS. The optional FPS counter appears beside the weather and averages rendered frames over about three quarters of a second. If you hide the top buttons, press **Esc** or press and hold the scenery to reopen settings. **Show all** restores every section. The game saves these preferences in local storage when available.
 
 The game adjusts the resolution of the 3D scene during sustained slowdowns. The interface stays at the screen's native resolution. Detail returns in stages once the frame rate recovers. The FPS switch only controls the readout.
 
 A full day takes 24 minutes of play. The map has no fixed edge. The radar turns with your view, while north stays at the top of the full map. Use **Center on rider** to return from a distant part of the map. You can wade in the shallows around each waterhole.
+
+## Savanna rescues
+
+Listen for a sad call and look for a small broken heart above an animal lying in the grass. From the start, ride straight toward the cave and look to the right for the first zebra. Elsewhere, sick zebras, gazelles, lions and hyenas appear occasionally on open ground.
+
+Walk or ride within about four metres and press **Enter** or tap **Heal**. The animal stands up and gives a happy call. Its pink crystal heart dissolves into sparks that fly to the same counter as cave rescues. Each animal can be healed once per session.
 
 ## Cave rescues
 
@@ -62,7 +68,9 @@ Each entrance leads to a procedurally generated cave. The main passage winds dow
 
 Watch for small lizards darting across the floor and bats circling overhead. They leave the passage open for the rider and the rescued animal.
 
-At the gate, press **Enter** or tap the rescue prompt. The animal calls out as the gate opens and runs back up the main passage on its own. A pink crystal heart rises over the gate, turns slowly and dissolves into glowing particles. Follow it outside or return to the entrance later. The game remembers rescues until you reload. A green check marks each rescued cave on the outdoor map.
+At the gate, press **Enter** or tap the rescue prompt. The animal calls out as the gate opens and runs back up the main passage on its own. A pink crystal heart rises over the gate and dissolves into sparks that fly to the heart beside the weather. The counter updates when they arrive. You can hide it with **Pause → Interface → Rescues**.
+
+The game saves your total in local storage as soon as you heal or free an animal. A green check marks each rescued cave on the outdoor map for the rest of the session. Reloading resets the encounters and keeps the total. If local storage is unavailable, the counter works for the current session.
 
 ## Weather
 
@@ -78,7 +86,7 @@ On the savanna, the first piece begins after 5–10 seconds of active play with 
 
 Crossing the cave entrance starts a 3.2-second crossfade. *Hidden Spring* and *Stone Lanterns* alternate underground. Returning to the savanna resumes the previous piece if it had more than six seconds left. The **Effects** slider controls rescue calls separately from the score.
 
-Nearby animals call from their position in the world. Listen for spotted hyenas cackling on outcrops and the louder roars of active lions. The first call can come after 4–8 seconds. Wildlife and birds take turns with 7–14 seconds of quiet between calls. Expect longer gaps when few animals are nearby, since each species waits 23–38 seconds before calling again. After about 12 seconds of sprinting or 24 seconds of trotting, the cheetah gives a short growl once the current call finishes. She needs a break of over 1.5 seconds before a new run counts, with at least 36 seconds between growls.
+Nearby animals call from their position in the world. Listen for spotted hyenas cackling on outcrops and the louder roars of active lions. The first ordinary call can come after 4–8 seconds. A sick animal can call sooner to help you find it. Wildlife and birds take turns with 7–14 seconds of quiet between calls. Expect longer gaps when few animals are nearby, since each species waits 23–38 seconds before calling again. After about 12 seconds of sprinting or 24 seconds of trotting, the cheetah gives a short growl once the current call finishes. She needs a break of over 1.5 seconds before a new run counts, with at least 36 seconds between growls.
 
 ## Vegetation
 

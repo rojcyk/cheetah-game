@@ -6,7 +6,7 @@ import type { Dungeon } from '../game/dungeon.ts'
 import { Fauna } from '../models/animals.ts'
 import { Forms } from '../models/forms.ts'
 import { CaveLife } from './caveLife.ts'
-import { rescueHeart } from './rescueHeart.ts'
+import { rescueHeart, type HeartTarget } from './rescueHeart.ts'
 import { TorchFire } from './fire.ts'
 import { streamOrigin } from './fade.ts'
 import { gallerySize, galleries } from './galleries.ts'
@@ -172,7 +172,14 @@ export class Cavern {
     )
     scene.add(this.dust)
   }
-  update(room: Dungeon, player: Player, t: number, day: number, camera: T.PerspectiveCamera) {
+  update(
+    room: Dungeon,
+    player: Player,
+    t: number,
+    day: number,
+    camera: T.PerspectiveCamera,
+    target?: HeartTarget,
+  ) {
     const focus = player.focus
     const plan = room.plan
     if (!this.galleries || this.plan?.seed !== plan.seed) {
@@ -225,7 +232,7 @@ export class Cavern {
     })
     streamOrigin.value.set(focus.x, focus.z)
     this.fauna.update(room.animals, focus, t)
-    this.heart(room, this.fauna, camera)
+    this.heart(room, this.fauna, camera, target)
     const x = Math.round(focus.x / dustTile) * dustTile,
       z = Math.round(focus.z / dustTile) * dustTile
     this.dust.position.set(x + 0.26 * Math.sin(t * 0.36), floorY(z) + 0.18 * Math.sin(t * 0.59), z)

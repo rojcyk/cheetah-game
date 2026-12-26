@@ -185,6 +185,14 @@ class AnimalModel {
       0.056 * Math.sin(sway) * (1 - a.headDown) - a.headDown * (species === 'zebra' ? 1.901 : 2.009)
     head.rotation.x = 1.409 * a.headDown + 0.058 * Math.sin(sway * 0.77) * (1 - a.headDown)
     head.rotation.y = 0.157 * Math.sin(0.826 * sway)
+    if (a.action === 'sick' || a.action === 'recover') {
+      const breath = Math.sin(a.phase)
+      body.position.y += (0.012 + 0.014 * breath) * a.lying
+      neck.rotation.x += 0.045 * breath * a.lying
+      neck.rotation.y *= 1 - 0.85 * a.lying
+      head.rotation.y *= 1 - 0.8 * a.lying
+      head.rotation.x -= 0.22 * a.lying
+    }
     if (species === 'giraffe') {
       neck.rotation.x = -0.14 + 0.145 * Math.sin(0.48 * sway)
       head.rotation.x = -0.367 * neck.rotation.x

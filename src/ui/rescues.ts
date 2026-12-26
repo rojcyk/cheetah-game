@@ -1,0 +1,66 @@
+import { rescueTiming, type HeartTarget, type Rescue } from '../render/rescueHeart.ts'
+
+const key = 'acacia.rescues'
+
+function readTotal() {
+  try {
+    const saved = Number(localStorage.getItem(key))
+    if (Number.isSafeInteger(saved) && saved >= 0) return saved
+  } catch {
+    // Storage can be blocked even in a browser with a localStorage API.
+  }
+  return 0
+}
+
+export class RescueCounter {
+  private total = readTotal()
+  private pending = false
+  private readonly icon = document.getElementById('rescue-icon')!
+  private readonly count = document.getElementById('rescue-count')!
+  private readonly target = { x: 0, y: 0 }
+  private readonly canvas: HTMLCanvasElement
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas
+    this.count.textContent = String(this.total)
+  }
+
+  // Commit on the rescue event, independently of animation, pause or HUD visibility.
+  credit() {
+    this.total = Math.max(readTotal(), this.total) + 1
+    this.pending = true
+    try {
+      localStorage.setItem(key, String(this.total))
+    } catch {
+      // Keep session progress if the browser is out of space.
+    }
+  }
+
+  update(rescue: Rescue | undefined, reducedMotion: boolean): HeartTarget | undefined {
+    const age = rescue?.rescueAge ?? 0
+    const flying = !reducedMotion && age >= rescueTiming.dissolve && age < rescueTiming.end
+    // Read the live icon only during flight. Its location can change with
+    // safe areas, orientation, the FPS switch and the cave objective.
+    const icon = flying ? this.icon.getBoundingClientRect() : undefined
+    if (this.pending && (age === 0 || reducedMotion || age >= rescueTiming.collect)) {
+      this.count.textContent = String(this.total)
+      this.pending = false
+      if (icon?.width) {
+        this.icon.animate(
+          [
+            { transform: 'scale(1)' },
+            { transform: 'scale(1.6)', filter: 'drop-shadow(0 0 6px #ff5cae) brightness(1.6)', offset: 0.31 },
+            { transform: 'scale(1)' },
+          ],
+          { duration: 540, easing: 'ease-out' },
+        )
+      }
+    }
+    if (!icon?.width) return
+    const rect = this.canvas.getBoundingClientRect()
+    if (!rect.width || !rect.height) return
+    this.target.x = (2 * (icon.left + icon.width / 2 - rect.left)) / rect.width - 1
+    this.target.y = 1 - (2 * (icon.top + icon.height / 2 - rect.top)) / rect.height
+    return this.target
+  }
+}

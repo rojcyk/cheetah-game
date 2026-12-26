@@ -8,13 +8,15 @@ const cacheName = prefix + version
 const assets = new Set(files.map((file) => new URL(file, base).href))
 const entry = new URL('index.html', base).href
 
-// Install the complete game atomically. The current worker keeps serving its
-// own assets until all open sessions have closed, even during a new release.
+// A suspended Home Screen window can keep the old worker alive indefinitely.
+// Activate only after every asset is cached. Existing games keep running,
+// while the next navigation can use the new HUD even with other tabs open.
 worker.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(cacheName)
-      .then((cache) => cache.addAll(Array.from(assets, (url) => new Request(url, { cache: 'reload' })))),
+      .then((cache) => cache.addAll(Array.from(assets, (url) => new Request(url, { cache: 'reload' }))))
+      .then(() => worker.skipWaiting()),
   )
 })
 

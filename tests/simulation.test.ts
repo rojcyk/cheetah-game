@@ -129,7 +129,8 @@ test('predators rest on outcrops by day, track prey by night, and grazers react 
   const gazelle = wildlife.animals.find((a) => a.herd.positions)!
   assert.equal(elephant.action, 'drink')
   assert.ok(lakeDistance(elephant.x, elephant.z) < 1.1)
-  assert.ok(wildlife.animals.filter((a) => a.predator).every((a) => a.action === 'rest'))
+  const predators = wildlife.animals.filter((a) => a.predator && a.action !== 'sick')
+  assert.ok(predators.length && predators.every((a) => a.action === 'rest'))
   const player = new Player()
   player.cat.x = gazelle.x + 0.8
   player.cat.z = gazelle.z

@@ -138,9 +138,25 @@ h2 {
   font-weight: 600;
   color: #ffe1a0;
 }
-#status:not([hidden]) + #fps {
+#status:not([hidden]) ~ #fps,
+#rescues:not([hidden]) + #fps,
+#status:not([hidden]) + #rescues {
   border-left: 1px solid var(--line);
   padding-left: 0.6em;
+}
+#rescues {
+  display: flex;
+  align-items: center;
+  gap: 0.34em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  color: #fff3f6;
+}
+#rescue-icon {
+  width: 1.48em;
+  height: 1.36em;
+  stroke: none;
+  filter: drop-shadow(0 1px 2px #4e0a2dd1) drop-shadow(0 0 4px #ff318b94);
 }
 .time i {
   width: 3px;
@@ -417,7 +433,7 @@ dd {
 #touch {
   display: none;
 }
-@media (max-width: 1080px) {
+@media (max-width: 1240px) {
   #compass {
     width: 210px;
     height: 40px;
@@ -795,33 +811,43 @@ dd {
 #weather[data-kind='storm'] :is(.cloud, .storm) {
   display: block;
 }
-@media (max-width: 1290px) {
+@media (max-width: 1440px) {
   .time:has(#fps:not([hidden])) :is(#period, .period) {
     display: none;
   }
 }
-@media (max-width: 1130px) {
+@media (max-width: 1240px) {
   #period,
   .period {
     display: none;
   }
 }
-@media (max-width: 465px) {
+@media (max-width: 950px) and (min-width: 721px) {
+  #compass {
+    margin-top: -6px;
+  }
+}
+@media (max-width: 560px) {
   #weather {
     gap: 3px;
   }
   header img {
     display: none;
   }
-}
-@media (max-width: 350px) {
-  #forecast {
-    display: none;
+  /* The status line can span the full width under the action buttons. */
+  #hud:has(#actions:not([hidden])) header {
+    --action-height: 39px;
+  }
+  header h1 {
+    line-height: var(--action-height, 1.12);
+  }
+  #map-name[hidden] + .time {
+    margin-top: calc(var(--action-height, 0px) + 5px);
   }
 }
-@media (max-width: 505px), (min-width: 721px) and (max-width: 810px) {
-  .time:has(#fps:not([hidden])) #forecast {
-    display: none;
+@media (max-width: 425px) {
+  #hud:has(#actions:not([hidden])) header {
+    --action-height: 34px;
   }
 }
 
@@ -843,6 +869,10 @@ dd {
   box-shadow:
     0 4px 20px #16091288,
     inset 0 0 12px #fb962424;
+}
+#cave-action.heal .cave,
+#cave-action:not(.heal) .heart {
+  display: none;
 }
 #cave-action:hover {
   background: #47292a;

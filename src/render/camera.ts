@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { clamp, damp, mix, smooth, turn } from '../game/math.ts'
+import { clamp, damp, mix, smooth, turn, type Point } from '../game/math.ts'
 import type { Player } from '../game/player.ts'
 import { floorY, gateZ } from '../game/passage.ts'
 import { obstacles, obstacleRadius } from '../game/terrain.ts'
@@ -45,7 +45,7 @@ export class ChaseCamera {
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
   }
-  update(player: Player, dt: number, boost = 0) {
+  update(player: Player, dt: number, boost = 0, patient?: Point) {
     const { cat, girl, seat, focus } = player
     const moving = focus.speed > 0.08 || Math.abs(player.steering) > 0.01
     if (!this.dragging) {
@@ -64,10 +64,26 @@ export class ChaseCamera {
     const reveal = player.dungeon
       ? smooth(gateZ + 12, gateZ + 5, z) * smooth(gateZ - 3, gateZ + 2, z) * Math.max(0, Math.cos(this.yaw))
       : 0
-    const shoulder = reveal * Math.min(0.94, this.camera.aspect * 1.35)
+    let shoulder = reveal * Math.min(0.94, this.camera.aspect * 1.35)
+    let across = 0
+    // On a narrow phone, share the frame with a nearby patient. Only
+    // shift the framing sideways, leaving steering and free look alone.
+    if (patient && this.camera.aspect < 0.9 && !this.dragging) {
+      const dx = patient.x - x,
+        dz = patient.z - z
+      const sin = Math.sin(this.yaw),
+        cos = Math.cos(this.yaw)
+      const amount =
+        smooth(0.9, 0.44, this.camera.aspect) *
+        smooth(9, 5, Math.hypot(dx, dz)) *
+        smooth(-3, 0, -sin * dx - cos * dz)
+      const shift = clamp((cos * dx - sin * dz) * 0.45, -1.18, 1.18) * amount
+      shoulder += cos * shift
+      across = -sin * shift
+    }
     this.anchor.x = damp(this.anchor.x, x + shoulder, 19, dt)
     this.anchor.y = damp(this.anchor.y, y, 10, dt)
-    this.anchor.z = damp(this.anchor.z, z, 19, dt)
+    this.anchor.z = damp(this.anchor.z, z + across, 19, dt)
     // Lift the view above the companion on foot. Keep the rider's head and
     // the next stretch of ground in frame at speed, without tracking stride bob.
     const elevation = this.following ? mix(0.21, 0.064, seat) : 0

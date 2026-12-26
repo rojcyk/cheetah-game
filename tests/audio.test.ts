@@ -7,7 +7,7 @@ import { Dungeon } from '../src/game/dungeon.ts'
 import { region } from '../src/game/terrain.ts'
 import { Soundscape } from '../src/audio/soundscape.ts'
 import { Weather } from '../src/game/weather.ts'
-import { populate } from '../src/game/wildlife.ts'
+import { populate, Wildlife } from '../src/game/wildlife.ts'
 import { Player } from '../src/game/player.ts'
 
 // Keep the audio graph observable without a browser, sound device, or network.
@@ -325,4 +325,41 @@ test('turning around in the doorway reverses the fade, even on the first frame',
     assert.equal(outdoor.level(), 1)
     assert.ok(indoor.level() < 0.001)
   }
+})
+
+test('a nearby whimper repeats sparingly and gives way to one happy greeting on healing', async (t) => {
+  const { sound, player, update, animals, starts } = fixture(t)
+  const wildlife = new Wildlife()
+  wildlife.update(1 / 60, player.focus, false)
+  const patient = wildlife.patient!
+  animals.push(patient)
+  sound.setLevels(0, 1)
+  sound.unlock()
+  player.relocate({ x: patient.x - 40, z: patient.z }, 0)
+  const calls = () => starts.filter((s) => s.file.includes('zebra'))
+  update(0, 12)
+  await setImmediate()
+  assert.equal(calls().length, 0)
+  player.relocate({ x: patient.x - 3, z: patient.z }, 0)
+  update(0, 1)
+  await setImmediate()
+  assert.equal(calls()[0]!.file, '/audio/sad-zebra.mp3')
+  calls()[0]!.end()
+  update(0, 6)
+  await setImmediate()
+  assert.equal(calls().length, 1)
+  update(0, 7)
+  await setImmediate()
+  assert.equal(calls().length, 2)
+  const greeting = sound.rescue(wildlife.heal(player)!, player, 0)
+  update()
+  await greeting
+  update(0, 12)
+  await setImmediate()
+  assert.deepEqual(
+    calls().map((s) => s.file),
+    ['/audio/sad-zebra.mp3', '/audio/sad-zebra.mp3', '/audio/free-zebra.mp3'],
+  )
+  for (const name of ['zebra', 'gazelle', 'hyena', 'lion'])
+    assert.ok(existsSync('public/audio/sad-' + name + '.mp3'))
 })

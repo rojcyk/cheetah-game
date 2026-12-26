@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { randomSeed, smooth } from '../game/math.ts'
-import type { Dungeon } from '../game/dungeon.ts'
+import type { Animal } from '../game/wildlife.ts'
 import { floorY } from '../game/passage.ts'
 import type { Fauna } from '../models/animals.ts'
 import { Forms, type Vec } from '../models/forms.ts'
@@ -8,6 +8,18 @@ import { Forms, type Vec } from '../models/forms.ts'
 const dissolveAt = 1.95
 const dissolveDuration = 1.05
 const lifetime = 1.2
+export const rescueTiming = {
+  dissolve: dissolveAt,
+  collect: dissolveAt + dissolveDuration + 0.65,
+  end: dissolveAt + dissolveDuration + lifetime,
+}
+
+// Canvas coordinates in clip space, independent of render resolution.
+export type HeartTarget = Readonly<{ x: number; y: number }>
+export interface Rescue {
+  readonly rescueAge: number
+  readonly rescuedAnimal?: Animal
+}
 
 function spin(angle: T.Euler, age: number) {
   return angle.set(-0.09 + 0.12 * Math.sin(age * 2.7), age * 1.52 - 0.52, 0.07 * Math.cos(3 * age))
@@ -53,7 +65,8 @@ function heartCut() {
 }
 
 // One mote per facet. Sample its location and rotation at the instant
-// the dissolving edge reaches it. The motes then drift independently.
+// the dissolving edge reaches it. Each mote starts in the cave, then
+// curves towards the counter after projection so walls can't hide it.
 function sparkles(cut: T.BufferGeometry, progress: T.IUniform<number>) {
   const rand = randomSeed(517)
   const vertices = cut.getAttribute('position')
@@ -89,7 +102,7 @@ function sparkles(cut: T.BufferGeometry, progress: T.IUniform<number>) {
   const dust = new T.Mesh(
     particles,
     new T.ShaderMaterial({
-      uniforms: { progress },
+      uniforms: { progress, destination: { value: new T.Vector2() }, collecting: { value: false } },
       transparent: true,
       depthWrite: false,
       blending: T.AdditiveBlending,
@@ -97,20 +110,38 @@ function sparkles(cut: T.BufferGeometry, progress: T.IUniform<number>) {
       attribute vec4 origin;
       attribute vec4 motion;
       uniform float progress;
+      uniform vec2 destination;
+      uniform bool collecting;
       varying vec2 uvSpark;
       varying float strength;
       void main(){
         float age=max(0.,(progress-origin.w)*${dissolveDuration.toFixed(2)});
-        float life=clamp(age/motion.w,0.,1.);
+        float arrival=${(rescueTiming.collect - dissolveAt).toFixed(2)}+(origin.w-.55)*.55+(motion.w-.9)*.38;
+        float duration=collecting ? arrival-origin.w*${dissolveDuration.toFixed(2)} : motion.w;
+        float life=clamp(age/duration,0.,1.);
         float twinkle=.82+.18*cos(age*18.+origin.y*30.);
-        strength=smoothstep(0.,.04,age)*(1.-smoothstep(.38,1.,life))*twinkle;
+        strength=smoothstep(0.,.04,age)*(1.-smoothstep(collecting ? .94 : .38,1.,life))*twinkle;
         vec3 p=origin.xyz;
-        p.xy+=motion.xy*age;
+        float drift=collecting ? min(age,.43) : age;
+        p.xy+=motion.xy*drift;
         p.x+=.12*sin(6.*age)*sin(origin.y*40.);
-        p.y+=.32*age*age;
+        p.y+=.32*drift*drift;
         uvSpark=position.xy*2.;
-        p.xy+=position.xy*motion.z*twinkle*(1.-.45*life);
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+        vec4 clip=projectionMatrix*modelViewMatrix*vec4(p,1.);
+        vec2 size=position.xy*motion.z*twinkle;
+        if(collecting) {
+          float travel=smoothstep(.12,1.,life);
+          float arc=4.*travel*(1.-travel);
+          float aspect=projectionMatrix[0][0]/projectionMatrix[1][1];
+          vec2 start=clamp(clip.xy/max(.01,clip.w),-1.08,1.08);
+          vec2 center=mix(start,destination,travel);
+          // Approach from below so the stream clears the numbers and compass.
+          center.x+=arc*((destination.x-start.x)*.18+motion.x*.045*aspect);
+          center.y-=arc*(.03+.032*motion.y+.075*(destination.y-start.y));
+          gl_Position=vec4(center+size*vec2(aspect,1.)*.16,0.,1.);
+        } else {
+          gl_Position=clip+projectionMatrix*modelViewMatrix*vec4(size*(1.-.45*life),0.,0.);
+        }
       }`,
       fragmentShader: `
       varying vec2 uvSpark;
@@ -128,18 +159,19 @@ function sparkles(cut: T.BufferGeometry, progress: T.IUniform<number>) {
   return dust
 }
 
-export function rescueHeart(scene: T.Scene) {
+export function rescueHeart(scene: T.Scene, surface = (_x: number, z: number) => floorY(z)) {
   const root = new T.Group()
   root.name = 'Rescue heart'
   root.visible = false
   scene.add(root)
   const opacity = { value: 0 }
   const progress = { value: 0 }
+  const broken = { value: false }
   const gem = new T.Mesh(
     heartCut(),
     new T.ShaderMaterial({
       vertexColors: true,
-      uniforms: { progress },
+      uniforms: { progress, broken },
       vertexShader: `
     varying vec3 cut;
     varying vec3 tint;
@@ -155,7 +187,16 @@ export function rescueHeart(scene: T.Scene) {
     varying vec3 tint;
     varying vec3 local;
     uniform float progress;
+    uniform bool broken;
     void main() {
+      if (broken) {
+        // A small split crystal marks a sick animal even in tall grass.
+        float crack = abs(local.x - (.105 - .65 * abs(local.y + .05)));
+        if(crack < .046) discard;
+        vec3 cold = mix(vec3(.16,.045,.30),vec3(1.,.51,.85),tint.g*1.6 + .3*cut.y);
+        gl_FragColor=vec4(crack < .073 ? vec3(1.,.86,.94) : cold,1.);
+        return;
+      }
       vec3 cell=floor(local*24.);
       float noise=fract(sin(dot(cell,vec3(12.9898,78.233,53.339)))*43758.54);
       float edge=.53+local.y*.88+(noise-.5)*.15-progress;
@@ -196,16 +237,35 @@ export function rescueHeart(scene: T.Scene) {
   glow.renderOrder = -1
   const dust = sparkles(gem.geometry, progress)
   root.add(glow, gem, dust)
-  return (room: Dungeon, fauna: Fauna, camera: T.PerspectiveCamera) => {
-    const animal = room.animals[0]
-    const age = room.rescueAge
-    root.visible = !!animal && age > 0 && age < dissolveAt + dissolveDuration + lifetime
+  return (
+    rescue: Rescue,
+    fauna: Fauna,
+    camera: T.PerspectiveCamera,
+    target?: HeartTarget,
+    patient?: Animal,
+  ) => {
+    const animal = rescue.rescuedAnimal
+    const age = rescue.rescueAge
+    broken.value = !!patient && !animal
+    if (patient && !animal) {
+      const { x, z } = patient
+      root.position.set(x, surface(x, z) + 1.65 + 0.06 * Math.sin(patient.phase), z)
+      const d = root.position.distanceTo(camera.position)
+      root.quaternion.copy(camera.quaternion)
+      root.scale.setScalar(Math.min(0.65, 0.036 * d) * smooth(25, 18, d))
+      gem.rotation.set(0, 0, -0.09)
+      root.visible = d < 25
+      gem.visible = true
+      glow.visible = dust.visible = false
+      return
+    }
+    root.visible = !!animal && age > 0 && age < rescueTiming.end
     if (!root.visible || !animal) return
     const rise = smooth(0, dissolveAt + dissolveDuration, age)
     const pop = smooth(0, 0.17, age) * (1 + 0.18 * (1 - smooth(0.17, 0.37, age)))
     // Stay over the release point as the animal runs past the camera.
     const { x, z } = animal.herd
-    root.position.set(x, floorY(z) + fauna.standingHeight(animal) + 0.48 + 0.98 * rise, z)
+    root.position.set(x, surface(x, z) + fauna.standingHeight(animal) + 0.48 + 0.98 * rise, z)
     root.quaternion.copy(camera.quaternion)
     root.scale.setScalar(0.067 * root.position.distanceTo(camera.position) * pop)
     spin(gem.rotation, age)
@@ -214,5 +274,8 @@ export function rescueHeart(scene: T.Scene) {
     glow.visible = gem.visible
     opacity.value = 1 - smooth(0, 1, progress.value)
     dust.visible = progress.value > 0
+    dust.material.uniforms.collecting!.value = !!target
+    dust.material.depthTest = !target
+    if (target) dust.material.uniforms.destination!.value.copy(target)
   }
 }
