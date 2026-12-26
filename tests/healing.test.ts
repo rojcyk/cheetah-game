@@ -92,6 +92,24 @@ for (const mounted of [true, false]) {
   })
 }
 
+test('switching companions after a long relocation retires a patient still getting up out of range', () => {
+  const player = new Player()
+  const w = new Wildlife()
+  const approach = (x: number, z: number) => {
+    player.relocate({ x: x - 3.5, z }, -Math.PI / 2)
+    w.update(dt, player.focus, false)
+  }
+  approach(13, -3.4)
+  const first = w.heal(player)!
+  assert.ok(first)
+  approach(900, 0)
+  const next = w.animals.find((a) => a.action === 'sick')!
+  approach(next.x, next.z)
+  assert.equal(w.heal(player), next)
+  assert.equal(w.follower, next)
+  assert.ok(!w.animals.includes(first))
+})
+
 test('the last healed animal keeps up through turns, yields to a new pet and retires with its new home', () => {
   const player = new Player()
   const w = new Wildlife()
