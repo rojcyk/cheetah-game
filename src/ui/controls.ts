@@ -105,6 +105,7 @@ export class Controls {
     const canvas = element('world')
     let pointer: { id: number; x: number; y: number } | undefined
     canvas.onpointerdown = (e) => {
+      if (view.locked || e.pointerType === 'touch') return
       canvas.setPointerCapture(e.pointerId)
       view.startOrbit()
       pointer = { id: e.pointerId, x: e.clientX, y: e.clientY }
@@ -115,12 +116,14 @@ export class Controls {
       pointer.x = e.clientX
       pointer.y = e.clientY
     }
-    canvas.onlostpointercapture = () => {
+    canvas.onlostpointercapture = (e) => {
+      if (pointer?.id !== e.pointerId) return
       view.endOrbit()
       pointer = undefined
     }
     canvas.onwheel = (e) => {
-      view.zoom += e.deltaY * 0.006
+      e.preventDefault()
+      view.scroll(e.deltaY)
     }
     canvas.oncontextmenu = (e) => e.preventDefault()
     const stick = element('stick')

@@ -511,6 +511,14 @@ dd {
   }
 }
 @media (pointer: coarse) {
+  #world,
+  #world:active {
+    cursor: default;
+  }
+  .camera-control,
+  .camera-control + dd {
+    display: none;
+  }
   #hud {
     --bottom: env(safe-area-inset-bottom, 0px);
     --left: env(safe-area-inset-left, 0px);

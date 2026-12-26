@@ -73,6 +73,57 @@ test('camera follows turn-in-place across north and free look never steers the p
   assert.ok(Math.cos(view.yaw - heading) > 0.999 && Math.abs(p.girl.yaw - heading) < 0.001)
 })
 
+test('the mobile camera stays centred through rescue, turns and dismounting, and ignores drag and zoom', () => {
+  const player = new Player()
+  const wildlife = new Wildlife()
+  const view = new ChaseCamera('locked')
+  view.resize(390, 844)
+  player.relocate({ x: 10, z: -3.4 }, -0.85)
+  view.arrive(player)
+  const tick = (input: Partial<Input> = {}) => {
+    step(player, 1, input)
+    wildlife.update(dt, player.focus, false, player.mounted ? undefined : player.cat)
+    view.update(player, dt)
+    view.camera.updateMatrixWorld()
+    // The focal point slides from the saddle to the girl during the hop.
+    const point = view.camera.position.clone()
+    point.set(
+      player.girl.x + (player.cat.x - player.girl.x) * player.seat,
+      1.5,
+      player.girl.z + (player.cat.z - player.girl.z) * player.seat,
+    )
+    assert.ok(Math.abs(point.project(view.camera).x) < 1e-8)
+  }
+  tick()
+  assert.ok(wildlife.heal(player))
+  for (let i = 0; i < 300; i++) tick()
+  assert.ok(wildlife.follower)
+  const before = view.camera.position.clone()
+  view.startOrbit()
+  view.orbit(190, -130)
+  view.scroll(350)
+  for (let i = 0; i < 60; i++) tick()
+  assert.ok(view.camera.position.distanceTo(before) < 1e-6)
+  const yaw = view.yaw
+  for (let i = 0; i < 60; i++) tick({ forward: 1, right: 0.65 })
+  assert.ok(Math.abs(view.yaw - yaw) > 0.5)
+  view.endOrbit()
+  view.resize(844, 390)
+  tick({ mount: true })
+  for (let i = 0; i < 90; i++) tick({ forward: 1, right: -0.5 })
+  assert.ok(!player.mounted)
+})
+
+test('desktop wheel zoom remains available', () => {
+  const player = new Player()
+  const view = new ChaseCamera()
+  view.update(player, dt)
+  const before = view.camera.position.clone()
+  view.scroll(-250)
+  for (let i = 0; i < 60; i++) view.update(player, dt)
+  assert.ok(view.camera.position.distanceTo(before) > 1)
+})
+
 test('jump has one apex, cannot be retriggered in air, and is only available while riding', () => {
   const p = new Player()
   step(p, 1, { jump: true })

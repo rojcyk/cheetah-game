@@ -31,7 +31,7 @@ async function start() {
   const film = new Film(canvas)
   const rate = new FrameRate()
   const scene = new T.Scene()
-  const view = new ChaseCamera()
+  const view = new ChaseCamera(matchMedia('(pointer: coarse)').matches ? 'locked' : 'orbit')
   const player = new Player()
   const clock = new DayClock()
   const weather = new Weather()
@@ -110,10 +110,7 @@ async function start() {
       }
       weather.update(dt)
       elapsed += dt
-      const nearbyAnimal = player.dungeon
-        ? undefined
-        : (wildlife.rescuedAnimal ?? wildlife.patient ?? wildlife.follower)
-      view.update(player, dt, reducedMotion.matches ? 0 : player.trailEffect, nearbyAnimal)
+      view.update(player, dt, reducedMotion.matches ? 0 : player.trailEffect)
       dirty = true
     } else rate.reset()
     if (dirty) {

@@ -31,7 +31,7 @@ To host the game, run `npm run build` and serve the contents of `dist/` at an HT
 | Space | Jump while riding |
 | E | Dismount or hop back on when the cheetah is close |
 | Enter | Heal a sick animal, free one at a gate or leave a cave |
-| Drag and scroll | Orbit the camera and change the zoom |
+| Mouse drag and scroll | Orbit the camera and change the zoom on desktop |
 | M | Open the map. Drag to pan, select dry land to set a waypoint, select again to clear it |
 | T | Advance to the next lighting preset |
 | R | Cycle through breeze, rain, storm and strong wind |
@@ -40,9 +40,9 @@ To host the game, run `npm run build` and serve the contents of `dist/` at an HT
 | V | Mute or unmute all audio |
 | Esc | Pause, adjust the interface or sound, or resume |
 
-Open **Pause** for the sound and fullscreen buttons. Fullscreen appears on supported devices. The camera follows your heading on foot and in the saddle. The arrow keys work like WASD. Drag to look around without changing direction. The camera returns behind you as you move.
+Open **Pause** for the sound and fullscreen buttons. Fullscreen appears on supported devices. The camera follows your heading on foot and in the saddle. The arrow keys work like WASD. On desktop, drag to look around without changing direction. The camera returns behind you as you move.
 
-On a touchscreen, push the left stick forward or back and steer it left or right. Drag the scenery to look around. The runner toggles sprint, the upward arrow jumps, and the paw with a downward arrow dismounts. On foot the paw arrow points up to mount again. The pause menu also lets you change the time.
+On a touchscreen, push the left stick forward or back and steer it left or right. The camera keeps you centred even when an animal follows you. You can still drag the full map to explore. The runner toggles sprint, the upward arrow jumps, and the paw with a downward arrow dismounts. On foot the paw arrow points up to mount again. The pause menu also lets you change the time.
 
 The sprint indicator turns gold when sprint is on. Release the movement keys or stick to stop. Sprint stays selected until you toggle it off. On foot and in the saddle, you can climb the granite ledges without jumping. When you approach a tree, animal or steep bank, movement bends around it where there's room. Steer toward the side you want to pass on.
 
@@ -99,6 +99,8 @@ Umbrella acacias and baobabs rise above the grass. Look for fan palms by water, 
 Look for elephants, buffalo and zebras at waterholes and out on the plains. Giraffes browse near acacias. Gazelles and ostriches favour open grass. Only one herd starts at each waterhole. Buffalo move in groups, while rhinos usually graze alone.
 
 All nine wild species can have young. About one group in ten has a single youngster that keeps close to an adult, even when the herd scatters. Hunters leave the young alone. In a pride or clan with a cub, one adult stays with it on the rocks.
+
+When a group settles, a youngster may dash around its parent for a few seconds. Play stays within 4.8 metres of the adult, with smaller loops for cubs on rocky ledges. Youngsters turn back at obstacles and stop playing as soon as the herd sets off or senses danger.
 
 Lions and hyenas often rest on rocky outcrops. Occasionally one stalks a wild gazelle, zebra or ostrich, then sprints for a few seconds. Chases are more common at night. The hunter slows down and stops well short, even if the other animal can't move. Nobody gets caught or hurt. Sick animals and your companion are never targets.
 
