@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { footfall } from '../game/footsteps.ts'
 import { smooth, TAU } from '../game/math.ts'
 import type { Actor, Player } from '../game/player.ts'
 import { localLake, waterDepth } from '../game/terrain.ts'
@@ -54,11 +55,12 @@ export class Splashes {
       // At a trot, diagonal feet touch down together. In a gallop the
       // leading pair alternates with the hind paws. Offset the two hits.
       const rear = landing ? i >= 2 : actor.speed > 7 ? (stride & 1) === 1 : i === 1
-      const forward = paws ? (rear ? -0.5 : 0.46) : 0.1
+      const forward = paws ? (rear ? -0.5 : 0.46) : 0.29
+      const across = side * (paws ? 0.21 : 0.08)
       const wave = this.waves[this.cursor]!
       this.cursor = (this.cursor + 1) % this.waves.length
-      wave.x = actor.x + side * c * 0.21 - s * forward
-      wave.z = actor.z - side * s * 0.21 - c * forward
+      wave.x = actor.x + across * c - s * forward
+      wave.z = actor.z - across * s - c * forward
       wave.y = lake.level + 0.021
       wave.start = t + 0.026 * i
       wave.yaw = actor.yaw
@@ -69,7 +71,7 @@ export class Splashes {
   update(player: Player, t: number, day: number) {
     const { cat, girl, lift } = player
     const paws = Math.floor(cat.stride / Math.PI),
-      boots = Math.floor(girl.stride / Math.PI)
+      boots = footfall(girl.stride)
     if (!lift && (this.airborne || (cat.speed > 0.15 && paws !== this.paws)))
       this.step(cat, t, paws, this.airborne, true)
     if (!player.mounted && !player.hopping && girl.speed > 0.15 && boots !== this.boots)

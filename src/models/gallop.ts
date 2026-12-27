@@ -9,10 +9,12 @@ interface SpinePoint {
   pitch: number
 }
 
+export const gallopBlend = (speed: number) => smooth(5.2, 11.5, speed)
+
 export function sampleGait(phase: number, speed: number, lift: number, slope = 0) {
   const leap = smooth(0, 0.36, lift)
   const moving = smooth(0, 1.6, speed) * (1 - leap)
-  const gallop = smooth(5.2, 11.5, speed)
+  const gallop = gallopBlend(speed)
   const sprint = moving * gallop
 
   // Two suspension phases per stride. At 0 the legs reach out, at pi the
@@ -47,7 +49,9 @@ export function sampleGait(phase: number, speed: number, lift: number, slope = 0
   spine.neck.y += 0.24 * arc
   spine.shoulders.y += 0.135 * arc
   spine.pelvis.y -= 0.125 * arc
-  spine.back.pitch += 0.26 * arc
+  // Let the saddle rotate over a longer arc than the paw tuck. Otherwise
+  // it tips through its entire range in just the last few frames of flight.
+  spine.back.pitch += 0.26 * slope * smooth(0, 0.83, lift)
   spine.neck.z -= 0.078 * leap
   spine.pelvis.z += 0.064 * leap
   return { phase, leap, slope, sprint, extension, load, bounce, trot, spine }

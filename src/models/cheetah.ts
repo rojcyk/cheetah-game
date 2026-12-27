@@ -14,6 +14,8 @@ export interface SaddlePose extends Pose {
   hug: number
   pitch: number
   roll: number
+  trot: number
+  leap: number
   sprint: number
   extension: number
   load: number
@@ -63,8 +65,8 @@ function face(parent: T.Object3D) {
 
 function tack(parent: T.Group) {
   const f = new Sculpt()
-  // The cantle and pommel rise around a shallow seat. Both the grip and the
-  // rider's hip remain at the same local positions throughout the gallop.
+  // The cantle and pommel rise around a shallow seat. The grip moves with
+  // the saddle while the rider can lift out of the seat.
   f.profile(
     [
       [0, 0.286, -0.326, 0.151, 0.044, leather],
@@ -527,6 +529,19 @@ export class Cheetah {
       part.rotation.y = mix(part.rotation.y, curl, rest)
     }
     const { x, y, z } = this.seat.getWorldPosition(this.seatPosition)
-    return { x, y, z, yaw: cat.yaw, pitch: spine.back.pitch + tilt, roll: bank, sprint, extension, load, hug }
+    return {
+      x,
+      y,
+      z,
+      yaw: cat.yaw,
+      pitch: spine.back.pitch + tilt,
+      roll: bank,
+      trot: gait.trot,
+      leap,
+      sprint,
+      extension,
+      load,
+      hug,
+    }
   }
 }

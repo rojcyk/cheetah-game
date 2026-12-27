@@ -1,4 +1,5 @@
-import { clamp, damp, distance, mix, smooth, turn, type Point } from './math.ts'
+import { clamp, damp, distance, mix, smooth, TAU, turn, type Point } from './math.ts'
+import { strideLength } from './footsteps.ts'
 import { animalStep, assistedStep, course, freeTravel, hasSpace, pathClearance } from './navigation.ts'
 import type { Dungeon } from './dungeon.ts'
 import { confineToPassage, floorY, passageStep } from './passage.ts'
@@ -97,6 +98,9 @@ export class Player {
   private impact = 0
   get jumpSlope() {
     return this.lift > 0 ? this.verticalSpeed / JUMP_SPEED : 0
+  }
+  get landingProgress() {
+    return 1 - this.impact
   }
   get landing() {
     return Math.sin(Math.PI * this.impact)
@@ -239,7 +243,7 @@ export class Player {
     const travel = this.dungeon
       ? passageStep(a, heading, step, this.dungeon)
       : assistedStep(a, heading, step, this.steering, animals)
-    const cadence = this.mounted ? catCadence(a.speed) : a.speed * mix(5.1, 3.7, smooth(2, 5, a.speed))
+    const cadence = this.mounted ? catCadence(a.speed) : (a.speed * TAU) / strideLength(a.speed)
     if (step > 0) a.stride += dt * Math.sign(this.velocity) * cadence * (travel / step)
     if (dt > 0) a.speed = travel / dt
     if (site && this.lift < 0.7 && distance(a, site) < 5) avoidCamp(a, site, this.mounted)

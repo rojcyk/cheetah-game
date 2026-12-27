@@ -1,3 +1,4 @@
+import { footfall } from '../game/footsteps.ts'
 import { distance, smooth } from '../game/math.ts'
 import type { Actor, Player } from '../game/player.ts'
 import { lakeDistance, rockCover, trailDistance, trailWidth } from '../game/terrain.ts'
@@ -10,9 +11,6 @@ const samples = {
   splash: { start: 3.6, duration: 0.3, count: 2 },
 }
 type Sound = keyof typeof samples
-
-// Two contacts per cycle, grouped in pairs for the cat. Works when reversing too.
-const contact = (actor: Actor, lead = 0) => Math.floor((actor.stride + lead) / Math.PI + 0.5)
 
 export class Foley {
   buffer?: AudioBuffer
@@ -75,8 +73,8 @@ export class Foley {
     this.underground = !!player.dungeon
     const { cat, girl, lift, mounted, hopping } = player
     const sprint = smooth(5.2, 11.5, cat.speed)
-    const paws = contact(cat, 0.62 * sprint)
-    const boots = contact(girl)
+    const paws = footfall(cat.stride + 0.62 * sprint)
+    const boots = footfall(girl.stride)
     const jumping = lift > 0
     if (jumping && !this.jumping) {
       this.step(cat, 'pad', 0.4)
