@@ -6,6 +6,7 @@ import type { Player } from '../game/player.ts'
 import { ground, waterDepth } from '../game/terrain.ts'
 import { Splashes } from './splashes.ts'
 import { Forms, joint } from '../models/forms.ts'
+import { identify } from './subjects.ts'
 
 function bird(scene: T.Scene, plumage: T.Material) {
   const root = joint(scene)
@@ -20,6 +21,7 @@ function bird(scene: T.Scene, plumage: T.Material) {
     f.tri([s * 0.38, 0.126, 0], [s * 0.38, 0.126, 0.14], [s * 0.74, 0.051, 0.152], tint)
     return f.build(root, plumage, false)
   })
+  identify(root, 'bird')
   return { root, wings }
 }
 

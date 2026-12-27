@@ -10,13 +10,14 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Acacia</title>
     <link rel="stylesheet" href="/src/ui/style.css" />
+    <link rel="stylesheet" href="/src/ui/photography.css" />
     <link rel="preload" href="/horizon.svg" as="image" />
     <link rel="icon" href="/acacia.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
   </head>
   <body>
-    <canvas id="world" aria-label="Acacia, a 3D savanna exploration game"></canvas>
+    <canvas id="world" tabindex="-1" aria-label="Acacia, a 3D savanna exploration game"></canvas>
     <div id="hud">
       <header>
         <img id="logo" src="/acacia.svg" alt="" />
@@ -72,6 +73,20 @@
       </header>
       <canvas id="compass" aria-hidden="true"></canvas>
       <div id="actions">
+        <button id="camera-button" class="round" title="Camera (P)" aria-label="Open camera">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M3.5 6.5H7l2-3h6l2 3h3.5a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-17a2 2 0 0 1-2-2v-10a2 2 0 0 1 2-2Z"
+            />
+            <circle cx="12" cy="13" r="4.3" />
+          </svg>
+        </button>
+        <button id="journal-button" class="round" title="Safari journal (J)" aria-label="Open safari journal">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 19V5a3 3 0 0 1 3-3h13v15H7a2.5 2.5 0 0 0 0 5h13m-1-5v5" />
+            <path d="M12 2v8l2.4-2 2.4 2V2" fill="currentColor" stroke-width=".8" />
+          </svg>
+        </button>
         <button id="map-button" class="round" title="Map (M)" aria-label="Open map">
           <svg viewBox="0 0 24 24"><path d="m2 5 6-2 8 3 6-2v15l-6 2-8-3-6 2zM8 3v15m8-12v15" /></svg>
         </button>
@@ -135,6 +150,32 @@
         <span id="jump-hint"><kbd>Space</kbd> Jump</span>
         <span><kbd>E</kbd> <span id="ride">Dismount</span></span>
       </div>
+      <div id="viewfinder" hidden>
+        <div id="aim"></div>
+        <div class="frame-marks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <div class="focus-mark" aria-hidden="true"></div>
+        <button id="close-camera" class="round" title="Close camera (Esc)" aria-label="Close camera">
+          <svg viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5" /></svg>
+        </button>
+        <div id="zoom-bar">
+          <button id="zoom-out" title="Zoom out" aria-label="Zoom out">
+            <svg viewBox="0 0 24 24"><path d="M5 12h14" /></svg>
+          </button>
+          <output id="zoom-level">1×</output>
+          <button id="zoom-in" title="Zoom in" aria-label="Zoom in">
+            <svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></svg>
+          </button>
+        </div>
+        <button id="shutter" title="Take a photo (Enter)" aria-label="Take a photo"></button>
+        <button id="centre-camera" class="round" title="Look straight ahead" aria-label="Look straight ahead">
+          <svg viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="7.5" />
+            <path d="M12 1v6m0 10v6M1 12h6m10 0h6" />
+          </svg>
+        </button>
+        <div id="lens-hints">Drag to aim <b>·</b> Scroll to zoom <b>·</b> Enter to shoot</div>
+        <div id="shutter-blink"></div>
+      </div>
       <div id="touch">
         <div id="stick"><div></div></div>
         <button id="run-button" class="round" aria-label="Sprint" aria-pressed="false">
@@ -164,6 +205,7 @@
         </button>
       </div>
     </div>
+    <div id="photo-status" role="status" hidden><img alt="" hidden /><span></span></div>
     <div id="eyelids" aria-hidden="true" hidden></div>
     <div id="overlay" hidden>
       <section id="pause" role="dialog" aria-modal="true" aria-labelledby="paused" hidden>
@@ -224,6 +266,12 @@
               <dd>Enter</dd>
               <dt>Map</dt>
               <dd>M</dd>
+              <dt>Camera</dt>
+              <dd>P</dd>
+              <dt>Take a photo</dt>
+              <dd>Enter or click</dd>
+              <dt>Safari journal</dt>
+              <dd>J</dd>
               <dt>Mute sound</dt>
               <dd>V</dd>
               <dt>Hide controls</dt>
@@ -332,6 +380,74 @@
           </p>
         </div>
       </section>
+      <div id="journal" role="dialog" aria-modal="true" aria-labelledby="journal-title" hidden>
+        <button id="close-journal" class="round" title="Close journal (Esc)" aria-label="Close journal">
+          <svg viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5" /></svg>
+        </button>
+        <div id="book">
+          <div class="page notes">
+            <div class="book-title">
+              <div class="book-imprint">Acacia</div>
+              <h2 id="journal-title" class="journal-title">Safari Journal</h2>
+            </div>
+            <div id="field-notes" class="field-notes">
+              <div id="photo-subjects" class="photo-subjects"></div>
+              <div id="photo-place" class="photo-place"></div>
+              <div id="photo-time"></div>
+              <div id="photo-date" class="photo-date"></div>
+            </div>
+            <img class="woodcut" src="/savanna.svg" alt="" />
+          </div>
+          <div class="page print">
+            <div id="empty-book" hidden>
+              <svg viewBox="0 0 48 48" aria-hidden="true">
+                <path d="M8 13h7l4-6h10l4 6h7q5 0 5 5v18q0 5-5 5H8q-5 0-5-5V18q0-5 5-5Z" />
+                <circle cx="24" cy="26" r="10" />
+                <circle cx="38" cy="19" r="1" />
+              </svg>
+              <p>Your first adventure awaits</p>
+              <button id="first-photo">Take a photo</button>
+            </div>
+            <button id="print" class="mounted-print" aria-label="View full photo" title="View full photo">
+              <img alt="" draggable="false" />
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5" />
+              </svg>
+            </button>
+            <div id="plate" class="plate"></div>
+          </div>
+        </div>
+        <div id="journal-bar">
+          <div class="page-controls">
+            <button id="previous-photo" aria-label="Previous photo">
+              <svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7" /></svg>
+            </button>
+            <span id="page-number" aria-live="polite"></span>
+            <button id="next-photo" aria-label="Next photo">
+              <svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg>
+            </button>
+          </div>
+          <div class="photo-tools">
+            <a id="download-photo" download title="Download photo" aria-label="Download photo">
+              <svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" /></svg>
+            </a>
+            <button id="delete-photo" title="Delete photo" aria-label="Delete photo">
+              <svg viewBox="0 0 24 24">
+                <path d="M3 6h18M9 6V3h6v3m-10 0 1.4 15h11.2L19 6M10 10v7m4-7v7" />
+              </svg>
+            </button>
+          </div>
+        </div>
+        <p id="journal-error" role="alert" hidden></p>
+        <dialog id="delete-confirm" aria-labelledby="delete-title">
+          <h2 id="delete-title">Delete this photo?</h2>
+          <p>It will be removed from your journal forever.</p>
+          <div>
+            <button id="keep-photo" autofocus>Keep photo</button>
+            <button id="confirm-delete">Delete</button>
+          </div>
+        </dialog>
+      </div>
       <section id="map" role="dialog" aria-modal="true" aria-labelledby="map-title" hidden>
         <h2 id="map-title">Acacia</h2>
         <div id="cave-legend">

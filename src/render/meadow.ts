@@ -4,6 +4,7 @@ import { ground, lakeDistance, obstacles, rockCover, seedAt } from '../game/terr
 import type { Player } from '../game/player.ts'
 import type { Weather } from '../game/weather.ts'
 import { Forms, type Vec } from '../models/forms.ts'
+import { identify } from './subjects.ts'
 
 interface Perch extends Point {
   y: number
@@ -131,6 +132,9 @@ export class MeadowLife {
   private flap = new T.Matrix4()
   private transform = new T.Matrix4()
   constructor(scene: T.Scene) {
+    identify(this.bodies, 'starling')
+    identify(this.wings, 'starling')
+    identify(this.butterflies, 'butterfly')
     scene.add(...this.batches)
   }
   private pair(mesh: T.InstancedMesh, angle: number, tint?: T.Color) {

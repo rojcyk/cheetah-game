@@ -804,6 +804,9 @@ dd {
   #pause {
     padding: 18px;
   }
+  #hud:has(#actions:not([hidden])) h1 {
+    font-size: 5vw;
+  }
 }
 @media (max-height: 810px) {
   #pause img {

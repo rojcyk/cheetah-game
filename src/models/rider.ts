@@ -7,6 +7,7 @@ import type { SaddlePose } from './cheetah.ts'
 import { joint } from './forms.ts'
 import { makeHead } from './riderHead.ts'
 import { limb, outfit } from './riderBody.ts'
+import { MountPose } from './mount.ts'
 import { RidingPose } from './riding.ts'
 
 // Bake a little of the original faceting back into smooth normals. The crease
@@ -30,6 +31,7 @@ export class Rider {
   private upper = joint(this.body)
   private face = makeHead(this.upper)
   private ride = new RidingPose()
+  private mount = new MountPose()
   private headPosition = new T.Vector3()
   private limbs = [-1, 1].map((s) => limb(this.body, this.upper, s))
   constructor() {
@@ -44,7 +46,8 @@ export class Rider {
   update(player: Player, saddle: SaddlePose, t: number, wind = 0.14) {
     this.root.visible = !player.inTent
     if (player.inTent) return
-    const { girl, cat, seat } = player
+    const { girl, cat, seat, mountRise: rise, mountPhase: phase } = player
+    const mount = player.hopping ? this.mount : undefined
     const sit = smooth(0, 1, player.sitPose) * (1 - seat)
     const pose = player.riderPose(saddle)
     const move = smooth(0.04, 1.45, girl.speed)
@@ -59,7 +62,7 @@ export class Rider {
     if (seat > 0) ride.update(player, saddle)
     this.root.position.set(pose.x, pose.y, pose.z)
     this.root.rotation.y = pose.yaw
-    this.body.rotation.set(saddle.pitch * seat, 0, saddle.roll * seat)
+    this.body.rotation.set(saddle.pitch * rise, 0, saddle.roll * rise)
     let height = hips(girl.stride, move, run)
     const sway = transfer * mix(0.023, 0.011, run)
     if (seat < 1 && sit < 1) {
@@ -74,9 +77,10 @@ export class Rider {
         height = Math.min(height, step.reach)
       }
     }
+    if (mount) height -= 0.105 * smooth(0, 0.14, phase) * smooth(0.32, 0.14, phase)
     this.body.position
       .set(sway, mix(height, 0.081, sit), 0)
-      .lerp(ride.pelvis, seat)
+      .lerp(ride.pelvis, rise)
       .applyQuaternion(this.body.quaternion)
     const forward = walking * (0.066 + 0.185 * run) - push * (0.016 + 0.015 * run)
     this.upper.rotation.set(
@@ -100,6 +104,7 @@ export class Rider {
       smooth(0.6, 0.95, hug),
     )
     this.face.head.rotation.x = seat * ride.nod + 0.86 * forward - 0.13 * sit - 0.013 * push
+    mount?.update(player, saddle, this.body, this.upper, this.face.head)
     this.face.hair.update(
       t,
       pose.yaw + this.upper.rotation.y + this.face.head.rotation.y,
@@ -128,7 +133,7 @@ export class Rider {
       hip.rotation.set(step.thigh, 0, 0, 'ZXY')
       knee.rotation.set(step.knee, 0, 0)
       ankle.rotation.set(step.ankle, -side * 0.066 * (1 - walking), 0)
-      if (seat > 0) ride.fit(arm, this.upper, seat, saddle.hug)
+      if (seat > 0) ride.fit(arm, this.upper, saddle.hug, mount)
       if (!sit) continue
       // Draw the knees up and rest the forearms across them.
       hip.rotation.x = mix(hip.rotation.x, 2.403 + side * 0.012, sit)

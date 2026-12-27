@@ -3,6 +3,7 @@ import { mix, smooth, type Point } from '../game/math.ts'
 import { browseCycle } from '../game/browse.ts'
 import { gallop as gallopWeight, pursuing } from '../game/pursuit.ts'
 import { SipRipples } from '../render/sips.ts'
+import { identify } from '../render/subjects.ts'
 import { faded, range, shadowFade } from '../render/fade.ts'
 import { slope } from '../game/passage.ts'
 import { footing } from '../game/terrain.ts'
@@ -184,6 +185,7 @@ class AnimalModel {
     }
     this.bones = bones
     const skin = rig(this.root, geometry, geometry.hasAttribute('pattern') ? marked : plain, bones)
+    identify(skin, young ? `baby ${species}` : species)
     skin.customDepthMaterial = shadow
     this.skeleton = skin.skeleton
     // Adjust the posed joints after binding. The legs still reach the ground

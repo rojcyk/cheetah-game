@@ -26,7 +26,8 @@ export interface Pose extends Point {
   yaw: number
 }
 const actor = (clearance: number): Actor => ({ x: 0, z: 0, speed: 0, stride: 0, yaw: -1.11, clearance })
-const HOP_TIME = 0.49
+const MOUNT_TIME = 0.55
+const DISMOUNT_DISTANCE = 1.12
 const JUMP_SPEED = 7.5
 // Four breaths in the cheetah's 10.8 second recording.
 export const sleepBreath = 2.7
@@ -94,6 +95,7 @@ export class Player {
     this.trail.length = 0
   }
   private transition = 0
+  private mountTime = MOUNT_TIME
   private verticalSpeed = 0
   private impact = 0
   get jumpSlope() {
@@ -110,6 +112,7 @@ export class Player {
   private trailBonus = 0
   private sprinting = false
   private readonly trail: Point[] = []
+  // The cheetah follows on the opposite side to the rider’s dismount.
   private flank = -1
   lift = 0
 
@@ -124,9 +127,19 @@ export class Player {
   get hopping() {
     return this.transition > 0
   }
-  get seat() {
-    const t = smooth(0, HOP_TIME, this.transition)
+  get mountSide() {
+    return -this.flank
+  }
+  // Sample the same motion in either direction, from standing (0) to seated (1).
+  get mountPhase() {
+    const t = this.transition / this.mountTime
     return this.mounted ? 1 - t : t
+  }
+  get seat() {
+    return smooth(0, 1, this.mountPhase)
+  }
+  get mountRise() {
+    return smooth(0.14, 0.55, this.mountPhase)
   }
   get canMount() {
     return !this.inTent && !this.hopping && !this.lift && distance(this.girl, this.cat) < 3.3
@@ -164,21 +177,39 @@ export class Player {
       this.syncRider()
       const offset = [0.5, -0.5, 0.75, -0.75, 0.25, -0.25].find((s) => {
         const yaw = this.cat.yaw - s * Math.PI
-        if (!this.dungeon) return freeTravel(this.girl, yaw, 1.12, animals) >= 1.12
-        const p = { x: this.cat.x - Math.sin(yaw) * 1.12, z: this.cat.z - Math.cos(yaw) * 1.12 }
+        if (!this.dungeon) return freeTravel(this.girl, yaw, DISMOUNT_DISTANCE, animals) >= DISMOUNT_DISTANCE
+        const p = {
+          x: this.cat.x - Math.sin(yaw) * DISMOUNT_DISTANCE,
+          z: this.cat.z - Math.cos(yaw) * DISMOUNT_DISTANCE,
+        }
         confineToPassage(p, this.girl, this.dungeon)
-        return Math.abs(distance(p, this.cat) - 1.12) < 0.0001 && p.z <= 0 && hasSpace(this.girl, p, animals)
+        return (
+          Math.abs(distance(p, this.cat) - DISMOUNT_DISTANCE) < 0.0001 &&
+          p.z <= 0 &&
+          hasSpace(this.girl, p, animals)
+        )
       })
       if (!offset) return
-      this.girl.x -= Math.sin(this.cat.yaw - offset * Math.PI) * 1.12
-      this.girl.z -= Math.cos(this.cat.yaw - offset * Math.PI) * 1.12
-      this.flank = -Math.sign(offset)
+      this.girl.x -= Math.sin(this.cat.yaw - offset * Math.PI) * DISMOUNT_DISTANCE
+      this.girl.z -= Math.cos(this.cat.yaw - offset * Math.PI) * DISMOUNT_DISTANCE
     }
+    // Freeze the actual flank before the girl and cat resynchronise. A
+    // remount can start on either side, regardless of the previous exit.
+    const dx = this.girl.x - this.cat.x,
+      dz = this.girl.z - this.cat.z
+    const c = Math.cos(this.cat.yaw),
+      s = Math.sin(this.cat.yaw)
+    const lateral = dx * c - dz * s
+    this.flank = lateral < 0 ? 1 : -1
+    // Allow time to stand up at camp or approach from further away.
+    const approach = Math.hypot(Math.abs(lateral) - DISMOUNT_DISTANCE, dx * s + dz * c)
+    this.mountTime =
+      MOUNT_TIME + (this.mounted ? 0 : Math.min(0.38, Math.max(0.31 * this.sitPose, 0.15 * approach)))
     this.trail.length = 0
     this.velocity = this.steering = this.girl.speed = this.cat.speed = 0
     this.mounted = !this.mounted
     this.sitting = this.resting = false
-    this.transition = HOP_TIME
+    this.transition = this.mountTime
   }
 
   update(dt: number, input: Input, animals: readonly Actor[] = []) {
@@ -197,7 +228,11 @@ export class Player {
     this.sitPose = clamp(this.sitPose + dt * (this.sitting ? 1.8 : -4), 0, 1)
     if (!rest) this.wake(dt)
     if (this.hopping) {
-      this.transition = Math.max(0, this.transition - dt)
+      this.transition -= dt
+      if (this.transition < 1e-8) {
+        this.transition = 0
+        if (this.mounted) this.syncRider()
+      }
       return
     }
     if (this.sitting && site) {
@@ -340,12 +375,30 @@ export class Player {
   }
 
   riderPose(saddle: Pose): Pose {
-    const { girl, seat } = this
+    const { girl, mountPhase: phase } = this
+    if (!this.hopping)
+      return this.mounted
+        ? saddle
+        : { x: girl.x, y: this.elevation(girl.x, girl.z), z: girl.z, yaw: girl.yaw }
+    // Approach the flank first, even if the cat was behind the girl. She
+    // rises alongside the saddle before her weight crosses its centre.
+    const align = this.mounted ? smooth(0, 0.39, phase) : smooth(0.14, 0.46, phase)
+    const across = smooth(0.055, 0.762, phase)
+    const offset = this.mountSide * DISMOUNT_DISTANCE
+    const x = mix(girl.x, saddle.x + Math.cos(saddle.yaw) * offset, align)
+    const z = mix(girl.z, saddle.z - Math.sin(saddle.yaw) * offset, align)
+    // Pivot towards the saddle so that the bracing knee can come up
+    // beside the other leg, then turn forward during the swing.
+    const turnIn = this.mountSide * 1.13
+    const delta = saddle.yaw + turnIn - girl.yaw
     return {
-      x: mix(girl.x, saddle.x, seat),
-      z: mix(girl.z, saddle.z, seat),
-      y: mix(this.elevation(girl.x, girl.z), saddle.y, seat) + 0.43 * Math.sin(seat * Math.PI),
-      yaw: girl.yaw + Math.atan2(Math.sin(saddle.yaw - girl.yaw), Math.cos(saddle.yaw - girl.yaw)) * seat,
+      x: mix(x, saddle.x, across),
+      z: mix(z, saddle.z, across),
+      y: mix(this.elevation(girl.x, girl.z), saddle.y, this.mountRise),
+      yaw:
+        girl.yaw +
+        Math.atan2(Math.sin(delta), Math.cos(delta)) * smooth(0, 0.27, phase) -
+        turnIn * smooth(0.25, 0.68, phase),
     }
   }
 }

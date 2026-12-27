@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { balanced, renderRatio, type Graphics } from './graphics.ts'
 import type { Sky } from './sky.ts'
+import { SubjectPass } from './subjects.ts'
 
 const vertexShader = `
   varying vec2 vUv;
@@ -46,7 +47,7 @@ const grade = `
   varying vec2 vUv;
   uniform sampler2D frame, bloom;
   uniform bool occlusion, glow;
-  uniform float boost, time;
+  uniform float boost, time, lens;
   uniform sampler2D depth;
   uniform vec2 texel, clipRange;
   float linearZ(vec2 uv) {return clipRange.x/(1.-(1.-clipRange.x/clipRange.y)*texture2D(depth,uv).r);}
@@ -68,8 +69,26 @@ const grade = `
     }
     return 1.-min(.53,ao*.088)*(1.-smoothstep(20.,42.,center));
   }
+  // Focus through the centre marks. The median ignores thin grass blades
+  // crossing the subject. Blur grows gently with magnification.
+  vec3 focusLens(vec3 colour){
+    float a=linearZ(vec2(.493,.5)), b=linearZ(vec2(.5)), c=linearZ(vec2(.507,.5));
+    float focus=max(1.,max(min(a,b),min(max(a,b),c)));
+    float z=linearZ(vUv);
+    float blur=smoothstep(.18,1.,abs(1.-focus/z)) * (.68+.21*lens);
+    if(blur<.08) return colour;
+    vec2 spread=texel*blur;
+    vec2 dir=vec2(1.,0.);
+    vec3 sum=colour*2.;
+    for(int i=0;i<8;i++){
+      sum+=texture2D(frame,vUv+spread*dir).rgb;
+      dir=mat2(.707,.707,-.707,.707)*dir;
+    }
+    return sum*.1;
+  }
   void main(){
     vec3 c=texture2D(frame,vUv).rgb;
+    if(lens>0.) c=focusLens(c);
     if(occlusion) c*=ambientOcclusion();
     if(glow) c+=texture2D(bloom,vUv).rgb*.18;
     vec2 d=vUv-.5;
@@ -140,6 +159,7 @@ export class Film {
       depth: { value: this.hdr.depthTexture },
       texel: { value: new T.Vector2() },
       boost: { value: 0 },
+      lens: { value: 0 },
       time: { value: 0 },
     },
   })
@@ -204,14 +224,27 @@ export class Film {
     }
     return sunlight > 0 ? this.horizontal.texture : this.vertical.texture
   }
-  render(scene: T.Scene, camera: T.PerspectiveCamera, sky: Sky | undefined, time: number, boost: number) {
+  private subjects?: SubjectPass
+  identify(scene: T.Scene, camera: T.PerspectiveCamera) {
+    this.subjects ??= new SubjectPass()
+    return this.subjects.read(this.renderer, scene, camera, this.hdr.depthTexture!)
+  }
+  render(
+    scene: T.Scene,
+    camera: T.PerspectiveCamera,
+    sky: Sky | undefined,
+    time: number,
+    boost: number,
+    photography = false,
+  ) {
     const r = this.renderer
     r.setRenderTarget(this.hdr)
     r.render(scene, camera)
     const u = this.finish.uniforms
     u.bloom!.value = this.graphics.bloom ? this.renderBloom(camera, sky) : null
     u.time!.value = time
-    u.boost!.value = boost
+    u.boost!.value = photography ? 0 : boost
+    u.lens!.value = photography ? camera.zoom : 0
     u.clipRange!.value.set(camera.near, camera.far)
     this.quad.material = this.finish
     r.setRenderTarget(null)

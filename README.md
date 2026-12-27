@@ -34,6 +34,9 @@ To host the game, run `npm run build` and serve the contents of `dist/` at an HT
 | Enter | Heal a sick animal, free one at a gate, leave a cave, or enter and leave the tent when seated |
 | Z | Sleep until morning inside the tent |
 | Mouse drag and scroll | Orbit the camera and change the zoom on desktop |
+| P | Raise or lower the field camera |
+| Enter or click the view | Take a photo with the camera open |
+| J | Open the safari journal |
 | M | Open the map. Drag to pan, select dry land to set a waypoint, select again to clear it |
 | T | Advance to the next lighting preset |
 | R | Cycle through breeze, rain, storm and strong wind |
@@ -61,6 +64,16 @@ With **Adaptive resolution** on, the game lowers the render scale during sustain
 A full day takes 24 minutes of play. The map has no fixed edge. The radar turns with your view, while north stays at the top of the full map. Use **Center on rider** to return from a distant part of the map.
 
 You can ride or walk all the way across a lake. The cheetah lifts her head in deep water. Each step sends ripples across the surface and landing a jump kicks up a larger splash. Wild herds stick to the shore.
+
+## Photography
+
+Press **P** or tap the camera to look through the lens. You can take photos while walking, riding, sitting by the fire, inside the tent or exploring a cave. Dismount to photograph your cheetah. The world keeps moving, and WASD or the left stick still steers your character.
+
+Drag or swipe to aim independently. Tap the crosshair to look straight ahead again. Scroll, pinch or use **+** and **−** to zoom from 1× to 8×. Centre the subject to focus, then press **Enter**, click the view or tap the shutter. Each picture keeps the orientation of the screen and leaves out the interface.
+
+Lower the camera, then press **J** or tap the book icon beside the camera to browse photos, newest first. The game pauses while you look through the book. Each entry records the date, game time, weather, location and animals visible in the shot. Swipe or use the arrow keys to turn the page. Select a picture to fill the screen. The download button saves a JPEG, and the bin asks for confirmation before deleting a picture.
+
+Photos save automatically to IndexedDB in the current browser or installed app. Download favourites before clearing site data or changing devices. Press **Esc** or tap the close button to go back.
 
 ## Camping
 

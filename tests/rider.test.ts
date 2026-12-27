@@ -143,3 +143,48 @@ test('the rider folds, braces with the heels and recovers without losing her gri
     if (!sprint) assert.ok(frames.at(-1)!.lean < 0.11)
   }
 })
+
+test('mounts and dismounts swing one boot over the cantle with the other braced on the chosen side', () => {
+  for (const side of [1, -1]) {
+    const player = new Player(),
+      cat = new Cheetah(),
+      rider = new Rider()
+    const yaw = 1.18
+    player.relocate({ x: 0, z: 0 }, yaw)
+    const obstacle = { ...player.girl, x: 1.35 * Math.cos(yaw), z: -1.35 * Math.sin(yaw) }
+    const brace = side === 1 ? 'right' : 'left'
+    const boot = rider.root.getObjectByName(side === 1 ? 'left ankle' : 'right ankle')!
+    const support = rider.root.getObjectByName(brace + ' ankle')!
+    const elbow = rider.root.getObjectByName(brace + ' elbow')!
+    const back = cat.root.getObjectByName('back')!
+    const local = (v: Vector3) => back.worldToLocal(v).sub(new Vector3(0, 0.366, 0))
+    let time = 0
+    for (const gettingOn of [false, true]) {
+      let crossed = false
+      let previous: Vector3 | undefined
+      for (let i = 0; i < 70; i++) {
+        const input = { forward: 0, right: 0, jump: false, sprint: false, mount: i === 0 }
+        player.update(1 / 60, input, side === 1 ? [] : [obstacle])
+        time += 1 / 60
+        rider.update(player, cat.update(player, time), time)
+        assert.equal(player.mounted, gettingOn)
+        const ankle = local(boot.getWorldPosition(new Vector3()))
+        const planted = local(support.getWorldPosition(new Vector3()))
+        assert.ok(planted.x * side > 0.34)
+        if (previous) assert.ok(ankle.distanceTo(previous) < 0.2)
+        previous = ankle
+        if (Math.abs(ankle.x) < 0.2) {
+          const toe = local(boot.localToWorld(new Vector3(0, -SOLE, TOE)))
+          const grip = local(elbow.localToWorld(new Vector3(-side * 0.018, -0.203, 0)))
+          assert.ok(toe.y > 0.1 && toe.z > 0.39)
+          assert.ok(grip.distanceTo(new Vector3(side * 0.042, 0.168, -0.274)) < 0.015)
+          crossed = true
+        }
+        if (!player.hopping) break
+      }
+      assert.ok(crossed && !player.hopping)
+      if (gettingOn) assert.ok(previous!.x * side < -0.36 && previous!.y < -0.32)
+      else assert.ok(previous!.x * side > 0.9 && previous!.y < -0.9)
+    }
+  }
+})

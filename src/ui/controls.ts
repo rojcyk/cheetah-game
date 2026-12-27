@@ -5,6 +5,7 @@ import type { ChaseCamera } from '../render/camera.ts'
 import type { Caves } from '../game/dungeon.ts'
 import type { Wildlife } from '../game/wildlife.ts'
 import { Atlas } from './map.ts'
+import { Photography } from './photography.ts'
 import { visibilityControls } from './visibility.ts'
 
 export const element = (id: string) => document.getElementById(id)!
@@ -40,8 +41,9 @@ const forecast: Record<Condition, string> = {
   storm: 'Storm',
   wind: 'Strong wind',
 }
-type Panel = 'map' | 'pause' | null
+type Panel = 'map' | 'pause' | 'journal' | null
 export class Controls {
+  readonly photos = new Photography((open) => this.show(open ? 'journal' : null))
   private atlas: Atlas
   private readonly caves: Caves
   private action = false
@@ -61,6 +63,9 @@ export class Controls {
   private stick = { x: 0, y: 0 }
   get paused() {
     return this.panel !== null
+  }
+  get weatherName() {
+    return forecast[this.weather.kind]
   }
 
   private readonly pauseAudio: (paused: boolean) => void
@@ -123,6 +128,12 @@ export class Controls {
     element('run-button').onclick = toggleSprint
     window.addEventListener('keydown', (e) => {
       if (e.metaKey || e.altKey || e.ctrlKey || e.repeat) return
+      if (this.panel === 'journal') return this.photos.journal.key(e)
+      if (!this.paused && !clock.sleeping) {
+        if (e.code === 'KeyJ' && !this.photos.lens.active) return this.show('journal')
+        if (e.code === 'KeyP' || (e.code === 'Escape' && this.photos.lens.active)) return this.photos.toggle()
+        if (this.photos.lens.active && this.photos.key(e)) return
+      }
       if (e.code === 'Escape') {
         if (element('hud').hidden) element('hud').hidden = false
         else this.show(this.paused ? null : 'pause')
@@ -237,15 +248,18 @@ export class Controls {
   }
 
   private show(panel: Panel) {
+    if (this.panel === 'journal' && panel !== 'journal') this.photos.journal.hide()
     this.clearKeys()
     this.jump = this.mount = false
     this.stick = { x: 0, y: 0 }
     this.panel = panel
+    element('hud').inert = !!panel || !this.eyelids.hidden
     this.pauseAudio(this.paused)
     element('overlay').hidden = !panel
     element('map').hidden = panel !== 'map'
     element('pause').hidden = panel !== 'pause'
-    if (panel === 'pause')
+    if (panel === 'journal') this.photos.showJournal()
+    else if (panel === 'pause')
       element('settings-tabs').querySelector<HTMLElement>('[aria-selected="true"]')!.focus()
     else if (panel === 'map') element('close-map').focus()
     else element('world').focus()
@@ -292,11 +306,13 @@ export class Controls {
   }
 
   draw(player: Player, clock: DayClock, yaw: number, wildlife: Wildlife) {
-    if (this.panel === 'pause') return
+    if (this.panel === 'pause' || this.panel === 'journal') return
     if (this.panel === 'map') {
       this.atlas.update(player, yaw, true, wildlife)
       return
     }
+    element('hud').classList.toggle('in-tent', player.inTent)
+    if (this.photos.lens.active) return
     this.atlas.update(player, yaw, false, wildlife)
     const room = player.dungeon
     const companion = wildlife.releasable(player)
@@ -310,7 +326,6 @@ export class Controls {
       if (element('free-label').textContent !== text) element('free-label').textContent = text
     }
     const tent = player.tentAction
-    element('hud').classList.toggle('in-tent', player.inTent)
     element('tent-action').hidden = !tent
     element('sleep-action').hidden = !player.inTent
     if (tent && element('tent-label').textContent !== tent) element('tent-label').textContent = tent

@@ -3,6 +3,7 @@ import { mix, smooth } from '../game/math.ts'
 import type { Player } from '../game/player.ts'
 import type { SaddlePose } from './cheetah.ts'
 import { gallopBlend } from './gallop.ts'
+import type { MountPose } from './mount.ts'
 import type { limb } from './riderBody.ts'
 
 type Side = ReturnType<typeof limb>
@@ -97,25 +98,26 @@ export class RidingPose {
     this.heel = 0.108 - 0.48 * pitch + 0.06 * load - 0.15 * fold + 0.112 * brace + 0.062 * impact
   }
 
-  fit({ shoulder, elbow, hand, side, hip, knee, ankle }: Side, upper: Group, seat: number, hug: number) {
+  fit({ shoulder, elbow, hand, side, hip, knee, ankle }: Side, upper: Group, hug: number, mount?: MountPose) {
     inverse.copy(upper.quaternion).invert()
-    target
-      .set(side * mix(0.042, 0.144, hug), 0.168 - 0.265 * hug, -0.274 - 0.343 * hug)
-      .sub(this.pelvis)
-      .applyQuaternion(inverse)
-      .sub(shoulder.position)
+    target.set(side * mix(0.042, 0.144, hug), 0.168 - 0.265 * hug, -0.274 - 0.343 * hug)
+    const grip = mount ? mount.hand(target, side) : 1
+    if (!mount) target.sub(this.pelvis)
+    target.applyQuaternion(inverse).sub(shoulder.position)
     pole.set(side * (0.56 + hug), -1, 0.55)
-    reach(shoulder, elbow, hand, seat)
+    reach(shoulder, elbow, hand, grip)
 
     target.copy(this.boot)
     target.x *= side
-    target.sub(this.pelvis).sub(hip.position)
     pole.set(side * 0.83, 0, -1)
-    const leg = reach(hip, knee, ankle.position, seat)
-    // Cancel the twist from both leg joints before adding heel and toe angles.
     foot.set(this.heel, -side * 0.105, side * 0.056)
+    const weight = mount ? mount.boot(target, pole, foot, side) : 1
+    if (!mount) target.sub(this.pelvis)
+    target.sub(hip.position)
+    const leg = reach(hip, knee, ankle.position, weight)
+    // Cancel the twist from both leg joints before adding heel and toe angles.
     rotation.setFromEuler(foot).premultiply(leg.invert())
-    ankle.quaternion.slerp(rotation, seat)
+    ankle.quaternion.slerp(rotation, weight)
   }
 }
 

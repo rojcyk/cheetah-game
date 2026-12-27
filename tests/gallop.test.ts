@@ -93,6 +93,36 @@ test('moving out of a hug releases the rider without delaying movement', () => {
   assert.equal(cat.update(p, 8.73).hug, 0)
 })
 
+test('the cheetah lowers the saddle on both transfers without sliding her paws', () => {
+  const player = new Player(),
+    cat = new Cheetah()
+  player.relocate({ x: 0, z: 0 }, 0)
+  const standing = cat.update(player, 0).y
+  const paws = ['left forepaw', 'right forepaw', 'left hind paw', 'right hind paw'].map((name) => {
+    const paw = cat.root.getObjectByName(name)!
+    return { paw, start: paw.getWorldPosition(new T.Vector3()) }
+  })
+  let t = 0
+  for (const mounted of [false, true]) {
+    let height = standing,
+      lowest = standing
+    for (let i = 0; i < 40; i++) {
+      player.update(1 / 60, { forward: 0, right: 0, jump: false, sprint: false, mount: i === 0 })
+      t += 1 / 60
+      const { y } = cat.update(player, t)
+      assert.ok(Math.abs(y - height) < 0.03)
+      height = y
+      lowest = Math.min(lowest, y)
+      if (player.mountPhase > 0.3 && player.mountPhase < 0.65) assert.ok(standing - y > 0.11)
+      for (const { paw, start } of paws)
+        assert.ok(paw.getWorldPosition(new T.Vector3()).distanceTo(start) < 1e-5)
+    }
+    assert.equal(player.mounted, mounted)
+    assert.ok(standing - lowest > 0.12 && standing - lowest < 0.17)
+    assert.ok(Math.abs(height - standing) < 0.015)
+  }
+})
+
 test('rider follows the moving saddle and stays connected through a banked stride', () => {
   const p = new Player(),
     cat = new Cheetah(),

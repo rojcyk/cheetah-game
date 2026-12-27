@@ -17,6 +17,7 @@ import { FrameRate } from './render/frameRate.ts'
 import { Land } from './render/land.ts'
 import { rescueHeart } from './render/rescueHeart.ts'
 import { Sky } from './render/sky.ts'
+import { identify } from './render/subjects.ts'
 import { Pools } from './render/water.ts'
 import { Controls } from './ui/controls.ts'
 import { clearCompanion, readCompanion, RescueCounter, saveCompanion } from './ui/rescues.ts'
@@ -49,6 +50,7 @@ async function start() {
   const fauna = new Fauna(scene)
   const fieldHeart = rescueHeart(scene, ground)
   const cat = new Cheetah()
+  identify(cat.root, 'cheetah')
   const rider = new Rider()
   scene.add(cat.root, rider.root)
   await loading.stage(0.56)
@@ -56,6 +58,8 @@ async function start() {
   await loading.stage(0.84)
   const audio = new Soundscape()
   const controls = new Controls(view, clock, weather, audioControls(audio), caves)
+  const { photos } = controls
+  const { lens } = photos
   const rescues = new RescueCounter(canvas)
   fullscreenControls()
   let dirty = true
@@ -137,27 +141,40 @@ async function start() {
     if (dirty) {
       const focus = player.focus
       const room = player.dungeon
+      const camera = lens.active ? lens.update(player, view.camera.aspect) : view.camera
       rider.update(player, cat.update(player, elapsed), elapsed, room ? 0 : weather.wind)
-      sky.update(clock.hour, view.camera, focus, weather, elapsed)
+      if (lens.active) rider.root.visible = false
+      cat.root.visible = !lens.active || (!player.mounted && !player.hopping)
+      sky.update(clock.hour, camera, focus, weather, elapsed)
       const target = rescues.update(room ?? wildlife, reducedMotion.matches)
       let takeoff: Point | undefined
       if (room && cavern) {
-        cavern.update(room, player, elapsed, sky.day * (1 - 0.6 * weather.rain), view.camera, target)
-        film.render(cavern.scene, view.camera, undefined, elapsed, 0)
+        cavern.update(room, player, elapsed, sky.day * (1 - 0.6 * weather.rain), camera, target)
+        film.render(cavern.scene, camera, undefined, elapsed, 0, lens.active)
       } else {
         fauna.update(wildlife.animals, focus, elapsed)
-        fieldHeart(wildlife, fauna, view.camera, target, wildlife.patient)
+        fieldHeart(wildlife, fauna, camera, target, lens.active ? undefined : wildlife.patient)
         takeoff = land.update(focus.x, focus.z, elapsed, weather, player, sky.day)
         water.update(focus, sky, elapsed, weather)
         atmosphere.update(player, sky.day, elapsed, controls.paused ? 0 : dt, weather)
-        film.render(scene, view.camera, sky, elapsed, reducedMotion.matches ? 0 : player.trailEffect)
+        film.render(scene, camera, sky, elapsed, reducedMotion.matches ? 0 : player.trailEffect, lens.active)
+      }
+      if (lens.active && photos.requested) {
+        audio.shutter()
+        photos.expose(
+          canvas,
+          player,
+          clock,
+          controls.weatherName,
+          film.identify(room && cavern ? cavern.scene : scene, camera),
+        )
       }
       if (!controls.paused)
         audio.update(player, sky.day, dt, {
           takeoff,
           weather,
           animals: room?.animals ?? wildlife.animals,
-          yaw: view.yaw,
+          yaw: lens.active ? lens.yaw : view.yaw,
         })
       dirty = false
     }

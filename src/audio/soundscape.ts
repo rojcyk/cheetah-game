@@ -237,6 +237,26 @@ export class Soundscape {
     this.syncPlayback()
   }
 
+  shutter() {
+    if (!this.mix || this.paused || !this.effects) return
+    const { context, effects } = this.mix
+    // Two short, damped mechanical clicks as the shutter opens and closes.
+    const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * 0.145), context.sampleRate)
+    const samples = buffer.getChannelData(0)
+    for (let i = 0; i < samples.length; i++) {
+      const t = i / context.sampleRate
+      const second = t > 0.067
+      const u = second ? t - 0.067 : t
+      const metal = Math.sin(u * (second ? 3650 : 5100)) + 0.38 * Math.sin(u * 11600)
+      samples[i] = Math.exp(-u * (second ? 83 : 122)) * (0.19 * metal + 0.58 * (Math.random() - 0.5))
+    }
+    const click = context.createBufferSource()
+    click.buffer = buffer
+    click.connect(effects)
+    click.onended = () => click.disconnect()
+    click.start()
+  }
+
   private syncPlayback() {
     if (!this.mix) return
     const { context, master } = this.mix

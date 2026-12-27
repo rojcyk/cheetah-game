@@ -2,14 +2,16 @@ import * as T from 'three'
 import { distance, randomSeed, smooth, TAU, turn, type Point } from '../game/math.ts'
 import { floorY, type CavePlan } from '../game/passage.ts'
 import { bat, lizard } from '../models/caveLife.ts'
+import { identify } from './subjects.ts'
 
 // Pose a single rig many times, batching each moving part into one draw.
 // Buffers stay the same size as we move between caves.
-function batch(scene: T.Scene, root: T.Group, capacity: number) {
+function batch(scene: T.Scene, root: T.Group, capacity: number, label: 'bat' | 'lizard') {
   const parts: { part: T.Mesh; copies: T.InstancedMesh }[] = []
   root.traverse((part) => {
     if (!(part instanceof T.Mesh)) return
     const copies = new T.InstancedMesh(part.geometry, part.material, capacity)
+    identify(copies, label)
     copies.instanceMatrix.setUsage(T.DynamicDrawUsage)
     copies.frustumCulled = false
     scene.add(copies)
@@ -114,8 +116,8 @@ export class CaveLife {
   private last = 0
   constructor(scene: T.Scene, shade: T.Material) {
     this.crawler = lizard(shade)
-    this.wings = batch(scene, this.flyer.root, 6 * 4)
-    this.feet = batch(scene, this.crawler.root, 9 * 2)
+    this.wings = batch(scene, this.flyer.root, 6 * 4, 'bat')
+    this.feet = batch(scene, this.crawler.root, 9 * 2, 'lizard')
   }
   populate(plan: CavePlan) {
     this.population = residents(plan)

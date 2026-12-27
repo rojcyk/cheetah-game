@@ -235,6 +235,7 @@ function makeLeg(parent: T.Group, side: number, front: boolean) {
     ankle = new T.Bone()
   upper.add(knee)
   knee.add(ankle)
+  ankle.name = (side < 0 ? 'left' : 'right') + (front ? ' forepaw' : ' hind paw')
   knee.position.set(0, -0.402, front ? 0.04 : -0.116)
   ankle.position.set(0, -0.383, front ? -0.008 : 0.169)
   const f = new Sculpt()
@@ -419,7 +420,7 @@ export class Cheetah {
   }
 
   update(player: Player, t: number): SaddlePose {
-    const { cat, lift } = player
+    const { cat, lift, mountPhase } = player
     const rest = smooth(0, 0.82, player.sleepPose)
     const doze = smooth(0.42, 1, player.sleepPose)
     const breath = Math.sin((player.sleepTime * TAU) / sleepBreath)
@@ -436,6 +437,13 @@ export class Cheetah {
     this.root.rotation.set(tilt, cat.yaw, 0, 'YXZ')
     this.body.position.y = 0.932 + 0.009 * Math.sin(t * 2.7) * (1 - action) + bounce - 0.108 * player.landing
     this.body.position.y = mix(this.body.position.y, 0.392 + 0.012 * breath, rest)
+    // The same phase runs backwards on dismount. Lower the saddle before
+    // the rider transfers her weight and let the planted legs take the load.
+    const crouch = smooth(0, 0.28, mountPhase) * smooth(1, 0.64, mountPhase) * (1 - rest)
+    this.body.position.y -= 0.14 * crouch
+    spine.pelvis.y -= 0.016 * crouch
+    spine.shoulders.y += 0.012 * crouch
+    spine.neck.y += 0.045 * crouch
     // Settle the chest first, then lower the chin between the forepaws.
     spine.neck.y -= 0.383 * doze
     spine.neck.z += 0.074 * doze
@@ -455,6 +463,7 @@ export class Cheetah {
     this.saddle.rotation.z = bank
     const { head, jaw, tongue } = this.face
     head.rotation.y = 0.29 * Math.sin(0.87 * t) * (1 - action) * (1 - groom) - 0.61 * groom + 0.36 * hug
+    head.rotation.y = mix(head.rotation.y, -0.38 * player.mountSide, 0.55 * crouch)
     head.rotation.z = 0.16 * hug - 0.13 * groom
     head.rotation.x =
       Math.sin(t * 1.86) * 0.054 * (1 - action) -
@@ -513,6 +522,7 @@ export class Cheetah {
           ? mix(0.96, 0.16, Math.max(action, leap)) -
             spine.pelvis.pitch * 0.81 +
             0.082 * load -
+            0.16 * crouch -
             0.72 * stretch -
             0.38 * hug +
             0.25 * leap * gait.slope
