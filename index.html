@@ -198,7 +198,7 @@
             </div>
             <div id="shop" hidden>
               <div class="greeting">
-                <img id="nia" alt="Nia" />
+                <span id="nia" role="img" aria-label="Nia"></span>
                 <span id="greeting" role="status"></span>
               </div>
               <div class="shop-tabs" role="group" aria-label="Browse">
@@ -273,6 +273,13 @@
                   <path d="M6 9h.4m3.6 0h.4m3.6 0h.4m3.6 0h.4M6 12h.4m3.6 0h.4m3.6 0h.4m3.6 0h.4M8 15h8" />
                 </svg>
                 Controls
+              </button>
+              <button id="debug-tab" role="tab" aria-selected="false" aria-controls="debug" tabindex="-1">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M9 3h6m-5 0v7l-6 9a1.4 1.4 0 0 0 1.2 2h13.6a1.4 1.4 0 0 0 1.2-2l-6-9V3M8 14h8" />
+                  <circle cx="10" cy="17.5" r=".7" />
+                </svg>
+                Debug
               </button>
             </div>
             <div id="settings-body">
@@ -350,27 +357,6 @@
                   </div>
                   <div id="visibility"></div>
                   <p id="restore-hint" hidden>Press Esc or press and hold the scenery to reopen settings.</p>
-                </section>
-                <section class="settings-section" id="progress-settings">
-                  <div class="section-title">
-                    <h3>Progress</h3>
-                    <span
-                      ><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#i-heart" /></svg
-                      ><b id="settings-hearts"></b
-                    ></span>
-                  </div>
-                  <div class="world-actions">
-                    <button id="reset-hearts">
-                      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="./settings.svg#reset" /></svg>
-                      Reset hearts
-                    </button>
-                    <button id="reset-game">
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M4 6h16M9 6V3h6v3m3 0-1 15H7L6 6m4 5v6m4-6v6" />
-                      </svg>
-                      Complete reset
-                    </button>
-                  </div>
                 </section>
               </div>
               <div id="graphics" role="tabpanel" aria-labelledby="graphics-tab" hidden>
@@ -563,6 +549,42 @@
                       <dd><kbd>T</kbd></dd>
                     </div>
                   </dl>
+                </section>
+              </div>
+              <div id="debug" role="tabpanel" aria-labelledby="debug-tab" hidden>
+                <section class="settings-section">
+                  <div class="section-title">
+                    <h3>Hearts</h3>
+                    <span role="status" aria-label="Heart balance">
+                      <svg viewBox="0 0 100 100" aria-hidden="true"><use href="#i-heart" /></svg>
+                      <b id="settings-hearts"></b>
+                    </span>
+                  </div>
+                  <p>Change your balance without affecting your rescue record or wardrobe.</p>
+                  <div class="world-actions">
+                    <button id="add-hearts">
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 21 3.8 13A5.7 5.7 0 0 1 12 5a5.7 5.7 0 0 1 8.2 8ZM9 11h6m-3-3v6" />
+                      </svg>
+                      Add 50 hearts
+                    </button>
+                    <button id="reset-hearts">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="./settings.svg#reset" /></svg>
+                      Reset hearts
+                    </button>
+                  </div>
+                </section>
+                <section class="settings-section">
+                  <div class="section-title"><h3>Game data</h3></div>
+                  <p>Erase all progress and journal photos on this device and restore default settings.</p>
+                  <div class="world-actions">
+                    <button id="reset-game">
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M4 6h16M9 6V3h6v3m3 0-1 15H7L6 6m4 5v6m4-6v6" />
+                      </svg>
+                      Complete reset
+                    </button>
+                  </div>
                 </section>
               </div>
             </div>

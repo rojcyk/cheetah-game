@@ -2,12 +2,9 @@ import * as T from 'three'
 import { Player } from '../game/player.ts'
 import type { Look } from '../game/wardrobe.ts'
 import { Cheetah } from '../models/cheetah.ts'
-import { hat } from '../models/hats.ts'
-import { merchantHead } from '../models/merchant.ts'
 import { Rider } from '../models/rider.ts'
-import { dress, limb } from '../models/riderBody.ts'
 
-function studio() {
+export function studio() {
   const scene = new T.Scene()
   const key = new T.DirectionalLight(0xffeed9, 2.1)
   key.position.set(4, 5, -4)
@@ -16,8 +13,6 @@ function studio() {
   scene.add(key, rim, new T.HemisphereLight(0xfffaff, 0xffd0b1, 1.94))
   return scene
 }
-
-type Sample = Look['hat'] | Look['outfit'] | 'nia'
 
 // Independent, lazily built fitting room. Never pose the actual player
 // for a preview, even while dismounted, jumping or inside a tent.
@@ -29,7 +24,6 @@ export class Portrait {
   private cat: Cheetah
   private renderer: T.WebGLRenderer
   private angle = 0.655
-  private samples = new Map<Sample, string>()
   private dirty = true
 
   constructor(canvas: HTMLCanvasElement, look: Look) {
@@ -64,47 +58,10 @@ export class Portrait {
     this.dirty = true
   }
 
-  // Render each shop illustration once from its wearable geometry. The
-  // same context is then resized back to the full character portrait.
-  sample(id: Sample, kind: 'hat' | 'outfit') {
-    const cached = this.samples.get(id)
-    if (cached) return cached
-    const scene = studio()
-    const model = new T.Group()
-    scene.add(model)
-    let size = 0.36,
-      y = 0.18
-    if (id === 'nia') {
-      merchantHead(model)
-      size = 0.39
-      y = 0.72
-    } else if (kind === 'hat') {
-      hat(id as Look['hat']).build(model)
-      size = 0.48
-      y = 0.26
-    } else {
-      const upper = new T.Group()
-      model.add(upper)
-      const arms = [-1, 1].map((s) => limb(model, upper, s))
-      dress(upper, arms, id as Look['outfit'], false)
-      for (const arm of arms) {
-        arm.shoulder.rotation.z = arm.side * 0.41
-        arm.hip.visible = false
-        arm.elbow.visible = false
-      }
-    }
-    const camera = new T.OrthographicCamera(-size, size, size, -size, 0.1, 20)
-    camera.position.set(id === 'nia' ? -0.7 : 2, y + (kind === 'hat' && id !== 'nia' ? 2 : 0.65), -5)
-    camera.lookAt(0, y, 0)
-    this.renderer.setSize(160, 160, false)
-    this.renderer.render(scene, camera)
-    const image = this.renderer.domElement.toDataURL()
-    model.traverse((o) => {
-      if (o instanceof T.Mesh) o.geometry.dispose()
-    })
-    this.samples.set(id, image)
-    this.dirty = true
-    return image
+  hide() {
+    // Drop the multisampled backing store while the game is running.
+    // Retain the compiled programs so reopening doesn't stall on shaders.
+    this.renderer.setSize(1, 1, false)
   }
 
   draw() {
@@ -113,7 +70,7 @@ export class Portrait {
     const { clientWidth: w, clientHeight: h } = renderer.domElement
     if (!w || !h) return
     this.dirty = false
-    const ratio = Math.min(2, Math.max(1.5, devicePixelRatio))
+    const ratio = Math.min(2, Math.max(1.5, devicePixelRatio), Math.sqrt(500000 / (w * h)))
     const width = Math.round(w * ratio),
       height = Math.round(h * ratio)
     if (renderer.domElement.width !== width || renderer.domElement.height !== height)

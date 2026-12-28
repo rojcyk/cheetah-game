@@ -6,7 +6,7 @@ import type { Caves } from '../game/dungeon.ts'
 import type { Wildlife } from '../game/wildlife.ts'
 import type { Merchant } from '../game/merchant.ts'
 import type { RescueCounter } from './rescues.ts'
-import { resetControls } from './reset.ts'
+import { debugControls } from './reset.ts'
 import { FittingRoom } from './wardrobe.ts'
 import { Actions } from './actions.ts'
 import actionIcons from './actions.svg?raw'
@@ -170,7 +170,7 @@ export class Controls {
     this.pauseAudio = pauseAudio
     document.addEventListener('click', releasePointerFocus)
     settingsTabs()
-    this.refreshHearts = resetControls(rescues, this.photos)
+    this.refreshHearts = debugControls(rescues, this.photos)
     visibilityControls(() => this.show('pause'))
     element('weather').onclick = () => weather.cycle()
     const skip = () => {
@@ -326,6 +326,7 @@ export class Controls {
 
   private show(panel: Panel, shop = false) {
     if (this.panel === 'journal' && panel !== 'journal') this.photos.journal.hide()
+    if (this.panel === 'wardrobe' && panel !== 'wardrobe') this.fitting.hide()
     this.clearKeys()
     this.jump = this.mount = false
     this.stick = { x: 0, y: 0 }

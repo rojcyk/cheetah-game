@@ -51,7 +51,7 @@
   display: grid;
 }
 #settings-tabs {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin-top: var(--edge-space);
   border-bottom: var(--rule);
 }
@@ -477,12 +477,14 @@
     margin-right: 48px;
   }
 }
-@media (max-width: 370px) {
+@media (max-width: 460px) {
   #settings-tabs button {
     flex-direction: column;
     gap: 2px;
     padding-block: 4px;
   }
+}
+@media (max-width: 370px) {
   .menu-buttons {
     grid-template-columns: 1fr 29% 1fr;
   }
@@ -545,7 +547,7 @@
     max-height: 30px;
   }
 }
-#progress-settings .section-title span {
+#debug .section-title span {
   display: flex;
   align-items: center;
   gap: 0.32em;
@@ -553,8 +555,20 @@
   font-variant-numeric: tabular-nums;
   margin-left: 0.3em;
 }
-#progress-settings .section-title svg {
+#debug .section-title svg {
   stroke: none;
+}
+#debug p {
+  color: var(--sepia);
+  margin: 0 0 0.9em;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+#add-hearts {
+  color: #225e54;
+}
+#reset-game {
+  grid-column: 1 / -1;
 }
 #reset-game,
 #reset-error {

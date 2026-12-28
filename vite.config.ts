@@ -23,7 +23,7 @@ export default defineConfig({
         const files = (await readdir(dir, { recursive: true }))
           .map((file) => file.replaceAll('\\', '/'))
           .filter((file) =>
-            /^(index\.html|manifest\.webmanifest|[^/]+\.svg|icons\/.+\.png|assets\/.+\.(js|css)|audio\/.+\.(mp3|wav))$/.test(
+            /^(index\.html|manifest\.webmanifest|shop\.webp|[^/]+\.svg|icons\/.+\.png|assets\/.+\.(js|css)|audio\/.+\.(mp3|wav))$/.test(
               file,
             ),
           )

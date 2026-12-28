@@ -65,7 +65,7 @@ Under **Pause → Graphics**, use **Render distance** to see between 80 and 200 
 
 You can also adjust render scale, grass density, anti-aliasing, shadows, water reflections, ambient occlusion and bloom with sun rays. Changes apply immediately and save in local storage when available. **Restore defaults** returns graphics to Balanced.
 
-With **Adaptive resolution** on, the game lowers the render scale during sustained slowdowns and restores it in stages once the frame rate recovers. The interface stays at the screen's native resolution. The FPS switch only controls the readout.
+With **Adaptive resolution** on, the game lowers the render scale during sustained slowdowns and restores it in stages once the frame rate recovers. On touchscreens it also temporarily caps high-resolution shadows at 1024 pixels while the render scale is reduced. The interface stays at the screen's native resolution. The FPS switch only controls the readout.
 
 A full day takes 24 minutes of play. The map has no fixed edge. The radar turns with your view, while north stays at the top of the full map. Use **Center on rider** to return from a distant part of the map.
 
@@ -79,9 +79,9 @@ Press **I** or tap the rider beside the camera to see the girl on her cheetah. D
 
 Choose **Find Nia** or select the green bag on the map to follow the travelling merchant. Nia starts about 100 metres north of the opening clearing, beyond the ancient baobab. She walks south along the lake trail, turns east at the crossroads and retraces her steps. Approach on foot or in the saddle and she will wait. Press **Q** or tap the bag above her to talk. She continues her journey when you leave.
 
-Each rescue earns one heart. Try on items for free and choose **Buy & wear** to spend hearts. Nia sells seven hats and seven outfits for 10–50 hearts each. Four more pieces are hidden in the savanna. Follow the clue in your wardrobe and walk or ride up to the sparkling garment to collect it. Including your starting gear, there are ten hats and ten outfits. The two alternate cheetah coats are reserved for future achievements.
+Each rescue earns one heart. Try on items for free and choose **Buy & wear** to spend hearts. Nia sells seven hats and seven outfits for 10–50 hearts each. Five more hats and two outfits are hidden over 200 metres from the starting clearing. Follow the clue in your wardrobe and walk or ride up to the sparkling garment to collect it. Including your starting gear, there are thirteen hats and ten outfits. The two alternate cheetah coats are reserved for future achievements.
 
-Under **Pause → General → Progress**, **Reset hearts** clears your unspent hearts and keeps your purchases, finds, rescue record and companion. **Complete reset** deletes all Acacia progress and journal photos on this browser, restores default settings and restarts the game. Both buttons ask for confirmation. Download any photos you want to keep before a complete reset.
+Under **Pause → Debug**, each press of **Add 50 hearts** gives you 50 spendable hearts without changing your rescue record. **Reset hearts** clears your unspent hearts and keeps your purchases, finds, rescue record and companion. **Complete reset** deletes all Acacia progress and journal photos on this browser, restores default settings and restarts the game. Both resets ask for confirmation. Download any photos you want to keep before a complete reset.
 
 ## Photography
 
@@ -178,6 +178,8 @@ Herd members set out at different times for nearby grazing spots. Stragglers cat
 - `npm run build` type-checks and builds the static site in `dist/`.
 - `npm run preview` serves the production build locally.
 - `npm run format` formats the source and tests.
+
+The shop loads its illustrations from one sheet so phones can skip rendering every item when opening a tab. After changing a model or the stock order, run `copy((await import('/src/render/shopArt.ts')).shopArt())` in the development browser console and save the decoded WebP data URL as `public/shop.webp`.
 
 The simulation in `src/game/` is independent of the renderer. The world uses metres, with Y up and north along negative Z. Seeded placement and shared terrain functions keep the map, wildlife, collision checks and rendered scenery aligned. The main loop divides long frames into simulation steps no larger than 1/60 second.
 

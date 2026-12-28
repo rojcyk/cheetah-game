@@ -242,10 +242,13 @@
   min-height: 3.3em;
 }
 #nia {
+  flex: none;
   width: 3.3em;
   height: 3.3em;
   border-radius: 50%;
-  background: radial-gradient(#ffdf87, #c67833);
+  background:
+    url('/shop.webp') 100% 0 / 900% 200% no-repeat,
+    radial-gradient(#ffdf87, #c67833);
   border: 2px solid #fff3c9;
   box-shadow: 0 0 0 1px #aa7841;
 }
@@ -284,11 +287,18 @@
   box-shadow: inset 0 0 0 2px var(--sage);
   border-color: var(--sage);
 }
-#stock img {
-  min-width: 0;
+.stock-art {
+  container-type: size;
+  display: grid;
+  place-items: center;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+}
+.stock-art::before {
+  content: '';
+  width: min(100cqw, 100cqh);
+  aspect-ratio: 1;
+  background: url('/shop.webp') var(--sample) / 900% 200% no-repeat;
   filter: drop-shadow(0 3px 2px #4f261841);
 }
 #stock b {

@@ -23,6 +23,9 @@ export const catalogue = {
     item('crown', 'Sun crown', 50),
     item('bloom', 'Wildflower', 'savanna'),
     item('lynx', 'Lynx ears', 'savanna'),
+    item('stargazer', 'Stargazer', 'savanna'),
+    item('gazelle', 'Gazelle', 'savanna'),
+    item('lily', 'Water lily', 'savanna'),
   ],
   outfit: [
     item('trail', 'Trail rider', 'starter'),
@@ -48,17 +51,50 @@ export type ItemId = Item['id']
 const starter: Look = { hat: 'rancher', outfit: 'trail', skin: 'amber' }
 const all = slots.flatMap((slot): Item[] => catalogue[slot])
 
+export function shopStock(category: 'hat' | 'outfit') {
+  return catalogue[category].filter((item) => item.source === 'starter' || typeof item.source === 'number')
+}
+
 export const treasures = [
-  { id: 'lynx', x: 15.3, z: -21.7, hint: 'Search the rocks between the first cave and the lake.' },
-  { id: 'bloom', x: -9, z: -33, hint: 'Follow the far shore of the first lake, near the palms.' },
-  { id: 'canopy', x: 11, z: -52, hint: 'Look under the great baobab north of the lake.' },
-  { id: 'clay', x: -71.6, z: -70.2, hint: 'Climb the striped mesa northwest of the lake.' },
-] as const satisfies readonly { id: ItemId; x: number; z: number; hint: string }[]
+  {
+    id: 'lynx',
+    x: 17.2,
+    z: -210.4,
+    hint: 'Climb the rocks just north of the second lake on the north trail.',
+  },
+  { id: 'clay', x: 71.2, z: 217, hint: 'Climb the striped mesa southeast of the southern baobab.' },
+  {
+    id: 'bloom',
+    x: 25,
+    z: 292,
+    hint: 'Ride south past the mesas. Look by the palms on the lake’s northeast shore.',
+  },
+  {
+    id: 'canopy',
+    x: -221,
+    z: 150,
+    hint: 'Find the giant baobab between the two lakes southwest of the clearing.',
+  },
+  {
+    id: 'lily',
+    x: 302,
+    z: -115,
+    hint: 'From the second lake on the north trail, ride two lakes east. Search the far bank.',
+  },
+  { id: 'gazelle', x: -364, z: -3, hint: 'Ride west past two more lakes. Look under the giant baobab.' },
+  {
+    id: 'stargazer',
+    x: 68.9,
+    z: -357.4,
+    hint: 'Beyond the third lake north, climb the taller of the twin spires to the east.',
+  },
+] as const satisfies readonly { id: Look['hat' | 'outfit']; x: number; z: number; hint: string }[]
 
 export class Wardrobe {
   private owned = new Set<ItemId>(Object.values(starter))
   readonly look = { ...starter }
   private spent = 0
+  private bonus = 0
 
   constructor(record?: string | null) {
     if (!record) return
@@ -66,6 +102,7 @@ export class Wardrobe {
       const data = JSON.parse(record)
       if (!Array.isArray(data?.owned)) return
       if (Number.isSafeInteger(data.spent) && data.spent > 0) this.spent = data.spent
+      if (Number.isSafeInteger(data.bonus) && data.bonus > 0) this.bonus = data.bonus
       for (const { id } of all) {
         if (!data.owned.includes(id)) continue
         this.owned.add(id)
@@ -82,14 +119,19 @@ export class Wardrobe {
   serialize() {
     // Ownership and spending are one record. The lifetime rescue counter
     // stays monotonic, including when a rescue animation is still flying.
-    return JSON.stringify({ owned: [...this.owned], look: this.look, spent: this.spent })
+    return JSON.stringify({ owned: [...this.owned], look: this.look, spent: this.spent, bonus: this.bonus })
   }
 
   balance(rescued: number) {
-    return Math.max(0, rescued - this.spent)
+    return Math.max(0, rescued + this.bonus - this.spent)
+  }
+
+  addHearts() {
+    this.bonus += 50
   }
 
   resetHearts(rescued: number) {
+    this.bonus = 0
     this.spent = rescued
   }
 
@@ -126,9 +168,10 @@ export class Wardrobe {
 
   collect(player: Player) {
     if (player.dungeon || player.hopping || player.lift || player.sitting) return
+    const { x, z } = player.focus
     for (const site of treasures) {
+      if (Math.abs(x - site.x) > 1.65 || Math.abs(z - site.z) > 1.65) continue
       if (this.has(site.id) || distance(player.focus, site) > 1.65) continue
-      const { x, z } = player.focus
       if (Math.abs(ground(x, z) - ground(site.x, site.z)) > 1) continue
       this.owned.add(site.id)
       return all.find((entry) => entry.id === site.id)!

@@ -84,17 +84,25 @@ export class RescueCounter {
     }
   }
 
-  resetHearts() {
-    this.wardrobe.resetHearts(this.total)
-    this.pending = false
+  private saveBalance() {
     this.saveWardrobe()
     this.count.textContent = String(this.hearts)
   }
 
+  addHearts() {
+    this.wardrobe.addHearts()
+    this.saveBalance()
+  }
+
+  resetHearts() {
+    this.wardrobe.resetHearts(this.total)
+    this.pending = false
+    this.saveBalance()
+  }
+
   buy(id: ItemId) {
     if (!this.wardrobe.buy(id, this.total)) return false
-    this.saveWardrobe()
-    this.count.textContent = String(this.hearts)
+    this.saveBalance()
     return true
   }
 

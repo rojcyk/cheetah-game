@@ -1,4 +1,4 @@
-import { catalogue, slots, treasures, type Item, type Slot } from '../game/wardrobe.ts'
+import { catalogue, shopStock, slots, treasures, type Item, type Slot } from '../game/wardrobe.ts'
 import { Portrait } from '../render/portrait.ts'
 import type { RescueCounter } from './rescues.ts'
 
@@ -75,10 +75,12 @@ export class FittingRoom {
     const { wardrobe } = this.rescues
     this.portrait ??= new Portrait(document.querySelector<HTMLCanvasElement>('#portrait')!, wardrobe.look)
     this.portrait.wear(wardrobe.look, true)
-    if (shop) {
-      document.querySelector<HTMLImageElement>('#nia')!.src = this.portrait.sample('nia', 'hat')
-      this.browse('hat')
-    } else this.refresh()
+    if (shop) this.browse('hat')
+    else this.refresh()
+  }
+
+  hide() {
+    this.portrait?.hide()
   }
 
   draw() {
@@ -112,7 +114,7 @@ export class FittingRoom {
       for (const arrow of arrows) arrow.disabled = options.length < 2
     }
     const clue = treasures.find((site) => !wardrobe.has(site.id))
-    el('find-clue').textContent = clue?.hint ?? 'You found all four hidden pieces!'
+    el('find-clue').textContent = clue?.hint ?? `You found all ${treasures.length} hidden pieces!`
     this.portrait!.wear(wardrobe.look)
   }
 
@@ -120,18 +122,16 @@ export class FittingRoom {
     this.category = category
     for (const slot of ['hat', 'outfit'])
       el('shop-' + slot).setAttribute('aria-pressed', String(category === slot))
-    const stock = catalogue[category].filter(
-      (item) => item.source === 'starter' || typeof item.source === 'number',
-    )
+    const stock = shopStock(category)
     const grid = el('stock')
     grid.replaceChildren()
     const { wardrobe } = this.rescues
-    for (const item of stock) {
+    for (const [index, item] of stock.entries()) {
       const tile = document.createElement('button')
       tile.dataset.id = item.id
-      const art = new Image()
-      art.alt = ''
-      art.src = this.portrait!.sample(item.id, category)
+      const art = document.createElement('span')
+      art.className = 'stock-art'
+      art.style.setProperty('--sample', `${index * 12.5}% ${category === 'hat' ? '0%' : '100%'}`)
       const name = document.createElement('span')
       name.textContent = item.name
       const price = document.createElement('b')

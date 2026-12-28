@@ -8,7 +8,7 @@ import { joint } from './forms.ts'
 import { makeHead } from './riderHead.ts'
 import type { Look } from '../game/wardrobe.ts'
 import { hat } from './hats.ts'
-import { limb, dress } from './riderBody.ts'
+import { bindClothing, limb, dress } from './riderBody.ts'
 import { MountPose } from './mount.ts'
 import { RidingPose } from './riding.ts'
 
@@ -38,7 +38,7 @@ export class Rider {
   private limbs = [-1, 1].map((s) => limb(this.body, this.upper, s))
   private hat?: T.Mesh
   private worn?: Look['outfit']
-  private clothing: T.Mesh[] = []
+  private clothing?: T.SkinnedMesh
   constructor(look: Pick<Look, 'hat' | 'outfit'> = { hat: 'rancher', outfit: 'trail' }) {
     this.body.name = 'rider hips'
     this.face.head.name = 'rider head'
@@ -61,12 +61,15 @@ export class Rider {
     }
     if (this.worn === look.outfit) return
     this.worn = look.outfit
-    for (const mesh of this.clothing) {
-      mesh.removeFromParent()
-      mesh.geometry.dispose()
+    if (this.clothing) {
+      for (const bone of this.clothing.skeleton.bones) bone.removeFromParent()
+      this.clothing.skeleton.dispose()
+      this.clothing.removeFromParent()
+      this.clothing.geometry.dispose()
     }
-    this.clothing = dress(this.upper, this.limbs, look.outfit)
-    for (const mesh of this.clothing) soften(mesh, 0.52)
+    const parts = dress(this.upper, this.limbs, look.outfit)
+    for (const part of parts) soften(part, 0.52)
+    this.clothing = bindClothing(this.root, parts)
   }
 
   update(player: Player, saddle: SaddlePose, t: number, wind = 0.14) {

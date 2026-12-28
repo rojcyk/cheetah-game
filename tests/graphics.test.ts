@@ -2,7 +2,7 @@ import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { Weather } from '../src/game/weather.ts'
-import { balanced, presets, renderRatio } from '../src/render/graphics.ts'
+import { balanced, presets, renderRatio, shadowSize } from '../src/render/graphics.ts'
 import { range, setViewDistance } from '../src/render/fade.ts'
 import { Land } from '../src/render/land.ts'
 import { Sky } from '../src/render/sky.ts'
@@ -178,6 +178,15 @@ test('render scale respects the adaptive budget, manual scale and fixed resoluti
   assert.equal(renderRatio(800, 600, 1, 0.7, presets.Performance), 0.75)
   assert.equal(renderRatio(800, 600, 3, 1, balanced), 1.6)
   assert.equal(renderRatio(3840, 2160, 2, 1, balanced), Math.sqrt(2350000 / (3840 * 2160)))
+})
+
+test('only adaptive touch views under pressure reduce the shadow buffer', () => {
+  assert.equal(shadowSize(balanced, 1, true), 2048)
+  assert.equal(shadowSize(balanced, 0.85, true), 1024)
+  assert.equal(shadowSize(balanced, 0.7, false), 2048)
+  assert.equal(shadowSize(presets.Quality, 0.7, true), 2048)
+  assert.equal(shadowSize(presets.Performance, 0.7, true), 0)
+  assert.equal(shadowSize(balanced, 1, true), 2048)
 })
 
 test('adaptive resolution has two usable steps on phones in either orientation and at desktop 720p', () => {

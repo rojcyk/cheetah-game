@@ -1,8 +1,9 @@
-import { type Group, Vector3 } from 'three'
+import { Bone, type Group, Matrix4, type Mesh, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Step, SHIN, SOLE, THIGH } from '../game/footsteps.ts'
 import type { Look } from '../game/wardrobe.ts'
-import { joint, shade, type Vec } from './forms.ts'
-import { Sculpt, sides } from './sculpt.ts'
+import { joint, matte, shade, type Vec } from './forms.ts'
+import { Sculpt, sides, weights } from './sculpt.ts'
 
 const dark = 0x3c1d23,
   gold = 0xffbf50
@@ -405,4 +406,36 @@ export function dress(upper: Group, limbs: ReturnType<typeof limb>[], style: Sty
     meshes.push(...sleeve(shoulder, elbow, side, style), ...jeans(hip, knee, side, style), boot(ankle, style))
   }
   return meshes
+}
+
+// Each piece is authored in its joint's own space. Keep those coordinates
+// and use an identity inverse bind so the outfit can change mid-stride.
+// The whole outfit then costs one draw in each pass, including shadows.
+export function bindClothing(root: Group, parts: Mesh[]) {
+  const bones = parts.map((part) => {
+    const bone = new Bone()
+    part.parent!.add(bone)
+    part.updateMatrix()
+    part.geometry.applyMatrix4(part.matrix)
+    part.removeFromParent()
+    return bone
+  })
+  const geometry = mergeGeometries(
+    parts.map((part, i) => {
+      const joint: [number] = [i]
+      return weights(part.geometry, () => joint)
+    }),
+  )
+  const mesh = new SkinnedMesh(geometry, matte)
+  mesh.bind(
+    new Skeleton(
+      bones,
+      bones.map(() => new Matrix4()),
+    ),
+    new Matrix4(),
+  )
+  mesh.castShadow = mesh.receiveShadow = true
+  mesh.boundingSphere = new Sphere(new Vector3(0, 0.6, 0), 1.55)
+  root.add(mesh)
+  return mesh
 }

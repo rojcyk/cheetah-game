@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Group, Mesh, Vector3 } from 'three'
-import { Wardrobe, catalogue, slots, treasures } from '../src/game/wardrobe.ts'
+import { Group, Mesh, Scene, Vector3 } from 'three'
+import { Wardrobe, catalogue, shopStock, slots, treasures } from '../src/game/wardrobe.ts'
 import { Merchant } from '../src/game/merchant.ts'
 import { distance } from '../src/game/math.ts'
 import { Dungeon } from '../src/game/dungeon.ts'
@@ -19,17 +19,23 @@ import { Rider } from '../src/models/rider.ts'
 import { Cheetah } from '../src/models/cheetah.ts'
 import { Traveller } from '../src/models/merchant.ts'
 import { ChaseCamera } from '../src/render/camera.ts'
+import { makeTreasures } from '../src/render/treasures.ts'
 import { clearGame } from '../src/ui/reset.ts'
 
 test('each slot starts with one item, only shop items can be bought and spending survives a reload', () => {
   const w = new Wardrobe()
   assert.deepEqual(
     slots.map((slot) => catalogue[slot].length),
-    [10, 10, 3],
+    [13, 10, 3],
   )
   for (const slot of slots) {
     assert.equal(w.options(slot).length, 1)
     assert.equal(w.cycle(slot, 1), false)
+    if (slot !== 'skin') {
+      const stock = shopStock(slot)
+      assert.equal(stock.length, 8)
+      assert.ok(stock.every(({ source }) => source === 'starter' || typeof source === 'number'))
+    }
     for (const { id, source } of catalogue[slot]) {
       if (typeof source !== 'number') {
         assert.equal(w.buy(id, 500), false)
@@ -74,10 +80,12 @@ test('finds are reachable, exclusive, once-only and respect ledges and cave spac
   const player = new Player()
   let w = new Wardrobe()
   const items = slots.flatMap((key) => catalogue[key].filter((i) => i.source === 'savanna').map((i) => i.id))
+  assert.equal(treasures.length, items.length)
   assert.deepEqual(new Set(items), new Set(treasures.map((s) => s.id)))
   let high = 0
   for (const site of treasures) {
     const { x, z, id } = site
+    assert.ok(distance(site, { x: 0, z: 0 }) > 200)
     assert.ok(lakeDistance(x, z) > 1)
     for (const obstacle of obstacles(site, 1))
       assert.ok(distance(obstacle, site) > obstacleRadius(obstacle) + 0.4)
@@ -87,19 +95,68 @@ test('finds are reachable, exclusive, once-only and respect ledges and cave spac
     player.relocate({ x, z }, 0)
     player.lift = 1
     assert.equal(w.collect(player), undefined)
-    player.lift = 0
-    assert.equal(w.collect(player)?.id, id)
+    player.relocate({ x, z: z + 8 }, 0)
+    const ride = { forward: 1, right: 0, sprint: false, mount: false, jump: false }
+    let found
+    // Leave time for the slower uphill steps on steep rock formations.
+    for (let frame = 0; frame < 5 * 60 && !found; frame++) {
+      player.update(1 / 60, ride)
+      found = w.collect(player)
+    }
+    assert.equal(found?.id, id)
     assert.equal(w.balance(30), 30)
     assert.ok(w.equip(id))
     w = new Wardrobe(w.serialize())
     assert.equal(w.collect(player), undefined)
     assert.ok(w.has(id))
   }
-  assert.equal(high, 2)
+  assert.equal(high, 3)
   assert.deepEqual(
     slots.map((slot) => w.options(slot).length),
-    [3, 3, 1],
+    [6, 3, 1],
   )
+})
+
+test('treasure models load only near a find and leave the scene after departure or pickup', () => {
+  const player = new Player()
+  const scene = new Scene()
+  const wardrobe = new Wardrobe()
+  const show = makeTreasures(scene, wardrobe)
+  show(player.focus, 0)
+  assert.equal(scene.children.length, 0)
+  for (const site of treasures) {
+    show(site, 1)
+    assert.equal(scene.children.length, 1)
+    show(player.focus, 2)
+    assert.equal(scene.children.length, 0)
+    show(site, 3)
+    player.relocate({ x: site.x, z: site.z }, 0)
+    assert.equal(wardrobe.collect(player)?.id, site.id)
+    show(site, 4)
+    assert.equal(scene.children.length, 0)
+    player.relocate({ x: 0, z: 0 }, 0)
+  }
+})
+
+test('Nia uses one distant mesh and only her body and blinking eyes in conversation', () => {
+  const merchant = new Merchant()
+  const traveller = new Traveller()
+  function workload(gap: number) {
+    traveller.update(merchant, 1, gap)
+    let meshes = 0,
+      triangles = 0
+    traveller.root.traverseVisible((part) => {
+      if (!(part instanceof Mesh)) return
+      meshes++
+      triangles += (part.geometry.index?.count ?? part.geometry.getAttribute('position').count) / 3
+    })
+    return { meshes, triangles }
+  }
+  const far = workload(70)
+  assert.equal(far.meshes, 1)
+  assert.ok(far.triangles < 500)
+  assert.equal(workload(4).meshes, 2)
+  assert.deepEqual(workload(60), far)
 })
 
 test('Nia starts beyond the baobab, follows both dry trails, pauses to talk and leaves again', () => {
@@ -170,7 +227,7 @@ test('changing every outfit retains the animated joints and never piles up meshe
   const count = meshCount()
   const mounts = catalogue.skin.map(({ id }) => new Cheetah(id))
   for (const [i, { id }] of catalogue.hat.entries()) {
-    rider.wear({ hat: id, outfit: catalogue.outfit[i]!.id })
+    rider.wear({ hat: id, outfit: catalogue.outfit[i % catalogue.outfit.length]!.id })
     rider.update(player, mounts[i % 3]!.update(player, i), i)
     assert.equal(meshCount(), count)
     assert.equal(rider.root.getObjectByName('rider head'), head)

@@ -5,7 +5,7 @@ import { Cavern } from './render/cavern.ts'
 import { DayClock } from './game/clock.ts'
 import { distance, type Point } from './game/math.ts'
 import { Merchant } from './game/merchant.ts'
-import { Player } from './game/player.ts'
+import { Player, type Actor } from './game/player.ts'
 import { ground } from './game/terrain.ts'
 import { Weather } from './game/weather.ts'
 import { Wildlife } from './game/wildlife.ts'
@@ -17,6 +17,7 @@ import { ChaseCamera } from './render/camera.ts'
 import { range, setViewDistance } from './render/fade.ts'
 import { Film } from './render/film.ts'
 import { FrameRate } from './render/frameRate.ts'
+import { balanced, shadowSize } from './render/graphics.ts'
 import { Land } from './render/land.ts'
 import { rescueHeart } from './render/rescueHeart.ts'
 import { Sky } from './render/sky.ts'
@@ -37,7 +38,8 @@ export async function start(loading: typeof loadingScreen) {
   const film = new Film(canvas)
   const rate = new FrameRate()
   const scene = new T.Scene()
-  const view = new ChaseCamera(matchMedia('(pointer: coarse)').matches ? 'locked' : 'orbit')
+  const touch = matchMedia('(pointer: coarse)').matches
+  const view = new ChaseCamera(touch ? 'locked' : 'orbit')
   const player = new Player()
   const clock = new DayClock()
   const weather = new Weather()
@@ -55,6 +57,7 @@ export async function start(loading: typeof loadingScreen) {
   const rescues = new RescueCounter(canvas)
   const { wardrobe } = rescues
   const merchant = new Merchant()
+  const nearMerchant: Actor[] = [merchant]
   const traveller = new Traveller()
   scene.add(traveller.root)
   const showTreasures = makeTreasures(scene, wardrobe)
@@ -72,14 +75,19 @@ export async function start(loading: typeof loadingScreen) {
   let dirty = true
   let width = 0,
     height = 0
+  let graphics = balanced
+  function applyScale() {
+    sky.setShadows(shadowSize(graphics, rate.scale, touch))
+    if (width && height) film.resize(width, height, rate.scale)
+  }
   graphicsControls((settings) => {
+    graphics = settings
     rate.setAdaptive(settings.adaptive)
     setViewDistance(settings.viewDistance)
     film.setGraphics(settings)
-    sky.setShadows(settings.shadows)
     land.grassDensity = settings.grass / 100
     water.reflections = settings.reflections
-    if (width && height) film.resize(width, height, rate.scale)
+    applyScale()
     dirty = true
   })
   land.update(player.focus.x, player.focus.z, 0, weather)
@@ -109,16 +117,16 @@ export async function start(loading: typeof loadingScreen) {
       const insideTent = player.inTent
       const fps = rate.record(now)
       if (fps !== undefined) controls.showFrameRate(fps)
-      if (previousScale !== rate.scale) film.resize(width, height, rate.scale)
+      if (previousScale !== rate.scale) applyScale()
       // Short simulation steps keep jumps and collisions independent of rendering speed.
       for (let remaining = dt; remaining > 1e-8; remaining -= 1 / 60) {
         const step = Math.min(remaining, 1 / 60)
         clock.update(step)
         const room = player.dungeon
-        const neighbours =
-          room?.animals ??
-          (distance(player.focus, merchant) < 10 ? [...wildlife.animals, merchant] : wildlife.animals)
-        player.update(step, controls.input(), neighbours)
+        const nearby = !room && distance(player.focus, merchant) < 10
+        if (nearby) for (const animal of wildlife.animals) nearMerchant.push(animal)
+        player.update(step, controls.input(), room?.animals ?? (nearby ? nearMerchant : wildlife.animals))
+        if (nearby) nearMerchant.length = 1
         merchant.update(step, player)
         const found = wardrobe.collect(player)
         if (found) controls.fitting.found(found)
@@ -184,9 +192,10 @@ export async function start(loading: typeof loadingScreen) {
         cavern.update(room, player, elapsed, sky.day * (1 - 0.6 * weather.rain), camera, target)
         film.render(cavern.scene, camera, undefined, elapsed, 0, lens.active)
       } else {
-        traveller.root.visible = distance(focus, merchant) < range.wildlife.y
-        if (traveller.root.visible) traveller.update(merchant, elapsed)
-        showTreasures(focus, reducedMotion.matches ? 0 : elapsed)
+        const gap = distance(focus, merchant)
+        traveller.root.visible = gap < range.wildlife.y
+        if (traveller.root.visible) traveller.update(merchant, elapsed, gap / camera.zoom)
+        showTreasures(focus, reducedMotion.matches ? 0 : elapsed, camera.zoom)
         fauna.update(wildlife.animals, focus, elapsed)
         fieldHeart(wildlife, fauna, camera, target, lens.active || patient ? undefined : wildlife.patient)
         takeoff = land.update(focus.x, focus.z, elapsed, weather, player, sky.day, camera.zoom)

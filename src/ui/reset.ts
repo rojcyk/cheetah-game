@@ -22,7 +22,7 @@ export async function clearGame(
   for (const key of keys) storage.removeItem(key)
 }
 
-export function resetControls(rescues: RescueCounter, photos: Photography) {
+export function debugControls(rescues: RescueCounter, photos: Photography) {
   const dialog = document.querySelector<HTMLDialogElement>('#reset-confirm')!
   const hearts = document.querySelector<HTMLButtonElement>('#reset-hearts')!
   const cancel = document.querySelector<HTMLButtonElement>('#cancel-reset')!
@@ -46,6 +46,10 @@ export function resetControls(rescues: RescueCounter, photos: Photography) {
       : 'Your wardrobe, companion and rescue record will stay the same.'
     confirm.textContent = all ? 'Erase & restart' : 'Reset hearts'
     dialog.showModal()
+  }
+  document.getElementById('add-hearts')!.onclick = () => {
+    rescues.addHearts()
+    refresh()
   }
   hearts.onclick = () => ask(false)
   document.getElementById('reset-game')!.onclick = () => ask(true)

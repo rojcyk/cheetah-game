@@ -30,6 +30,12 @@ export const presets = {
 
 export const minimumScale = 0.7
 
+// Screen resolution does not affect the separate sun shadow pass.
+// On touch devices give that buffer a smaller budget under sustained load.
+export function shadowSize(graphics: Graphics, scale: number, touch: boolean) {
+  return touch && graphics.adaptive && scale < 1 ? Math.min(graphics.shadows, 1024) : graphics.shadows
+}
+
 export function renderRatio(w: number, h: number, dpr: number, scale: number, graphics: Graphics) {
   const pixels = w * h
   const full = Math.min(dpr, 1.6, Math.sqrt(2350000 / pixels))

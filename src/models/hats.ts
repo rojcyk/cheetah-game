@@ -1,7 +1,7 @@
 import { TAU } from '../game/math.ts'
 import type { Look } from '../game/wardrobe.ts'
 import { shade, type Vec } from './forms.ts'
-import { Sculpt, sides } from './sculpt.ts'
+import { ear, Sculpt, sides } from './sculpt.ts'
 
 function rancher(f: Sculpt) {
   // Gently curled felt, bound at the edge with a lighter strip of leather.
@@ -66,7 +66,18 @@ const fabric = {
   crown: [0x6a244d, 0xeb8b29, gold],
   bloom: [0x438052, 0x184748, 0xa9d543],
   lynx: [0xff9234, 0x6d3031, 0xffce70],
+  stargazer: [0x25397d, 0x3877bc, gold],
+  gazelle: [0xd48c43, 0x452633, cream],
+  lily: [0x279780, 0x115e62, 0xb4e776],
 } as const
+const brims: Partial<Record<Look['hat'], number>> = {
+  straw: 0.457,
+  safari: 0.328,
+  plume: 0.38,
+  velvet: 0.34,
+  stargazer: 0.407,
+  lily: 0.382,
+}
 
 function flower(f: Sculpt, x: number, y: number, z: number, angle: number, tint: number) {
   const pos = (u: number, v: number, d: number): Vec => [
@@ -90,7 +101,7 @@ export function hat(id: Look['hat']) {
   const [base, band, edge] = fabric[id]
   const beret = id === 'beret',
     tall = id === 'velvet'
-  const brim = id === 'straw' ? 0.457 : id === 'safari' ? 0.328 : id === 'plume' ? 0.38 : tall ? 0.34 : 0
+  const brim = brims[id] ?? 0
   if (brim) {
     // Radial fluting on the straw, swept sides on the kingfisher.
     function at(a: number, r: number, drop = 0): Vec {
@@ -142,6 +153,69 @@ export function hat(id: Look['hat']) {
     true,
   )
   switch (id) {
+    case 'stargazer': {
+      // Fold the pointed cap over to one side and hang a star from its tip.
+      f.sweep(
+        [
+          [0, 0.255, 0.01, 0.251, base],
+          [0, 0.338, 0.01, 0.209, base],
+          [-0.037, 0.414, 0.015, 0.14, 0x354da4],
+          [-0.133, 0.477, 0.022, 0.08, base],
+          [-0.243, 0.487, 0.015, 0.041, 0x435db3],
+          [-0.331, 0.44, 0.005, 0.009, base],
+        ],
+        20,
+      )
+      f.rod([-0.33, 0.44, 0.005], [-0.33, 0.365, 0.005], 0.006, 0.006, gold)
+      const rim = Array.from({ length: 10 }, (_, i): Vec => {
+        const a = (i * TAU) / 10
+        const r = i % 2 ? 0.031 : 0.069
+        return [-0.33 + r * Math.sin(a), 0.348 + r * Math.cos(a), 0.005]
+      })
+      for (const s of sides) f.fan([-0.33, 0.348, 0.005 + s * 0.023], rim, cream, gold)
+      for (let i = 0; i < 12; i++) {
+        const a = (i * TAU) / 12
+        f.oval([0.264 * Math.sin(a), 0.229, 0.01 - 0.261 * Math.cos(a)], [0.018, 0.027, 0.018], cream, 0)
+      }
+      break
+    }
+    case 'gazelle':
+      for (const s of sides) {
+        ear(f, s, [0.176, 0.277, 0.012], [0.21, 0.099, 0.05], 0.074, base, 0xffb79a, false, cream)
+        f.sweep(
+          [
+            [s * 0.117, 0.319, -0.035, 0.059, band],
+            [s * 0.142, 0.389, -0.008, 0.047, band],
+            [s * 0.159, 0.413, 0.008, 0.047, gold],
+            [s * 0.17, 0.431, 0.021, 0.039, band],
+            [s * 0.184, 0.483, 0.05, 0.031, band],
+            [s * 0.173, 0.532, 0.05, 0.021, 0x753a32],
+            [s * 0.142, 0.573, 0.027, 0.004, band],
+          ],
+          10,
+        )
+        f.oval([0, 0.244, s * 0.245 + 0.01], [0.052, 0.082, 0.02], cream, 0)
+        f.oval([0, 0.23, s * 0.263 + 0.01], [0.027, 0.04, 0.012], 0x12bda0, 0)
+      }
+      break
+    case 'lily':
+      // Two offset rings of petals open around the yellow centre.
+      for (const layer of [0, 1]) {
+        const r = layer ? 0.11 : 0.191
+        const petals = layer ? 8 : 10
+        for (let i = 0; i < petals; i++) {
+          const a = ((i + layer * 0.5) * TAU) / petals
+          f.oval(
+            [r * Math.sin(a), layer ? 0.399 : 0.325, 0.01 - r * Math.cos(a)],
+            [0.083, 0.047, layer ? 0.118 : 0.158],
+            layer ? 0xffc7d9 : i % 2 ? 0xff80aa : 0xec498a,
+            1,
+            [0, -a, 0],
+          )
+        }
+      }
+      f.oval([0, 0.442, 0.01], [0.094, 0.065, 0.094], gold)
+      break
     case 'cap':
       f.oval([0, 0.148, -0.222], [0.227, 0.019, 0.177], band, 2, [0.13, 0, 0])
       f.oval([0, 0.155, -0.22], [0.223, 0.022, 0.17], base, 2, [0.13, 0, 0])

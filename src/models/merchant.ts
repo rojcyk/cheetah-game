@@ -1,10 +1,10 @@
-import { Group } from 'three'
+import { Group, type SkinnedMesh } from 'three'
 import { hips } from '../game/footsteps.ts'
 import { clamp, smooth, TAU } from '../game/math.ts'
 import type { Merchant } from '../game/merchant.ts'
 import { ground } from '../game/terrain.ts'
 import { joint } from './forms.ts'
-import { dress, limb } from './riderBody.ts'
+import { bindClothing, dress, limb } from './riderBody.ts'
 import { cheeks, eyes } from './riderHead.ts'
 import { Sculpt, sides } from './sculpt.ts'
 
@@ -50,8 +50,7 @@ export function merchantHead(parent: Group) {
   f.oval([0, 0.135, -0.243], [0.056, 0.067, 0.028], gold)
   f.oval([0, 0.134, -0.259], [0.039, 0.051, 0.022], jade)
   f.oval([0.01, 0.15, -0.28], [0.009, 0.013, 0.006], 0xe9fff4, 0)
-  f.build(head)
-  return { head, eyes: eyes(head) }
+  return { head, mesh: f.build(head), eyes: eyes(head) }
 }
 
 function backpack(parent: Group) {
@@ -79,23 +78,62 @@ function backpack(parent: Group) {
       f.rod([s * 0.291, y, z], [s * 0.297, y, z], 0.036, 0.036, indigo, 12)
     }
   }
-  f.build(parent)
+  return f.build(parent)
+}
+
+// Keep the wrap, the pack and a moving silhouette even when Nia is only
+// a few pixels high. This version follows the same joints as the full rig.
+function distantTraveller(upper: Group, limbs: ReturnType<typeof limb>[]) {
+  const f = new Sculpt()
+  f.oval([0, 0.63, 0], [0.24, 0.24, 0.23], 0x995435, 0)
+  f.oval([0, 0.72, 0.105], [0.25, 0.23, 0.21], hair, 0)
+  f.oval([0, 0.94, 0.1], [0.21, 0.16, 0.2], hair, 0)
+  f.rod([0, 0.717, 0], [0, 0.837, 0.02], 0.253, 0.236, 0xff9a27, 8)
+  f.rod([0, -0.07, 0], [0, 0.39, 0], 0.16, 0.172, 0x0a8c94, 8)
+  f.rod([0, 0.067, 0], [0, 0.11, 0], 0.17, 0.17, gold, 8)
+  f.oval([0, 0.248, 0.197], [0.25, 0.31, 0.17], 0x893423, 0)
+  for (const y of [0.45, 0.56])
+    f.rod([-0.29, y, 0.214], [0.29, y, 0.214], 0.078, 0.078, y === 0.45 ? indigo : jade)
+  const pieces = [f.build(upper)]
+  for (const { hip, knee, shoulder } of limbs) {
+    const arm = new Sculpt(),
+      leg = new Sculpt(),
+      boot = new Sculpt()
+    arm.rod([0, 0, 0], [0, -0.23, 0], 0.075, 0.051, 0x0a8c94)
+    arm.rod([0, -0.23, 0], [0, -0.41, -0.075], 0.05, 0.044, 0x995435)
+    leg.rod([0, 0, 0], [0, -0.29, 0], 0.081, 0.058, indigo)
+    boot.rod([0, 0, 0], [0, -0.29, -0.018], 0.063, 0.058, 0x402b50)
+    pieces.push(arm.build(shoulder), leg.build(hip), boot.build(knee))
+  }
+  return pieces
 }
 
 export class Traveller {
   readonly root = new Group()
   private body = joint(this.root)
   private upper = joint(this.body)
-  private face = merchantHead(this.upper)
+  private face: Pick<ReturnType<typeof merchantHead>, 'head' | 'eyes'>
   private limbs = sides.map((s) => limb(this.body, this.upper, s))
+  private near: SkinnedMesh
+  private far: SkinnedMesh
   private greeting = 0
 
   constructor() {
-    dress(this.upper, this.limbs, 'merchant')
-    backpack(this.upper)
+    const { mesh, ...face } = merchantHead(this.upper)
+    this.face = face
+    this.near = bindClothing(this.root, [
+      ...dress(this.upper, this.limbs, 'merchant'),
+      backpack(this.upper),
+      mesh,
+    ])
+    this.far = bindClothing(this.root, distantTraveller(this.upper, this.limbs))
+    this.far.castShadow = false
   }
 
-  update(merchant: Merchant, t: number) {
+  update(merchant: Merchant, t: number, viewDistance = 0) {
+    const detailed = viewDistance < 23
+    this.near.visible = this.face.eyes.visible = detailed
+    this.far.visible = !detailed
     const { x, z, yaw, stride, waiting } = merchant
     const base = ground(x, z)
     this.root.position.set(x, base, z)
@@ -107,14 +145,15 @@ export class Traveller {
     for (const { side, step, hip } of this.limbs) {
       step.sample(stride, side, moving, 0)
       const dx = hip.position.x
-      step.height += clamp(
-        ground(
-          x + dx * Math.cos(yaw) + step.z * Math.sin(yaw),
-          z - dx * Math.sin(yaw) + step.z * Math.cos(yaw),
-        ) - base,
-        -0.08,
-        0.08,
-      )
+      if (detailed)
+        step.height += clamp(
+          ground(
+            x + dx * Math.cos(yaw) + step.z * Math.sin(yaw),
+            z - dx * Math.sin(yaw) + step.z * Math.cos(yaw),
+          ) - base,
+          -0.08,
+          0.08,
+        )
       height = Math.min(height, step.reach)
     }
     const swing = Math.sin(stride + 0.14) * moving
