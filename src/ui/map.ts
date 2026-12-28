@@ -23,12 +23,30 @@ const chartScale = 180 / radius
 const chartResolution = 3
 
 // Keep the same scale on both axes. Extend the long edge to reveal more
-// terrain, capped at two diameters so the 64-tile cache fits a whole view.
+// terrain, capped at two diameters so the cache fits a whole view.
 export function chartFrame(width: number, height: number) {
   const side = Math.max(Math.min(width, height), Math.max(width, height) / 2)
   const x = Math.round((180 * width) / side)
   const z = Math.round((180 * height) / side)
   return { x, z }
+}
+
+// A half-tile margin lets us prepare the next strip before it comes into
+// view. Even the widest chart fits in 11 × 7 tiles including that margin.
+export const tileLimit = 80
+type Tile = { ix: number; iz: number; key: string; gap: number }
+export function mapTiles(center: Point, span: Point, large: boolean) {
+  const margin = large ? REGION / 2 : 0
+  const tiles: Tile[] = []
+  for (let ix = cell(center.x - span.x - margin); ix <= cell(center.x + span.x + margin); ix++) {
+    const dx = Math.abs(ix * REGION - center.x) - span.x
+    for (let iz = cell(center.z - span.z - margin); iz <= cell(center.z + span.z + margin); iz++) {
+      const dz = Math.abs(iz * REGION - center.z) - span.z
+      const key = (large ? 'paper:' : 'radar:') + cellKey(ix, iz)
+      tiles.push({ ix, iz, key, gap: Math.max(dx, dz) - REGION / 2 })
+    }
+  }
+  return tiles
 }
 
 // Fit all branches, including the stretch of tunnel past the exit.
@@ -101,23 +119,37 @@ function paper(ix: number, iz: number, map: HTMLCanvasElement, image: ImageData,
   const rand = randomSeed(seedAt(ix, iz, 918))
   const px = s / REGION
   const palette = large ? paperPalette : radarPalette
-  for (let i = 0; i < s * s; i++) {
-    const x = area.x + ((i % s) + 0.5 - s / 2) / px,
-      z = area.z + (Math.floor(i / s) + 0.5 - s / 2) / px
-    const d = lakeDistance(x, z)
-    const v =
-      Math.sin(x * 0.31) * Math.sin(z * 0.29) +
-      0.5 * Math.sin(0.53 * x + z * 0.44) +
-      Math.sin(0.19 * x - 0.14 * z)
-    // Fine horizontal ripples and a lighter wash on the printed chart.
-    const ripple = large && d < 0.9 && Math.sin(z * 2.6 + v * 0.3) > 0.85
-    const tint = rand() * 17 - 9 + v * (large ? 2 : 5) + (ripple ? 30 : 0)
-    const [r, g, b] = palette[d < 0.97 ? 0 : d < 1.014 ? 1 : d < 1.071 ? 2 : d < 1.23 ? 3 : 4]
-    const wet = d > 1.23 ? moisture(x, z) : 0
-    image.data[4 * i] = r + tint - wet * 18
-    image.data[4 * i + 1] = g + tint + 4 * wet
-    image.data[4 * i + 2] = b + tint
-    image.data[4 * i + 3] = 255
+  // The wash changes slowly. Sample it once per metre, keeping the grain
+  // and lake contours at the full printed resolution.
+  const data = image.data
+  for (let row = 0; row < REGION; row++) {
+    const z = area.z + row + 0.5 - REGION / 2
+    for (let col = 0; col < REGION; col++) {
+      const x = area.x + col + 0.5 - REGION / 2
+      const d = lakeDistance(x, z)
+      const v =
+        Math.sin(x * 0.31) * Math.sin(z * 0.29) +
+        0.5 * Math.sin(0.53 * x + z * 0.44) +
+        Math.sin(0.19 * x - 0.14 * z)
+      const wash = v * (large ? 2 : 5) - 9
+      const wet = moisture(x, z)
+      for (let j = 0; j < px; j++) {
+        const pz = z + (j + 0.5) / px - 0.5
+        const ripple = large && d < 1.1 && Math.sin(pz * 2.6 + v * 0.3) > 0.85
+        let i = ((row * px + j) * s + col * px) * 4
+        for (let k = 0; k < px; k++) {
+          const depth = d < 1.5 ? lakeDistance(x + (k + 0.5) / px - 0.5, pz) : d
+          const tint = rand() * 17 + wash + (ripple && depth < 0.9 ? 30 : 0)
+          const moistureTint = depth > 1.23 ? wet : 0
+          const color =
+            palette[depth < 0.97 ? 0 : depth < 1.014 ? 1 : depth < 1.071 ? 2 : depth < 1.23 ? 3 : 4]
+          data[i++] = color[0] + tint - moistureTint * 18
+          data[i++] = color[1] + tint + 4 * moistureTint
+          data[i++] = color[2] + tint
+          data[i++] = 255
+        }
+      }
+    }
   }
   ctx.putImageData(image, 0, 0)
   ctx.translate(s / 2, s / 2)
@@ -501,8 +533,10 @@ function cavernPlan(
 
 export class Atlas {
   private tiles = new Map<string, HTMLCanvasElement>()
+  private pending: Tile[] = []
   private pixels = new ImageData(tileSize, tileSize)
   private center?: Point
+  private chartDirty = true
   private wet = false
   private radar = document.querySelector<HTMLCanvasElement>('#radar')!
   private chart = document.querySelector<HTMLCanvasElement>('#chart')!
@@ -520,29 +554,31 @@ export class Atlas {
     this.caves = caves
     this.compass.width = 680
     this.compass.height = 116
-    document.getElementById('recenter')!.onclick = () => {
-      this.center = undefined
-      this.wet = false
-    }
-    let drag: { id: number; x: number; y: number; origin: Point; moved: boolean } | undefined
+    document.getElementById('recenter')!.onclick = () => this.recenter()
+    new ResizeObserver(() => {
+      this.chartDirty = true
+    }).observe(this.chart)
+    let drag: { id: number; x: number; y: number; origin: Point; units: Point; moved: boolean } | undefined
     this.chart.onpointerdown = (e) => {
       if (this.indoor || !this.center || drag || e.button !== 0) return
       this.chart.setPointerCapture(e.pointerId)
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, origin: this.center, moved: false }
+      const rect = this.chart.getBoundingClientRect()
+      const span = this.chartSpan()
+      const units = { x: (2 * span.x) / rect.width, z: (2 * span.z) / rect.height }
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, origin: this.center, units, moved: false }
     }
     this.chart.onpointermove = (e) => {
       if (drag?.id !== e.pointerId) return
       const dx = e.clientX - drag.x,
         dy = e.clientY - drag.y
       if (!drag.moved && Math.hypot(dx, dy) < 5) return
-      const rect = this.chart.getBoundingClientRect()
-      const span = this.chartSpan()
       this.center = {
-        x: drag.origin.x - (dx * 2 * span.x) / rect.width,
-        z: drag.origin.z - (dy * 2 * span.z) / rect.height,
+        x: drag.origin.x - dx * drag.units.x,
+        z: drag.origin.z - dy * drag.units.z,
       }
       drag.moved = true
       this.wet = false
+      this.chartDirty = true
     }
     this.chart.onlostpointercapture = () => {
       drag = undefined
@@ -568,7 +604,15 @@ export class Atlas {
       } else if (site && caveDistance < 9) Object.assign(p, site.mouth)
       this.wet = !this.goal && lakeDistance(p.x, p.z) < 1
       this.goal = this.goal || this.wet ? undefined : { ...p, patient: !camp && !!patient, camp: !!camp }
+      this.chartDirty = true
     }
+  }
+
+  recenter() {
+    this.center = undefined
+    this.pending.length = 0
+    this.wet = false
+    this.chartDirty = true
   }
 
   private chartSpan() {
@@ -576,31 +620,59 @@ export class Atlas {
     return { x: this.chart.width / units, z: this.chart.height / units }
   }
 
-  private paint(ctx: CanvasRenderingContext2D, center: Point, large: boolean, scale: number, span: Point) {
-    for (let ix = cell(center.x - span.x); ix <= cell(center.x + span.x); ix++) {
-      for (let iz = cell(center.z - span.z); iz <= cell(center.z + span.z); iz++) {
-        const key = (large ? 'paper:' : 'radar:') + cellKey(ix, iz)
-        let tile = this.tiles.get(key)
-        if (!tile) {
-          // Repaint the oldest canvas in place once the atlas is full.
-          if (this.tiles.size >= 64) {
-            const oldest = this.tiles.keys().next().value!
-            tile = this.tiles.get(oldest)!
-            this.tiles.delete(oldest)
-          } else {
-            tile = document.createElement('canvas')
-            tile.width = tile.height = tileSize
-          }
-          paper(ix, iz, tile, this.pixels, large)
-          this.tiles.set(key, tile)
-        }
-        const size = REGION * scale
-        // A fraction of overlap keeps rotated edges opaque on the radar.
-        ctx.drawImage(tile, (ix - 0.5) * size - 0.4, (iz - 0.5) * size - 0.4, size + 0.8, size + 0.8)
-      }
+  private makeTile({ ix, iz, key }: Tile, large: boolean) {
+    let tile: HTMLCanvasElement
+    if (this.tiles.size >= tileLimit) {
+      const oldest = this.tiles.keys().next().value!
+      tile = this.tiles.get(oldest)!
+      this.tiles.delete(oldest)
+    } else {
+      tile = document.createElement('canvas')
+      tile.width = tile.height = tileSize
     }
+    paper(ix, iz, tile, this.pixels, large)
+    this.tiles.set(key, tile)
+    return tile
   }
+
+  private prepareTiles(deadline: number) {
+    while (this.pending.length && performance.now() < deadline) this.makeTile(this.pending.pop()!, true)
+  }
+
+  private paint(ctx: CanvasRenderingContext2D, center: Point, large: boolean, scale: number, span: Point) {
+    const size = REGION * scale
+    this.pending.length = 0
+    const view = mapTiles(center, span, large)
+    // Protect the whole window before recycling any canvas, even on a big jump.
+    for (const { key } of view) {
+      const tile = this.tiles.get(key)
+      if (!tile) continue
+      this.tiles.delete(key)
+      this.tiles.set(key, tile)
+    }
+    for (const entry of view) {
+      const { ix, iz, key, gap } = entry
+      const cached = this.tiles.get(key)
+      if (gap > 0) {
+        if (!cached) this.pending.push(entry)
+        continue
+      }
+      const tile = cached ?? this.makeTile(entry, large)
+      // A fraction of overlap keeps rotated edges opaque on the radar.
+      ctx.drawImage(tile, (ix - 0.5) * size - 0.4, (iz - 0.5) * size - 0.4, size + 0.8, size + 0.8)
+    }
+    // Pop the nearest missing tiles first, even if the drag reverses.
+    this.pending.sort((a, b) => b.gap - a.gap)
+  }
+
   update(player: Player, yaw: number, large: boolean, wildlife: Wildlife) {
+    // The world is paused while the map is open. Spend at most a few
+    // milliseconds starting nearby tiles, always after visible work.
+    const deadline = large ? performance.now() + 3 : 0
+    if (large && !this.chartDirty) {
+      this.prepareTiles(deadline)
+      return
+    }
     const focus = player.focus
     const room = player.dungeon
     if (this.camp !== player.camp) {
@@ -624,8 +696,6 @@ export class Atlas {
     )
       this.goal = undefined
     if (!large) {
-      this.center = undefined
-      this.wet = false
       if (this.hud.hidden) return
       if (!this.compass.hidden) this.drawCompass(focus, yaw)
       if (this.mini.hidden) return
@@ -634,6 +704,7 @@ export class Atlas {
     if (large) {
       const { width, height } = this.chart.getBoundingClientRect()
       if (!width || !height) return
+      this.chartDirty = false
       frame = chartFrame(width, height)
       const w = 2 * frame.x * chartResolution
       const h = 2 * frame.z * chartResolution
@@ -771,14 +842,13 @@ export class Atlas {
         ? room.freed
           ? 'Animal freed · Return to the entrance'
           : 'Reach the gate to free the ' + room.animals[0]!.herd.species
-        : this.goal
-          ? Math.round(distance(focus, this.goal)) + ' m away · Select again to clear'
-          : this.wet
-            ? 'Choose a spot on dry land'
-            : ''
+        : this.wet
+          ? 'Choose a spot on dry land'
+          : ''
       if (this.hint.textContent !== hint) this.hint.textContent = hint
     }
     ctx.restore()
+    if (large) this.prepareTiles(deadline)
   }
 
   private drawCompass(focus: Point, yaw: number) {

@@ -91,8 +91,7 @@ export async function start(loading: typeof loadingScreen) {
   new ResizeObserver(resize).observe(canvas)
 
   let last = performance.now(),
-    elapsed = 0,
-    nextDraw = 0
+    elapsed = 0
   function frame(now: number) {
     const dt = Math.max(0, Math.min(0.1, (now - last) / 1000))
     last = now
@@ -186,10 +185,7 @@ export async function start(loading: typeof loadingScreen) {
         })
       dirty = false
     }
-    if (now > nextDraw) {
-      controls.draw(player, clock, view.yaw, wildlife)
-      nextDraw = now + 50
-    }
+    controls.draw(now, player, clock, view.yaw, wildlife)
     requestAnimationFrame(frame)
   }
   frame(last)

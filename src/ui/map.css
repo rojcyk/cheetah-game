@@ -101,29 +101,35 @@
   .map-page {
     font-size: 14px;
   }
+}
+@media (max-width: 860px), (max-height: 530px) {
   .map-footer {
     display: flex;
     justify-content: center;
-    gap: 10px 24px;
+    gap: 12px;
   }
   .map-footer .woodcut {
-    opacity: 0.28;
+    display: none;
+  }
+  #recenter {
+    margin-left: auto;
+    flex-shrink: 0;
   }
 }
 @media (max-width: 540px) and (height > 530px) {
-  .map-footer {
-    flex-direction: column;
-    gap: 4px;
-    padding-block: 4px 8px;
-  }
-  .map-caption {
-    height: 3em;
-  }
   .map-footer .book-doodle {
     height: 3em;
   }
   #waypoint {
     font-size: clamp(12px, 3.6vw, 14px);
+  }
+}
+@media (max-width: 380px) {
+  .map-footer {
+    gap: 8px;
+  }
+  #recenter {
+    padding-inline: 0.8em;
   }
 }
 @media (max-height: 530px) {
@@ -133,8 +139,7 @@
   .map-page {
     font-size: 12px;
   }
-  .map-page .book-imprint,
-  .map-footer .woodcut {
+  .map-page .book-imprint {
     display: none;
   }
   .map-page .book-title {
@@ -145,10 +150,8 @@
     margin: 0.36em 0;
   }
   .map-footer {
-    display: flex;
-    justify-content: space-evenly;
     min-height: 46px;
-    padding: 6px 0;
+    padding: 2px 0;
   }
   .map-footer .book-doodle {
     height: 34px;
@@ -156,6 +159,5 @@
   #recenter {
     min-height: 34px;
     font-size: 12px;
-    flex-shrink: 0;
   }
 }

@@ -84,6 +84,7 @@ export class Controls {
   private sprint = false
   private lastForwardTap = -Infinity
   private panel: Panel = null
+  private nextHudDraw = 0
   private readonly fps = element('fps')
   private stick = { x: 0, y: 0 }
   get paused() {
@@ -287,6 +288,7 @@ export class Controls {
     this.pauseAudio(this.paused)
     element('overlay').hidden = !panel
     element('map').hidden = panel !== 'map'
+    if (panel === 'map') this.atlas.recenter()
     element('pause').hidden = panel !== 'pause'
     if (panel === 'journal') this.photos.showJournal()
     if (panel === 'pause') element('settings-body').scrollTop = 0
@@ -333,12 +335,14 @@ export class Controls {
     }
   }
 
-  draw(player: Player, clock: DayClock, yaw: number, wildlife: Wildlife) {
-    if (this.panel === 'pause' || this.panel === 'journal') return
+  draw(now: number, player: Player, clock: DayClock, yaw: number, wildlife: Wildlife) {
+    // Let the chart follow the pointer every frame. Only the in-game HUD is throttled.
     if (this.panel === 'map') {
       this.atlas.update(player, yaw, true, wildlife)
       return
     }
+    if (this.paused || now <= this.nextHudDraw) return
+    this.nextHudDraw = now + 50
     element('hud').classList.toggle('in-tent', player.inTent)
     if (this.photos.lens.active) return
     this.atlas.update(player, yaw, false, wildlife)
@@ -367,7 +371,6 @@ export class Controls {
     }
     if (element('clock').textContent !== clock.time) {
       element('clock').textContent = clock.time
-      element('period').textContent = clock.period
       element('moon').toggleAttribute('hidden', clock.daylight)
       element('sun').toggleAttribute('hidden', !clock.daylight)
     }

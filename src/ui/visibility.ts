@@ -4,7 +4,6 @@ const sections = [
   ['Compass', 'compass'],
   ['Controls', 'action-dock', 'touch'],
   ['Top buttons', 'actions'],
-  ['Logo', 'logo'],
   ['Time & weather', 'status'],
   ['Rescues', 'rescues'],
   ['FPS', 'fps'],

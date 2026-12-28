@@ -185,14 +185,8 @@
 }
 #visibility {
   display: grid;
-  grid-template-columns: 1.12fr 1fr;
+  grid-template-columns: 1fr 1.12fr;
   column-gap: 6%;
-}
-@container settings (min-width: 544px) {
-  #visibility {
-    grid-template-columns: 1.14fr 1fr 0.96fr;
-    column-gap: 4.5%;
-  }
 }
 .switch-row,
 .setting-row {
@@ -513,7 +507,6 @@
     grid-area: 1 / 2 / span 3 / 3;
   }
   #visibility {
-    grid-template-columns: 1.12fr 1fr;
     column-gap: 4%;
   }
   #graphics,
