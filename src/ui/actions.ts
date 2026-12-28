@@ -51,7 +51,7 @@ class Action {
   show(icon: Icon, label: string) {
     const button = this.button
     if (button.dataset.icon !== icon) {
-      this.art.setAttribute('href', './actions.svg#i-' + icon)
+      this.art.setAttribute('href', '#i-' + icon)
       button.dataset.icon = icon
     }
     if (button.ariaLabel !== label) {

@@ -12,28 +12,26 @@
   gap: clamp(16px, 1.65vw, 26px);
 }
 
-.action,
-#stick-knob,
-#stick::before {
-  background: linear-gradient(160deg, #fffed5, #ffe795 29%, #ef9740 55%, #ffd777 85%);
-}
-.action,
-#stick,
-#stick-knob {
-  aspect-ratio: 1;
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 1.5px #713921,
-    0 3px 0 1px #884021,
-    0 4px 0 2px #492529,
-    0 7px 11px #230c166b,
-    inset 0 1px 1px #ffffde;
+#action-icons {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
 }
 .action {
   --face: radial-gradient(circle at 44% 15%, #3b989b, #104451 82%);
   position: relative;
   isolation: isolate;
   width: clamp(64px, 6.3vw, 90px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: linear-gradient(160deg, #fffed5, #ffe795 29%, #ef9740 55%, #ffd777 85%);
+  box-shadow:
+    0 0 0 1.5px #713921,
+    0 3px 0 1px #884021,
+    0 4px 0 2px #492529,
+    0 7px 11px #230c166b,
+    inset 0 1px 1px #ffffde;
   text-shadow: none;
   touch-action: manipulation;
   transition:
@@ -282,47 +280,28 @@
     bottom: calc(var(--bottom) + 30px);
     left: calc(var(--left) + 30px);
     width: 108px;
+    aspect-ratio: 1;
     pointer-events: auto;
     touch-action: none;
     display: grid;
     place-items: center;
-    background: radial-gradient(circle closest-side, #39202b99, #153d47c9 72%, #182231eb 91%);
-  }
-  /* The bezel leaves the well translucent so the trail still shows through. */
-  #stick::before {
-    content: '';
-    position: absolute;
-    inset: 0;
     border-radius: 50%;
-    mask: radial-gradient(circle closest-side, transparent 90%, black 92%);
+    border: 2px solid #ffe6aa99;
+    background: #241a2959;
+    box-shadow: 0 2px 6px #240e1436;
   }
-  #stick svg {
-    position: absolute;
-    width: 100%;
-    height: 100%;
-    stroke: none;
-    pointer-events: none;
+  #stick:active {
+    border-color: #ffe6aae6;
+    background: #241a2973;
   }
   #stick-knob {
-    position: relative;
     width: 48px;
-    pointer-events: none;
-  }
-  #stick-knob::before {
-    content: '';
-    position: absolute;
-    inset: 4px;
+    aspect-ratio: 1;
     border-radius: 50%;
-    background:
-      radial-gradient(ellipse 32% 14% at 37% 19%, #edffebcc, transparent),
-      radial-gradient(circle at 42% 25%, #64e0c3, #198585 54%, #114255 82%);
-    box-shadow:
-      inset 0 1px 3px #fff9c799,
-      0 -1px 1px #834629,
-      0 1px 1px #fff5b4;
-  }
-  #stick:active #stick-knob {
-    filter: brightness(1.13);
+    border: 2px solid #ffe09a;
+    background: linear-gradient(155deg, #64d9bd, #197b80 85%);
+    box-shadow: 0 2px 5px #240e146b;
+    pointer-events: none;
   }
 }
 @media (max-height: 500px) {

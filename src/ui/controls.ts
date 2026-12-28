@@ -5,6 +5,7 @@ import type { ChaseCamera } from '../render/camera.ts'
 import type { Caves } from '../game/dungeon.ts'
 import type { Wildlife } from '../game/wildlife.ts'
 import { Actions } from './actions.ts'
+import actionIcons from './actions.svg?raw'
 import { Atlas } from './map.ts'
 import { Photography } from './photography.ts'
 import { visibilityControls } from './visibility.ts'
@@ -101,6 +102,8 @@ export class Controls {
     pauseAudio: (paused: boolean) => void,
     caves: Caves,
   ) {
+    // Keep the symbols and their gradient fills in the same document for WebKit.
+    element('hud').insertAdjacentHTML('beforebegin', actionIcons)
     this.atlas = new Atlas(caves)
     this.actions = new Actions({
       mount: () => {

@@ -57,6 +57,8 @@ function fixture(t: TestContext) {
       .map((button) => {
         const letter = button.children[1]!.textContent
         assert.equal(button.attributes.get('aria-keyshortcuts'), letter)
+        const art = button.children[0]!.children[0]!
+        assert.equal(art.attributes.get('href'), '#i-' + button.dataset.icon)
         return [button.dataset.icon, letter]
       })
   }

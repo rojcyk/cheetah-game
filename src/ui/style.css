@@ -62,6 +62,10 @@ dialog:focus {
   outline: none;
 }
 #hud {
+  --compass-width: 340px;
+  --compass-height: 58px;
+  --tool-size: 44px;
+  --tool-gap: 12px;
   pointer-events: none;
   background: linear-gradient(#191e2a52, transparent 17%, transparent 79%, #2116087a);
   text-shadow: var(--shadow);
@@ -111,9 +115,15 @@ header,
 }
 header {
   left: var(--edge);
+  right: calc(var(--edge) + var(--right, 0px));
   gap: 13px;
 }
+header > div {
+  container: readouts / inline-size;
+  flex: 1;
+}
 header img {
+  flex: none;
   width: 57px;
   filter: drop-shadow(0 3px 4px #2813085e);
 }
@@ -177,14 +187,13 @@ h2 {
 #compass {
   left: 50%;
   transform: translateX(-50%);
-  width: 340px;
-  height: 58px;
+  width: var(--compass-width);
+  height: var(--compass-height);
   filter: drop-shadow(0 1px 2px #20180fa1);
 }
 #actions {
-  --tool-size: 44px;
   right: var(--edge);
-  gap: 12px;
+  gap: var(--tool-gap);
 }
 .round {
   border-radius: 50%;
@@ -236,9 +245,9 @@ h2 {
   display: none;
 }
 @media (max-width: 1240px) {
-  #compass {
-    width: 210px;
-    height: 40px;
+  #hud {
+    --compass-width: 210px;
+    --compass-height: 40px;
   }
 }
 @media (max-width: 950px) {
@@ -267,9 +276,9 @@ h2 {
     width: 39px;
     height: 39px;
   }
-  #actions {
+  #hud {
     --tool-size: 39px;
-    gap: 8px;
+    --tool-gap: 8px;
   }
   #mini {
     width: 96px;
@@ -321,24 +330,17 @@ h2 {
 }
 
 @media (max-width: 425px) {
-  #actions {
+  #hud {
     --tool-size: 34px;
-    gap: 7px;
-  }
-  header img {
-    width: 35px;
+    --tool-gap: 7px;
   }
   h1 {
     font-size: 21px;
   }
-  .time {
-    font-size: 10px;
-    gap: 4px;
-  }
 }
 @media (max-width: 360px) {
-  #actions {
-    gap: 5px;
+  #hud {
+    --tool-gap: 5px;
   }
   #hud:has(#actions:not([hidden])) h1 {
     font-size: 5vw;
@@ -439,9 +441,6 @@ h2 {
   :root {
     --edge: 14px;
   }
-  header img {
-    display: none;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   #loading {
@@ -484,11 +483,6 @@ h2 {
     display: none;
   }
 }
-@media (max-width: 950px) and (min-width: 721px) {
-  #compass {
-    margin-top: -6px;
-  }
-}
 @media (max-width: 560px) {
   #weather {
     gap: 3px;
@@ -496,20 +490,100 @@ h2 {
   header img {
     display: none;
   }
-  /* The status line can span the full width under the action buttons. */
-  #hud:has(#actions:not([hidden])) header {
-    --action-height: 39px;
-  }
-  header h1 {
-    line-height: var(--action-height, 1.12);
-  }
-  #map-name[hidden] + .time {
-    margin-top: calc(var(--action-height, 0px) + 5px);
+  #hud:has(#actions:not([hidden])) #logo:not([hidden]) + div h1 {
+    line-height: var(--tool-size);
   }
 }
-@media (max-width: 425px) {
-  #hud:has(#actions:not([hidden])) header {
-    --action-height: 34px;
+/* Keep the left readouts clear of the centered compass. */
+@media (min-width: 721px) {
+  #hud:has(#compass:not([hidden])) header {
+    right: calc(50% + var(--compass-width) / 2 + 8px);
+  }
+}
+@media (pointer: fine) and (min-width: 561px) {
+  /* Anchor the status row to the compass. The optional title sits above it. */
+  header,
+  #compass {
+    top: max(calc(var(--edge) * 0.86), calc(56px - var(--compass-height) / 2));
+    height: var(--compass-height);
+  }
+  header > div {
+    position: relative;
+  }
+  header h1 {
+    position: absolute;
+    bottom: calc(100% + 4px);
+    white-space: nowrap;
+  }
+  header:has(h1:not([hidden])) img {
+    transform: translateY(-28%);
+  }
+  .time {
+    min-height: 18px;
+    margin-top: 0;
+  }
+}
+@media (pointer: coarse), (max-width: 560px) {
+  #compass {
+    margin-top: calc((var(--tool-size) - var(--compass-height)) / 2);
+  }
+  /* Share the buttons' center line if the logo or title is switched off. */
+  header:has(#logo[hidden], #map-name[hidden]) {
+    height: var(--tool-size);
+  }
+  header:has(#logo[hidden], #map-name[hidden]) .time {
+    margin-top: 0;
+    min-height: var(--tool-size);
+  }
+  #logo[hidden] + div {
+    align-self: flex-start;
+    display: flex;
+    flex-direction: column-reverse;
+  }
+  .time:not(:has(> :not([hidden]))) {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  #hud:has(#actions:not([hidden])) header:has(#logo[hidden], #map-name[hidden]) {
+    right: calc(var(--right, 0px) + var(--edge) + 3 * (var(--tool-size) + var(--tool-gap)));
+  }
+}
+
+/* Use the space left by the logo, compass and buttons, including phone safe areas. */
+@container readouts (max-width: 340px) {
+  .time {
+    font-size: 11px;
+    gap: 5px;
+  }
+  #status,
+  #weather {
+    min-width: 0;
+  }
+  #status svg,
+  .time i {
+    flex: none;
+  }
+  #forecast,
+  #cave-status {
+    white-space: normal;
+    text-align: left;
+    line-height: 1.1;
+  }
+}
+@container readouts (max-width: 242px) {
+  .time {
+    font-size: 10px;
+    letter-spacing: normal;
+    gap: 3px;
+  }
+}
+@container readouts (max-width: 211px) {
+  .time:has(#fps:not([hidden])):has(#rescues:not([hidden])) #forecast {
+    display: none;
+  }
+  #cave-status {
+    overflow-wrap: anywhere;
   }
 }
 
