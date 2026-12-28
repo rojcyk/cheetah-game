@@ -60,11 +60,29 @@ function settingsTabs() {
   }
 }
 
-const forecast: Record<Condition, string> = {
-  breeze: 'Breeze',
-  rain: 'Rain',
-  storm: 'Storm',
-  wind: 'Strong wind',
+// Each 24 × 24 outline is a complete glyph. The weather changes the
+// lower contour of the sun or crescent.
+const forecast: Record<Condition, { label: string; day: string; night: string }> = {
+  breeze: {
+    label: 'Breeze',
+    day: 'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM12 1.5V4m0 16v2.5M1.5 12H4m16 0h2.5M4.6 4.6l1.8 1.8m11.2 11.2 1.8 1.8m0-14.8-1.8 1.8M6.4 17.6l-1.8 1.8',
+    night: 'M10 2.5a9.6 9.6 0 1 0 11.5 11.6A9 9 0 0 1 10 2.5Z',
+  },
+  rain: {
+    label: 'Rain',
+    day: 'M5.5 14a6.6 6.6 0 1 1 13 0M12 1v2M4 4l1.6 1.6M20 4l-1.6 1.6M8 16l-2 4m7-3-2.5 5m7-6-2 4',
+    night: 'M4 15A9.5 9.5 0 0 1 11 2a9 9 0 0 0 10.5 9.5 9 9 0 0 1-1.5 3.5M8 16l-2 4m7-3-2.5 5m7-6-2 4',
+  },
+  storm: {
+    label: 'Storm',
+    day: 'M5.5 15a7 7 0 1 1 13 0M12 1v2M4 4l1.6 1.6M20 4l-1.6 1.6M13 10l-4 6h6l-4 6',
+    night: 'M5 16A9.5 9.5 0 0 1 11 2a9.5 9.5 0 0 0 10.5 9 9 9 0 0 1-3 5M12 11l-4 5.5h7l-4 5.5',
+  },
+  wind: {
+    label: 'Strong wind',
+    day: 'M18 9a2.5 2.5 0 1 1 2 4H4.5A5.25 5.25 0 1 1 14.5 10M9.5 1v2M2 4l1.5 1.5M17 4l-1.5 1.5M2 17.5h12a2.5 2.5 0 1 1-2 4',
+    night: 'M19 11a8 8 0 0 1-8-9 9 9 0 0 0-6.5 12H20q2 0 2-2M2 18h12a2.5 2.5 0 1 1-2 4',
+  },
 }
 type Panel = 'map' | 'pause' | 'journal' | null
 export class Controls {
@@ -91,7 +109,7 @@ export class Controls {
     return this.panel !== null
   }
   get weatherName() {
-    return forecast[this.weather.kind]
+    return forecast[this.weather.kind].label
   }
 
   private readonly pauseAudio: (paused: boolean) => void
@@ -367,6 +385,7 @@ export class Controls {
     if (weather.dataset.kind !== kind || weather.dataset.phase !== phase) {
       weather.dataset.kind = kind
       weather.dataset.phase = phase
+      weather.querySelector('path')!.setAttribute('d', forecast[kind === 'cave' ? 'breeze' : kind][phase])
       weather.toggleAttribute('disabled', !!room)
       const light = clock.daylight ? 'Day' : 'Night'
       weather.setAttribute('aria-label', room ? light : `${light}, ${this.weatherName}. Change weather`)

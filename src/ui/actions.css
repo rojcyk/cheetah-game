@@ -107,6 +107,11 @@
   text-shadow: none;
   pointer-events: auto;
 }
+#mini.has-waypoint kbd {
+  /* Leave the entire rim available for the waypoint. */
+  right: 3%;
+  bottom: 3%;
+}
 #journal-button,
 #run-button,
 .action[data-icon='ride'],

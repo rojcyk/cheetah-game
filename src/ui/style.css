@@ -134,6 +134,7 @@ h2 {
   font-size: 22px;
 }
 .time {
+  --status-icon-size: 1.48em;
   min-height: 18px;
   font-weight: 500;
   gap: 8px;
@@ -165,9 +166,12 @@ h2 {
   font-weight: 650;
   color: #fff3f6;
 }
+#rescue-icon,
+#weather svg {
+  width: var(--status-icon-size);
+  height: auto;
+}
 #rescue-icon {
-  width: 1.48em;
-  height: 1.36em;
   stroke: none;
   filter: drop-shadow(0 1px 2px #4e0a2dd1) drop-shadow(0 0 4px #ff318b94);
 }
@@ -422,34 +426,15 @@ h2 {
   flex: none;
   width: 36px;
   height: 36px;
-  margin: -7px -5px;
+  margin: -7px calc((var(--status-icon-size) - 36px) / 2);
 }
 #weather svg {
-  width: 26px;
-  height: 26px;
+  color: #ffdf8a;
+  stroke-width: 2;
   filter: drop-shadow(0 1px 1.5px #402713c9);
-}
-#weather svg > :not(.sky),
-#weather .sky > g {
-  display: none;
-}
-#weather[data-phase='day'] .day,
-#weather[data-phase='night'] .night,
-#weather[data-kind='wind'] .wind,
-#weather[data-kind='rain'] :is(.cloud, .rain),
-#weather[data-kind='storm'] :is(.cloud, .storm) {
-  display: block;
-}
-#weather[data-kind='storm'] .cloud {
-  fill: #737da7;
-  stroke: #d3defa;
 }
 #weather:disabled {
   pointer-events: none;
-}
-#weather[data-kind='breeze'] .sky,
-#weather:disabled .sky {
-  transform: translate(3px, 3px) scale(1.18);
 }
 @media (pointer: fine) and (width > 640px) {
   #hud:has(#compass:not([hidden])) header {

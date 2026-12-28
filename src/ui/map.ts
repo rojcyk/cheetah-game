@@ -12,7 +12,7 @@ import {
   TRAIL_X,
   TRAIL_Z,
 } from '../game/terrain.ts'
-import { distance, randomSeed, TAU, type Point } from '../game/math.ts'
+import { distance, randomSeed, smooth, TAU, type Point } from '../game/math.ts'
 import type { Caves, Dungeon } from '../game/dungeon.ts'
 import type { CavePlan } from '../game/passage.ts'
 import type { Player } from '../game/player.ts'
@@ -21,6 +21,16 @@ import type { Wildlife } from '../game/wildlife.ts'
 const radius = 158
 const chartScale = 180 / radius
 const chartResolution = 3
+const radarRadius = 158
+const radarScale = 180 / 32
+
+// Work in radar pixels before the camera rotation, with the rider at (0, 0).
+export function radarWaypoint(focus: Point, goal: Point): Point {
+  const x = (goal.x - focus.x) * radarScale
+  const z = (goal.z - focus.z) * radarScale
+  const factor = radarRadius / Math.max(radarRadius, Math.hypot(x, z))
+  return { x: x * factor, z: z * factor }
+}
 
 // Keep the same scale on both axes. Extend the long edge to reveal more
 // terrain, capped at two diameters so the cache fits a whole view.
@@ -250,6 +260,16 @@ function marker(ctx: CanvasRenderingContext2D, x: number, z: number) {
   ctx.restore()
 }
 
+function waypointDot(ctx: CanvasRenderingContext2D) {
+  ctx.save()
+  ctx.shadowColor = '#ffc62d'
+  ctx.shadowBlur = 10
+  disc(ctx, 18, '#fffce1', '#5a2812', 4)
+  ctx.shadowBlur = 0
+  disc(ctx, 11, '#ffdc33', '#ff9018', 3)
+  ctx.restore()
+}
+
 function campIcon(
   ctx: CanvasRenderingContext2D,
   focus: Point,
@@ -267,9 +287,16 @@ function campIcon(
   ctx.translate(x, z)
   ctx.rotate(-heading)
   ctx.scale(r / 10, r / 10)
+  const lift = d * scale < r * 2.35
+  tentBadge(ctx, lift)
+  ctx.restore()
+  return { x: x / scale, z: (z - (lift ? 2.4 * r : 0)) / scale }
+}
+
+function tentBadge(ctx: CanvasRenderingContext2D, lift: boolean) {
   // Lift the badge above the player arrow at camp. The pin still touches
   // the true location and a distant camp stays on the rim of the radar.
-  if (d * scale < r * 2.35) {
+  if (lift) {
     ctx.fillStyle = '#542b19'
     ctx.fill(new Path2D('M0 0 L6 -22 H-6Z'))
     ctx.translate(0, -24)
@@ -284,8 +311,6 @@ function campIcon(
   ctx.stroke(tent)
   ctx.fillStyle = '#542b19'
   ctx.fill(new Path2D('M-2.7 5 L0 0 2.7 5Z'))
-  ctx.restore()
-  return { x: x / scale, z: (z - (d * scale < r * 2.35 ? 2.4 * r : 0)) / scale }
 }
 
 function patientIcon(ctx: CanvasRenderingContext2D, x: number, z: number, r: number, heading: number) {
@@ -531,6 +556,8 @@ function cavernPlan(
   }
 }
 
+type Waypoint = Point & { patient?: boolean; camp?: boolean }
+
 export class Atlas {
   private tiles = new Map<string, HTMLCanvasElement>()
   private pending: Tile[] = []
@@ -544,7 +571,7 @@ export class Atlas {
   private hud = document.getElementById('hud')!
   private mini = document.getElementById('mini')!
   private hint = document.querySelector<HTMLElement>('#waypoint')!
-  private goal?: Point & { patient?: boolean; camp?: boolean }
+  private goal?: Waypoint
   private camp?: Point
   private campPin?: Point
   private readonly patients: Point[] = []
@@ -719,7 +746,7 @@ export class Atlas {
     }
     const ctx = (large ? this.chart : this.radar).getContext('2d')!
     const cave = room && large ? caveView(room.plan, frame) : undefined
-    const scale = cave?.scale ?? (room ? 4.1 : large ? chartScale : 180 / 32)
+    const scale = cave?.scale ?? (room ? 4.1 : large ? chartScale : radarScale)
     const heading = large ? 0 : yaw
     ctx.save()
     if (large) ctx.scale(chartResolution, chartResolution)
@@ -728,7 +755,7 @@ export class Atlas {
     ctx.save()
     if (!large) {
       disc(ctx, 169, '#332a1ad9', '#f9d791', 3)
-      disc(ctx, 158, ink, '#efc485', 2)
+      disc(ctx, radarRadius, ink, '#efc485', 2)
       ctx.clip()
     }
     ctx.rotate(heading)
@@ -776,23 +803,19 @@ export class Atlas {
         )
       }
     }
-    if (!room && this.camp) {
+    const goal = room ? undefined : this.goal
+    if (!room && this.camp && (large || !goal?.camp)) {
       const pin = campIcon(ctx, focus, this.camp, scale, large, heading)
       if (large) this.campPin = pin
     }
-    if (!room && this.goal && !this.goal.camp) {
-      // Pin distant waypoints to the edge of the radar on narrow screens.
-      const factor = large ? 1 : Math.min(1, 134 / (scale * distance(focus, this.goal)))
-      const x = (focus.x + (this.goal.x - focus.x) * factor) * scale
-      const z = (focus.z + (this.goal.z - focus.z) * factor) * scale
-      if (this.goal.patient) {
+    if (large && goal && !goal.camp) {
+      if (goal.patient) {
         ctx.save()
-        ctx.translate(x, z)
-        const r = large ? 11 : 25
-        disc(ctx, r, '#562735', '#ffefac', large ? 1.6 : 3)
-        patientIcon(ctx, 0, 0, r * 0.78, heading)
+        ctx.translate(goal.x * scale, goal.z * scale)
+        disc(ctx, 11, '#562735', '#ffefac', 1.6)
+        patientIcon(ctx, 0, 0, 11 * 0.78, heading)
         ctx.restore()
-      } else marker(ctx, x, z)
+      } else marker(ctx, goal.x * scale, goal.z * scale)
     }
     if (!player.mounted) {
       ctx.save()
@@ -800,7 +823,13 @@ export class Atlas {
       disc(ctx, large ? 2 : 9, '#ffb934', ink, 2)
       ctx.restore()
     }
-    ctx.translate(focus.x * scale, focus.z * scale)
+    ctx.restore()
+    if (large) {
+      ctx.translate((focus.x - center.x) * scale, (focus.z - center.z) * scale)
+    } else {
+      this.drawRadarRim(ctx, focus, heading, goal)
+      ctx.rotate(heading)
+    }
     ctx.rotate(-focus.yaw)
     if (large) {
       const size = room ? 0.33 : 0.42
@@ -821,29 +850,7 @@ export class Atlas {
     ctx.closePath()
     ctx.fill()
     ctx.stroke()
-    ctx.restore()
-    if (!large) {
-      const vignette = ctx.createRadialGradient(0, 0, 75, 0, 0, 158)
-      vignette.addColorStop(0, '#2d170700')
-      vignette.addColorStop(1, '#2d170786')
-      ctx.fillStyle = vignette
-      ctx.beginPath()
-      ctx.arc(0, 0, 157, 0, TAU)
-      ctx.fill()
-      ctx.rotate(heading)
-      for (let i = 0; i < 32; i++) {
-        ctx.fillStyle = '#f6deab'
-        ctx.fillRect(-1, -166, 2, i % 8 === 0 ? 13 : 5)
-        ctx.rotate(TAU / 32)
-      }
-      ctx.translate(0, -149)
-      ctx.rotate(-heading)
-      disc(ctx, 22, '#352219', '#ffe3aa', 2.5)
-      ctx.font = 'bold 25px Georgia'
-      ctx.textAlign = 'center'
-      ctx.fillStyle = '#fff0c1'
-      ctx.fillText('N', 0, 9)
-    } else {
+    if (large) {
       const hint = room
         ? room.freed
           ? 'Animal freed · Return to the entrance'
@@ -855,6 +862,51 @@ export class Atlas {
     }
     ctx.restore()
     if (large) this.prepareTiles(deadline)
+  }
+
+  private drawRadarRim(ctx: CanvasRenderingContext2D, focus: Point, heading: number, goal?: Waypoint) {
+    ctx.save()
+    // Draw the selected mark over the vignette and rim, but under the rider.
+    const pin = goal && radarWaypoint(focus, goal)
+    this.mini.classList.toggle('has-waypoint', !!pin)
+    const vignette = ctx.createRadialGradient(0, 0, 75, 0, 0, radarRadius)
+    vignette.addColorStop(0, '#2d170700')
+    vignette.addColorStop(1, '#2d170786')
+    ctx.fillStyle = vignette
+    ctx.beginPath()
+    ctx.arc(0, 0, radarRadius - 1, 0, TAU)
+    ctx.fill()
+    ctx.rotate(heading)
+    for (let i = 0; i < 32; i++) {
+      ctx.fillStyle = '#f6deab'
+      ctx.fillRect(-1, -166, 2, i % 8 === 0 ? 13 : 5)
+      ctx.rotate(TAU / 32)
+    }
+    ctx.save()
+    // Keep north on its bearing and slide it inward for a waypoint on the rim.
+    const north = -149 + (pin ? 42 * smooth(72, 20, Math.hypot(pin.x, pin.z + radarRadius)) : 0)
+    if (pin) ctx.globalAlpha = smooth(26, 44, Math.hypot(pin.x, pin.z - north))
+    ctx.translate(0, north)
+    ctx.rotate(-heading)
+    disc(ctx, 22, '#352219', '#ffe3aa', 2.5)
+    ctx.font = 'bold 25px Georgia'
+    ctx.textAlign = 'center'
+    ctx.fillStyle = '#fff0c1'
+    ctx.fillText('N', 0, 9)
+    ctx.restore()
+    if (pin && goal) {
+      ctx.save()
+      ctx.translate(pin.x, pin.z)
+      ctx.rotate(-heading)
+      waypointDot(ctx)
+      if (goal.patient) patientIcon(ctx, 0, 0, 15, 0)
+      if (goal.camp) {
+        ctx.scale(1.6, 1.6)
+        tentBadge(ctx, Math.hypot(pin.x, pin.z) < 46)
+      }
+      ctx.restore()
+    }
+    ctx.restore()
   }
 
   private drawCompass(focus: Point, yaw: number) {

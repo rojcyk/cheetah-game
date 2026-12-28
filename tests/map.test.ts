@@ -2,7 +2,22 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { cavePlan } from '../src/game/passage.ts'
 import { REGION } from '../src/game/terrain.ts'
-import { caveView, chartFrame, mapTiles, tileLimit } from '../src/ui/map.ts'
+import { caveView, chartFrame, mapTiles, radarWaypoint, tileLimit } from '../src/ui/map.ts'
+
+test('minimap waypoints follow the terrain nearby and stay on the rim beyond it', () => {
+  const rider = { x: 113, z: -171 }
+  assert.deepEqual(radarWaypoint(rider, rider), { x: 0, z: 0 })
+  assert.deepEqual(radarWaypoint(rider, { x: 121, z: -187 }), { x: 45, z: -90 })
+  for (let i = 0; i < 32; i++) {
+    const dx = Math.sin((i * Math.PI) / 16)
+    const dz = Math.cos((i * Math.PI) / 16)
+    for (const distance of [30, 240, 1_000_000]) {
+      const pin = radarWaypoint(rider, { x: rider.x + dx * distance, z: rider.z + dz * distance })
+      assert.ok(Math.abs(pin.x - dx * 158) < 1e-8)
+      assert.ok(Math.abs(pin.z - dz * 158) < 1e-8)
+    }
+  }
+})
 
 test('the chart reveals more terrain along the long edge without stretching the map', () => {
   assert.deepEqual(chartFrame(600, 600), { x: 180, z: 180 })
