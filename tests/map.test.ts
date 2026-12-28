@@ -1,8 +1,18 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { Dungeon } from '../src/game/dungeon.ts'
 import { cavePlan } from '../src/game/passage.ts'
-import { REGION } from '../src/game/terrain.ts'
-import { caveView, chartFrame, mapTiles, radarWaypoint, tileLimit } from '../src/ui/map.ts'
+import { region, REGION } from '../src/game/terrain.ts'
+import {
+  activeWaypoint,
+  caveView,
+  chartFrame,
+  chartWaypoint,
+  compassWaypoint,
+  mapTiles,
+  radarWaypoint,
+  tileLimit,
+} from '../src/ui/map.ts'
 
 test('minimap waypoints follow the terrain nearby and stay on the rim beyond it', () => {
   const rider = { x: 113, z: -171 }
@@ -17,6 +27,54 @@ test('minimap waypoints follow the terrain nearby and stay on the rim beyond it'
       assert.ok(Math.abs(pin.z - dz * 158) < 1e-8)
     }
   }
+})
+
+test('cave navigation points to the captive, then the exit, preserving the savanna destination', () => {
+  const camp = { x: 120, z: 80, camp: true }
+  const cave = region(0, 0).cave!
+  const room = new Dungeon(cave, false)
+  const rescue = activeWaypoint(camp, room)!
+  assert.equal(rescue, room.animals[0])
+  const rim = radarWaypoint({ x: 0, z: -4 }, rescue, 4.1)
+  assert.ok(Math.abs(Math.hypot(rim.x, rim.z) - 158) < 1e-8)
+  room.freed = true
+  const exit = activeWaypoint(camp, room)!
+  assert.deepEqual(exit, { x: 0, z: 0 })
+  assert.deepEqual(radarWaypoint({ x: 0, z: -10 }, exit, 4.1), { x: 0, z: 41 })
+  assert.deepEqual(activeWaypoint(undefined, new Dungeon(cave, true)), exit)
+  assert.equal(activeWaypoint(camp), camp)
+  assert.equal(activeWaypoint(), undefined)
+})
+
+test('the panned map keeps off-page waypoints on their bearing and fully inside the frame', () => {
+  const center = { x: -40, z: 320 }
+  for (const frame of [chartFrame(390, 844), chartFrame(1440, 900)]) {
+    assert.deepEqual(chartWaypoint(center, { x: -30, z: 305 }, 2, frame), { x: 20, z: -30 })
+    for (const [x, z] of [
+      [900, 20],
+      [-40, 1000],
+      [1000, -700],
+      [-450, -950],
+    ] as const) {
+      const pin = chartWaypoint(center, { x, z }, 2, frame)
+      const gap = Math.min(frame.x - Math.abs(pin.x), frame.z - Math.abs(pin.z))
+      assert.ok(Math.abs(gap - 12) < 1e-8)
+      assert.ok(Math.abs(pin.x * (z - center.z) - pin.z * (x - center.x)) < 1e-8)
+      assert.equal(Math.sign(pin.x), Math.sign(x - center.x))
+      assert.equal(Math.sign(pin.z), Math.sign(z - center.z))
+    }
+  }
+})
+
+test('compass waypoints wrap through north and stay at the correct edge outside the strip', () => {
+  const rider = { x: 5, z: 10 }
+  const north = { x: 5, z: -80 }
+  const pin = (yaw: number) => compassWaypoint(rider, north, yaw, 170, 3.2)
+  assert.equal(pin(0), 0)
+  assert.ok(Math.abs(pin(2 * Math.PI - Math.PI / 6) + 96) < 1e-8)
+  assert.equal(pin(Math.PI / 2), 159)
+  assert.equal(pin(-Math.PI / 2), -159)
+  assert.equal(compassWaypoint(rider, { x: 10, z: 10 }, -Math.PI / 2, 170, 3.2), 0)
 })
 
 test('the chart reveals more terrain along the long edge without stretching the map', () => {

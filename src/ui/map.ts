@@ -23,13 +23,45 @@ const chartScale = 180 / radius
 const chartResolution = 3
 const radarRadius = 158
 const radarScale = 180 / 32
+const chartPinRadius = 10
+const compassPinRadius = 9
+const caveExit = { x: 0, z: 0 }
+
+type Waypoint = Point & { patient?: boolean; camp?: boolean }
+
+// Visiting a cave temporarily replaces the destination on all three views.
+// Keep the outdoor selection intact until the rider returns.
+export function activeWaypoint(goal?: Waypoint, room?: Dungeon): Waypoint | undefined {
+  if (!room) return goal
+  return room.freed ? caveExit : room.animals[0]
+}
 
 // Work in radar pixels before the camera rotation, with the rider at (0, 0).
-export function radarWaypoint(focus: Point, goal: Point): Point {
-  const x = (goal.x - focus.x) * radarScale
-  const z = (goal.z - focus.z) * radarScale
+export function radarWaypoint(focus: Point, goal: Point, scale = radarScale): Point {
+  const x = (goal.x - focus.x) * scale
+  const z = (goal.z - focus.z) * scale
   const factor = radarRadius / Math.max(radarRadius, Math.hypot(x, z))
   return { x: x * factor, z: z * factor }
+}
+
+// On a panned page, follow the same bearing out to the rectangular edge.
+export function chartWaypoint(center: Point, goal: Point, scale: number, frame: Point): Point {
+  const x = (goal.x - center.x) * scale
+  const z = (goal.z - center.z) * scale
+  const pad = chartPinRadius + 2
+  const factor = Math.max(
+    1,
+    Math.abs(x) / Math.max(1, frame.x - pad),
+    Math.abs(z) / Math.max(1, frame.z - pad),
+  )
+  return { x: x / factor, z: z / factor }
+}
+
+export function compassWaypoint(focus: Point, goal: Point, yaw: number, half: number, spacing: number) {
+  const delta = Math.atan2(goal.x - focus.x, focus.z - goal.z) + yaw
+  const bearing = (Math.atan2(Math.sin(delta), Math.cos(delta)) * 360) / TAU
+  const limit = Math.max(0, half - compassPinRadius - 2)
+  return Math.max(-limit, Math.min(limit, bearing * spacing))
 }
 
 // Keep the same scale on both axes. Extend the long edge to reveal more
@@ -249,24 +281,19 @@ function disc(ctx: CanvasRenderingContext2D, r: number, fill: string, stroke: st
   ctx.fill()
   ctx.stroke()
 }
-function marker(ctx: CanvasRenderingContext2D, x: number, z: number) {
+function waypointDot(ctx: CanvasRenderingContext2D, goal: Waypoint, radius: number, liftCamp = false) {
   ctx.save()
-  ctx.translate(x, z)
-  ctx.rotate(Math.PI / 4)
-  ctx.fillStyle = '#fff0a8'
-  ctx.fillRect(-6, -6, 12, 12)
-  ctx.fillStyle = '#ae481d'
-  ctx.fillRect(-4, -4, 8, 8)
-  ctx.restore()
-}
-
-function waypointDot(ctx: CanvasRenderingContext2D) {
-  ctx.save()
+  ctx.scale(radius / 20, radius / 20)
   ctx.shadowColor = '#ffc62d'
   ctx.shadowBlur = 10
   disc(ctx, 18, '#fffce1', '#5a2812', 4)
   ctx.shadowBlur = 0
   disc(ctx, 11, '#ffdc33', '#ff9018', 3)
+  if (goal.patient) patientIcon(ctx, 0, 0, 15, 0)
+  if (goal.camp) {
+    ctx.scale(1.6, 1.6)
+    tentBadge(ctx, liftCamp)
+  }
   ctx.restore()
 }
 
@@ -524,21 +551,22 @@ function cavernPlan(
     ctx.fillStyle = '#ffe2a3'
     ctx.fillRect((gateX - 5.65) * scale, gateZ * scale - 1, 11.3 * scale, 2)
   }
-  // Pin distant objectives just inside the compass ring.
+  // Only secondary landmarks go here. The active objective is drawn above
+  // the rim with the same waypoint as the savanna.
   function pin(p: Point) {
     const k = large ? 1 : Math.min(1, 108 / (scale * distance(center, p)))
     return { x: (center.x + (p.x - center.x) * k) * scale, z: (center.z + (p.z - center.z) * k) * scale }
   }
-  const animal = room.animals[0]
-  if (animal) {
-    const dot = pin(animal)
+  if (!room.freed) {
+    const exit = pin(caveExit)
+    caveIcon(ctx, exit.x, exit.z, large ? 8 : 17, false, heading)
+  } else if (room.rescuedAnimal) {
+    const dot = pin(room.rescuedAnimal)
     ctx.save()
     ctx.translate(dot.x, dot.z)
-    disc(ctx, large ? 6 : 11, room.freed ? '#85ffbd' : '#ffab3a', ink, 2)
+    disc(ctx, large ? 6 : 11, '#85ffbd', ink, 2)
     ctx.restore()
   }
-  const exit = pin({ x: 0, z: 0 })
-  caveIcon(ctx, exit.x, exit.z, large ? 8 : 17, false, heading)
   if (large) {
     ctx.fillStyle = ink
     ctx.font = 'bold 11px Georgia'
@@ -555,8 +583,6 @@ function cavernPlan(
     ctx.textAlign = 'start'
   }
 }
-
-type Waypoint = Point & { patient?: boolean; camp?: boolean }
 
 export class Atlas {
   private tiles = new Map<string, HTMLCanvasElement>()
@@ -581,7 +607,7 @@ export class Atlas {
     this.caves = caves
     this.compass.height = 116
     // Match the canvas to the strip so extra width reveals more bearings
-    // without stretching the lettering or waypoint diamond.
+    // without stretching the lettering or waypoint.
     new ResizeObserver(([entry]) => {
       if (!entry) return
       const { width, height } = entry.contentRect
@@ -728,9 +754,10 @@ export class Atlas {
         (this.goal.patient && !wildlife.patientAt(cell(this.goal.x), cell(this.goal.z))))
     )
       this.goal = undefined
+    const goal = activeWaypoint(this.goal, room)
     if (!large) {
       if (this.hud.hidden) return
-      if (!this.compass.hidden) this.drawCompass(focus, yaw)
+      if (!this.compass.hidden) this.drawCompass(focus, yaw, goal)
       if (this.mini.hidden) return
     }
     let frame = { x: 180, z: 180 }
@@ -774,6 +801,7 @@ export class Atlas {
           if (patient && (large || distance(center, patient) <= 55)) this.patients.push(patient)
           const cave = region(i, j).cave
           if (!cave) continue
+          if (goal && goal.x === cave.mouth.x && goal.z === cave.mouth.z) continue
           const d = distance(center, cave.mouth)
           if (!large && d > reach.x) continue
           const rim = cave.mouth.z < center.z && Math.abs(cave.mouth.x - center.x) < d * 0.22 ? 101 : 131
@@ -788,7 +816,7 @@ export class Atlas {
           )
         }
       for (const p of this.patients) {
-        if (this.goal?.patient && this.goal.x === p.x && this.goal.z === p.z) continue
+        if (goal?.patient && goal.x === p.x && goal.z === p.z) continue
         const dx = p.x - center.x,
           dz = p.z - center.z
         const d = Math.hypot(dx, dz)
@@ -803,19 +831,9 @@ export class Atlas {
         )
       }
     }
-    const goal = room ? undefined : this.goal
-    if (!room && this.camp && (large || !goal?.camp)) {
+    if (!room && this.camp && !goal?.camp) {
       const pin = campIcon(ctx, focus, this.camp, scale, large, heading)
       if (large) this.campPin = pin
-    }
-    if (large && goal && !goal.camp) {
-      if (goal.patient) {
-        ctx.save()
-        ctx.translate(goal.x * scale, goal.z * scale)
-        disc(ctx, 11, '#562735', '#ffefac', 1.6)
-        patientIcon(ctx, 0, 0, 11 * 0.78, heading)
-        ctx.restore()
-      } else marker(ctx, goal.x * scale, goal.z * scale)
     }
     if (!player.mounted) {
       ctx.save()
@@ -825,9 +843,17 @@ export class Atlas {
     }
     ctx.restore()
     if (large) {
+      if (goal) {
+        const pin = chartWaypoint(center, goal, scale, frame)
+        ctx.save()
+        ctx.translate(pin.x, pin.z)
+        const lift = goal.camp && pin.z - 30 > -frame.z && distance(focus, goal) * scale < 23
+        waypointDot(ctx, goal, chartPinRadius, lift)
+        ctx.restore()
+      }
       ctx.translate((focus.x - center.x) * scale, (focus.z - center.z) * scale)
     } else {
-      this.drawRadarRim(ctx, focus, heading, goal)
+      this.drawRadarRim(ctx, focus, heading, scale, goal)
       ctx.rotate(heading)
     }
     ctx.rotate(-focus.yaw)
@@ -864,10 +890,16 @@ export class Atlas {
     if (large) this.prepareTiles(deadline)
   }
 
-  private drawRadarRim(ctx: CanvasRenderingContext2D, focus: Point, heading: number, goal?: Waypoint) {
+  private drawRadarRim(
+    ctx: CanvasRenderingContext2D,
+    focus: Point,
+    heading: number,
+    scale: number,
+    goal?: Waypoint,
+  ) {
     ctx.save()
     // Draw the selected mark over the vignette and rim, but under the rider.
-    const pin = goal && radarWaypoint(focus, goal)
+    const pin = goal && radarWaypoint(focus, goal, scale)
     this.mini.classList.toggle('has-waypoint', !!pin)
     const vignette = ctx.createRadialGradient(0, 0, 75, 0, 0, radarRadius)
     vignette.addColorStop(0, '#2d170700')
@@ -898,18 +930,13 @@ export class Atlas {
       ctx.save()
       ctx.translate(pin.x, pin.z)
       ctx.rotate(-heading)
-      waypointDot(ctx)
-      if (goal.patient) patientIcon(ctx, 0, 0, 15, 0)
-      if (goal.camp) {
-        ctx.scale(1.6, 1.6)
-        tentBadge(ctx, Math.hypot(pin.x, pin.z) < 46)
-      }
+      waypointDot(ctx, goal, 20, goal.camp && Math.hypot(pin.x, pin.z) < 46)
       ctx.restore()
     }
     ctx.restore()
   }
 
-  private drawCompass(focus: Point, yaw: number) {
+  private drawCompass(focus: Point, yaw: number, goal?: Waypoint) {
     const ctx = this.compass.getContext('2d')!
     const half = this.compass.width / 4
     // Show at most 120 degrees on either side, even in wide landscape views.
@@ -935,16 +962,14 @@ export class Atlas {
     ctx.globalAlpha = 1
     ctx.fillStyle = '#ffcf73'
     ctx.beginPath()
-    ctx.moveTo(-4, 41)
-    ctx.lineTo(0, 35)
-    ctx.lineTo(4, 41)
-    ctx.lineTo(0, 47)
+    ctx.moveTo(-4, 45)
+    ctx.lineTo(0, 39)
+    ctx.lineTo(4, 45)
+    ctx.lineTo(0, 51)
     ctx.fill()
-    if (!this.indoor && this.goal) {
-      const delta = Math.atan2(this.goal.x - focus.x, focus.z - this.goal.z) + yaw
-      const bearing = (Math.atan2(Math.sin(delta), Math.cos(delta)) * 360) / TAU
-      const limit = half - 12
-      marker(ctx, Math.max(-limit, Math.min(limit, bearing * spacing)), 26)
+    if (goal) {
+      ctx.translate(compassWaypoint(focus, goal, yaw, half, spacing), 27)
+      waypointDot(ctx, goal, compassPinRadius)
     }
     ctx.restore()
   }

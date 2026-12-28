@@ -68,6 +68,8 @@ With **Adaptive resolution** on, the game lowers the render scale during sustain
 
 A full day takes 24 minutes of play. The map has no fixed edge. The radar turns with your view, while north stays at the top of the full map. Use **Center on rider** to return from a distant part of the map.
 
+The gold dot marks your destination on the minimap, compass and full map. It stays at the edge when your destination is out of view. In a cave it guides you to the stranded animal, then to the exit. Your savanna waypoint returns when you leave.
+
 You can ride or walk all the way across a lake. The cheetah lifts her head in deep water. Each step sends ripples across the surface and landing a jump kicks up a larger splash. Wild herds stick to the shore.
 
 ## Photography
