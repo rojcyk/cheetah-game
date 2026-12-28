@@ -259,9 +259,6 @@ h2 {
   }
 }
 @media (max-width: 720px) {
-  #compass {
-    display: none;
-  }
   .round {
     width: 39px;
     height: 39px;
@@ -462,7 +459,7 @@ h2 {
   }
 }
 /* Keep the left readouts clear of the centered compass. */
-@media (min-width: 721px) {
+@media (width > 640px) {
   #hud:has(#compass:not([hidden])) header {
     right: calc(50% + var(--compass-width) / 2 + 8px);
   }
@@ -502,9 +499,33 @@ h2 {
     display: none;
   }
 }
-@media (max-width: 720px) {
+@media (pointer: coarse), (max-width: 640px) {
+  #compass {
+    filter: drop-shadow(0 1px 2px #20180f) drop-shadow(0 0 1px #20180fa1);
+  }
+}
+@media (max-width: 640px) {
   #hud:has(#actions:not([hidden])) header {
     right: calc(var(--right, 0px) + var(--edge) + 3 * (var(--tool-size) + var(--tool-gap)));
+  }
+  /* The heading needs its own row when the controls fill the top edge. */
+  #hud {
+    --compass-width: 236px;
+    --compass-top: calc(var(--top, 0px) + var(--edge) * 0.86 + var(--tool-size) + var(--compass-gap, 10px));
+  }
+  #compass {
+    top: var(--compass-top);
+    margin-top: 0;
+  }
+}
+@media (max-width: 560px) {
+  #hud:has(#map-name:not([hidden])) {
+    --compass-gap: 25px;
+  }
+}
+@media (pointer: coarse) and (max-width: 480px) {
+  #hud:not(.in-tent):has(#compass:not([hidden])) #mini {
+    top: calc(var(--compass-top) + var(--compass-height) + 4px);
   }
 }
 
