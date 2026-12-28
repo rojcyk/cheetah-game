@@ -6,7 +6,7 @@ export class Grid<T> {
   private center = ''
   private readonly cells = new Map<string, T>()
   private pending: { x: number; z: number; key: string }[] = []
-  private readonly radius: number
+  private radius: number
   private readonly create: (ix: number, iz: number) => T
   private readonly release: (cell: T) => void
 
@@ -16,15 +16,18 @@ export class Grid<T> {
     this.release = release
   }
 
-  update(ix: number, iz: number, budget = Infinity) {
+  update(ix: number, iz: number, budget = Infinity, radius = this.radius) {
     const center = cellKey(ix, iz)
-    if (center !== this.center) {
+    if (center !== this.center || radius !== this.radius) {
+      // A longer view can expose the new ring immediately, even while
+      // the game is paused. Retain all cells shared by both windows.
+      if (radius > this.radius) budget = Infinity
+      this.radius = radius
       this.center = center
       const keep = new Set<string>()
       this.pending = []
-      const r = this.radius
-      for (let x = ix - r; x <= ix + r; x++)
-        for (let z = iz - r; z <= iz + r; z++) {
+      for (let x = ix - radius; x <= ix + radius; x++)
+        for (let z = iz - radius; z <= iz + radius; z++) {
           const key = cellKey(x, z)
           keep.add(key)
           if (!this.cells.has(key)) this.pending.push({ x, z, key })

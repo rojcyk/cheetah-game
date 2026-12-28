@@ -108,7 +108,7 @@ const dustTile = 16
 
 export class Cavern {
   readonly scene = new T.Scene()
-  private fauna = new Fauna(this.scene, true)
+  readonly fauna = new Fauna(this.scene, true)
   private heart = rescueHeart(this.scene)
   private horizon = lookout(this.scene)
   private halo = halo()

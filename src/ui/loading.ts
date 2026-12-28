@@ -4,6 +4,12 @@ function progress(value: number) {
 }
 
 export const loading = {
+  setUpdating(updating: boolean) {
+    if (panel.classList.contains('ready') || panel.classList.contains('failed')) return
+    if (updating) progress(0.12)
+    panel.setAttribute('aria-label', updating ? 'Updating Acacia' : 'Loading Acacia')
+    document.getElementById('load-text')!.textContent = updating ? 'Updating Acacia' : 'Loading'
+  },
   // Yield between real startup milestones so the browser can paint the artwork.
   async stage(value: number) {
     progress(value)

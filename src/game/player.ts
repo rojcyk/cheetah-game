@@ -2,8 +2,8 @@ import { clamp, damp, distance, mix, smooth, TAU, turn, type Point } from './mat
 import { strideLength } from './footsteps.ts'
 import { animalStep, assistedStep, course, freeTravel, hasSpace, pathClearance } from './navigation.ts'
 import type { Dungeon } from './dungeon.ts'
-import { confineToPassage, floorY, passageStep } from './passage.ts'
-import { ground, move, trailDistance, trailWidth } from './terrain.ts'
+import { confineToPassage, floorY, passageStep, slope } from './passage.ts'
+import { footing, ground, move, rockCover, trailDistance, trailWidth } from './terrain.ts'
 import { avoidCamp, campDetour, pitchCamp, tentSeat, withinCamp, type CampSite } from './camp.ts'
 
 export interface Actor extends Point {
@@ -29,6 +29,7 @@ const actor = (clearance: number): Actor => ({ x: 0, z: 0, speed: 0, stride: 0, 
 const MOUNT_TIME = 0.55
 const DISMOUNT_DISTANCE = 1.12
 const JUMP_SPEED = 7.5
+const GRAVITY = 19
 // Four breaths in the cheetah's 10.8 second recording.
 export const sleepBreath = 2.7
 
@@ -96,10 +97,16 @@ export class Player {
   }
   private transition = 0
   private mountTime = MOUNT_TIME
-  private verticalSpeed = 0
+  private flight?: { y: number; speed: number; origin: number }
   private impact = 0
+  get flightY() {
+    return this.flight?.y
+  }
+  get jumpOffset() {
+    return this.flight ? this.flight.y - this.flight.origin : 0
+  }
   get jumpSlope() {
-    return this.lift > 0 ? this.verticalSpeed / JUMP_SPEED : 0
+    return this.flight ? Math.max(-1, this.flight.speed / JUMP_SPEED) : 0
   }
   get landingProgress() {
     return 1 - this.impact
@@ -151,7 +158,8 @@ export class Player {
     this.resting = this.sitting = false
     this.sleepTime = this.sleepPose = this.sitPose = this.noRoom = 0
     this.transition = this.velocity = this.steering = this.trailBonus = 0
-    this.verticalSpeed = this.lift = this.impact = 0
+    this.flight = undefined
+    this.lift = this.impact = 0
     this.trail.length = 0
     Object.assign(this.cat, p, { yaw, speed: 0 })
     this.syncRider()
@@ -163,6 +171,30 @@ export class Player {
 
   elevation(x: number, z: number) {
     return this.dungeon ? floorY(z) : ground(x, z)
+  }
+
+  // Measure contact at the same front and rear paw span used to pose the mount.
+  catFooting() {
+    return this.dungeon ? slope(this.cat) : footing(this.cat, this.cat.yaw, 0.68)
+  }
+
+  private advanceFlight(dt: number, ledge: number | undefined, travel: number) {
+    const floor = this.catFooting().y
+    if (!this.flight) {
+      // Keep ordinary downhill strides planted, but carry momentum off steep faces.
+      if (ledge === undefined || ledge - floor <= travel * 2) return
+      this.flight = { y: ledge, speed: 0, origin: ledge }
+      this.impact = 0
+    }
+    const flight = this.flight
+    // Gravity acts in world space. Clearance is only for contact and animation.
+    flight.y += (flight.speed - 0.5 * GRAVITY * dt) * dt
+    flight.speed -= GRAVITY * dt
+    this.lift = Math.max(0, flight.y - floor)
+    if (!this.lift) {
+      this.flight = undefined
+      this.impact = 1
+    }
   }
 
   private syncRider() {
@@ -241,19 +273,13 @@ export class Player {
       this.settle(dt, site, animals)
       return
     }
-    const airborne = this.lift > 0
-    if (this.mounted && input.jump && !airborne) {
+    const a = this.focus
+    if (this.mounted && input.jump && !this.flight) {
+      const y = this.catFooting().y
+      this.flight = { y, speed: JUMP_SPEED, origin: y }
       this.impact = 0
-      this.verticalSpeed = JUMP_SPEED
-    }
-    this.verticalSpeed -= 19 * dt
-    this.lift = Math.max(0, this.lift + this.verticalSpeed * dt)
-    if (!this.lift) {
-      this.verticalSpeed = 0
-      if (airborne) this.impact = 1
     }
 
-    const a = this.focus
     const throttle = clamp(input.forward, -1, 1)
     const lane = trailDistance(a.x, a.z) - trailWidth(a.x, a.z)
     const onTrail = !this.dungeon && this.mounted && throttle > 0 ? smooth(0.35, -0.25, lane) : 0
@@ -265,23 +291,28 @@ export class Player {
         : 2.45
     const reverseSpeed = this.mounted ? 2.4 : 1.65
     const target = throttle * (throttle < 0 ? reverseSpeed : forwardSpeed)
-    this.velocity = damp(this.velocity, target, this.lift ? 2 : 10, dt)
+    this.velocity = damp(this.velocity, target, this.flight ? 2 : 10, dt)
     a.speed = Math.abs(this.velocity)
 
     // Steering belongs to the actor. Camera lag and free look cannot change the path.
     this.steering = damp(this.steering, clamp(input.right, -1, 1), 16, dt)
     const turnRate = mix(2.85, 1.65, smooth(2.45, 15, a.speed))
-    const turnStep = -this.steering * turnRate * (this.lift ? 0.4 : 1) * dt
+    const turnStep = -this.steering * turnRate * (this.flight ? 0.4 : 1) * dt
     const heading = a.yaw + turnStep / 2 + (this.velocity < 0 ? Math.PI : 0)
     a.yaw += turnStep
     const step = a.speed * dt
+    const ledge =
+      this.mounted && !this.flight && !this.dungeon && step > 0 && rockCover(a.x, a.z)
+        ? this.catFooting().y
+        : undefined
     const travel = this.dungeon
       ? passageStep(a, heading, step, this.dungeon)
-      : assistedStep(a, heading, step, this.steering, animals)
+      : assistedStep(a, heading, step, this.steering, animals, !!this.flight)
     const cadence = this.mounted ? catCadence(a.speed) : (a.speed * TAU) / strideLength(a.speed)
     if (step > 0) a.stride += dt * Math.sign(this.velocity) * cadence * (travel / step)
     if (dt > 0) a.speed = travel / dt
     if (site && this.lift < 0.7 && distance(a, site) < 5) avoidCamp(a, site, this.mounted)
+    if (this.flight || ledge !== undefined) this.advanceFlight(dt, ledge, travel)
     if (this.mounted) this.syncRider()
     else if (this.dungeon) this.followInCave(dt, this.dungeon)
     else if (site && rest) this.settle(dt, site, animals)

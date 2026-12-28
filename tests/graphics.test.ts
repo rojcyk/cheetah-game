@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import { Weather } from '../src/game/weather.ts'
 import { balanced, presets, renderRatio } from '../src/render/graphics.ts'
+import { range, setViewDistance } from '../src/render/fade.ts'
 import { Land } from '../src/render/land.ts'
+import { Sky } from '../src/render/sky.ts'
 import { graphicsControls, readGraphics } from '../src/ui/graphics.ts'
 
 function fixture(t: TestContext, blocked = false) {
@@ -18,13 +20,33 @@ function fixture(t: TestContext, blocked = false) {
       saved.set(key, value)
     },
   }
-  const grass = { id: 'grass', name: 'grass', type: 'range', value: '', setAttribute() {}, oninput() {} }
+  const grass = {
+    id: 'grass',
+    name: 'grass',
+    type: 'range',
+    min: '0',
+    max: '100',
+    value: '',
+    style: { setProperty: t.mock.fn() },
+    setAttribute() {},
+    oninput() {},
+  }
+  const distance = {
+    ...grass,
+    id: 'view-distance',
+    name: 'viewDistance',
+    min: '80',
+    max: '200',
+    style: { setProperty: t.mock.fn() },
+  }
+  const readout = { textContent: '' }
   const adaptive = { name: 'adaptive', type: 'checkbox', checked: false, oninput() {} }
   const buttons = new Map<string, HTMLButtonElement>()
   const reset = { onclick() {} }
   const warning = { hidden: true }
   const elements: Record<string, unknown> = {
-    graphics: { querySelectorAll: () => [grass, adaptive] },
+    graphics: { querySelectorAll: () => [grass, distance, adaptive] },
+    'view-distance-value': readout,
     presets: { append: (b: HTMLButtonElement) => buttons.set(b.textContent!, b) },
     'graphics-warning': warning,
     'reset-graphics': reset,
@@ -47,11 +69,11 @@ function fixture(t: TestContext, blocked = false) {
       else Reflect.deleteProperty(globalThis, name)
     })
   }
-  return { saved, grass, adaptive, buttons, reset, warning }
+  return { saved, grass, distance, readout, adaptive, buttons, reset, warning }
 }
 
 test('presets, custom edits and restoring defaults round-trip independently of the HUD', (t) => {
-  const { saved, buttons, grass, adaptive, reset } = fixture(t)
+  const { saved, buttons, grass, distance, readout, adaptive, reset } = fixture(t)
   const change = t.mock.fn()
   graphicsControls(change)
   assert.deepEqual(change.mock.calls[0]!.arguments[0], balanced)
@@ -60,13 +82,19 @@ test('presets, custom edits and restoring defaults round-trip independently of t
     buttons.get(name)!.click()
     assert.deepEqual(readGraphics(), preset)
     assert.equal(grass.value, String(preset.grass))
+    assert.equal(readout.textContent, preset.viewDistance + ' m')
     assert.equal(adaptive.checked, preset.adaptive)
   }
   grass.value = '0'
   grass.oninput()
+  distance.value = '170'
+  distance.oninput()
+  assert.equal(readout.textContent, '170 m')
+  assert.deepEqual(distance.style.setProperty.mock.calls.at(-1)!.arguments, ['--level', '75%'])
+  assert.deepEqual(grass.style.setProperty.mock.calls.at(-1)!.arguments, ['--level', '0%'])
   adaptive.checked = true
   adaptive.oninput()
-  const custom = { ...presets.Quality, grass: 0, adaptive: true }
+  const custom = { ...presets.Quality, grass: 0, viewDistance: 170, adaptive: true }
   assert.deepEqual(change.mock.calls.at(-1)!.arguments[0], custom)
   assert.deepEqual(readGraphics(), custom)
   reset.onclick()
@@ -84,6 +112,7 @@ test('corrupt settings fall back safely and invalid fields do not erase valid ch
     'acacia.graphics',
     JSON.stringify({
       resolution: 500,
+      viewDistance: 205,
       grass: 22,
       shadows: -1,
       antialias: 16,
@@ -92,6 +121,45 @@ test('corrupt settings fall back safely and invalid fields do not erase valid ch
     }),
   )
   assert.deepEqual(readGraphics(), { ...balanced, reflections: false })
+  saved.set('acacia.graphics', JSON.stringify({ grass: 75, bloom: false }))
+  assert.deepEqual(readGraphics(), { ...balanced, grass: 75, bloom: false })
+})
+
+test('clear-weather fog follows the selected distance and closes in with rain or dust', (t) => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { matchMedia: () => ({ matches: true }) },
+  })
+  t.after(() => {
+    setViewDistance(balanced.viewDistance)
+    if (previous) Object.defineProperty(globalThis, 'window', previous)
+    else Reflect.deleteProperty(globalThis, 'window')
+  })
+  const scene = new T.Scene()
+  const sky = new Sky(scene)
+  const camera = new T.PerspectiveCamera()
+  const weather = new Weather()
+  const fog = scene.fog
+  assert.ok(fog instanceof T.Fog)
+  const update = () => sky.update(12, camera, { x: 0, z: 0 }, weather, 0)
+  const limits = range.landscape
+  for (const metres of [80, 130, 200]) {
+    setViewDistance(metres)
+    update()
+    assert.equal(fog.far, metres)
+    assert.equal(fog.near, metres / 4)
+    assert.equal(limits.y, metres)
+    assert.ok(limits.x < limits.y && range.wildlife.y <= 112)
+  }
+  weather.dust = 1
+  update()
+  const windy = fog.far
+  assert.ok(windy < 200)
+  weather.dust = 0
+  weather.rain = 1
+  update()
+  assert.ok(fog.near < fog.far && fog.far < windy)
 })
 
 test('blocked storage keeps graphics controls working for this session', (t) => {

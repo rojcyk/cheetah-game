@@ -1,7 +1,4 @@
 /* Lens controls stay outside the WebGL canvas and the saved image. */
-#world:focus {
-  outline: none;
-}
 #hud.photographing {
   background: none;
 }
@@ -246,11 +243,11 @@
 }
 
 /* A stitched cover, a crease at the binding and two warm paper leaves. */
-#overlay:has(#journal:not([hidden])) {
+#overlay:has(.book-dialog:not([hidden])) {
   background: radial-gradient(ellipse at 50% 40%, #26180969, #130d0ad9);
   backdrop-filter: blur(12px);
 }
-#journal {
+.book-dialog {
   --ink: #563622;
   --sepia: #86542d;
   --paper: #f6e8c9;
@@ -264,13 +261,13 @@
   gap: clamp(13px, 3.8vh, 38px);
   padding: 22px 6vw 10px;
 }
-#close-journal {
+.book-close {
   position: absolute;
   right: 16px;
   top: 16px;
   z-index: 3;
 }
-#book {
+.book {
   position: relative;
   --cover: clamp(10px, 1.4vw, 18px);
   width: min(100%, 123vh, 1180px);
@@ -474,15 +471,17 @@
 .paper-face .page::before {
   display: none;
 }
+.taped {
+  position: relative;
+  box-shadow:
+    0 3px 6px #36180245,
+    0 1px 2px #41220e41;
+}
 .mounted-print {
   display: flex;
   background: #fffdf1;
   padding: 2% 2% 3.2%;
-  box-shadow:
-    0 3px 6px #36180245,
-    0 1px 2px #41220e41;
   transform: rotate(2deg);
-  position: relative;
   min-height: 0;
   max-width: 100%;
   max-height: 93%;
@@ -500,21 +499,22 @@
 .mounted-print:hover {
   transform: rotate(0.7deg) scale(1.02);
 }
-.mounted-print::before,
-.mounted-print::after {
+.taped::before,
+.taped::after {
   content: '';
   position: absolute;
+  pointer-events: none;
   width: min(8vw, 95px);
   height: clamp(18px, 2.35vw, 32px);
   background: repeating-linear-gradient(90deg, #d9af66b8, #eacb8a99 3px);
   box-shadow: 0 1px 1px #643f2121;
 }
-.mounted-print::before {
+.taped::before {
   left: -6%;
   top: -1%;
   transform: rotate(-31deg);
 }
-.mounted-print::after {
+.taped::after {
   right: -6%;
   bottom: -1%;
   transform: rotate(-38deg);
@@ -546,7 +546,7 @@
   margin-bottom: 18px;
   color: var(--sepia);
 }
-#first-photo {
+.book-action {
   margin: auto;
   padding: 12px 24px;
   color: #fff9eb;
@@ -640,7 +640,7 @@
   color: #fff4db;
 }
 @media (max-aspect-ratio: 1/1), (max-width: 660px) and (min-height: 530px) {
-  #journal {
+  .book-dialog {
     padding: 56px 14px 12px;
     gap: 18px;
   }
@@ -718,7 +718,7 @@
     grid-row: 2/-1;
     padding-bottom: 24%;
   }
-  #close-journal {
+  .book-close {
     top: 6px;
     right: 10px;
   }
@@ -740,16 +740,16 @@
     perspective: calc(var(--leaf) * 9);
     perspective-origin: left 32%;
   }
-  #journal {
+  .book-dialog {
     padding: 10px 52px;
     gap: 10px;
   }
-  #book {
+  .book {
     width: min(100%, 130vh);
     --cover: 8px;
     outline-offset: -4px;
   }
-  #close-journal {
+  .book-close {
     top: 6px;
     right: 6px;
   }
@@ -836,5 +836,43 @@
   #shutter::before,
   .mounted-print {
     transition: none;
+  }
+}
+
+/* The map and settings are each a single sheet in the journal cover. */
+.single-sheet {
+  padding: clamp(12px, 3vh, 32px) 68px;
+  pointer-events: none;
+}
+.single-sheet .book {
+  aspect-ratio: auto;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  pointer-events: auto;
+}
+.sheet-page {
+  background-image: linear-gradient(90deg, #9b733836, transparent 6%, #fff5d866 75%, #9f70411c);
+  border-radius: 7px;
+}
+.sheet-page::before {
+  z-index: 1;
+}
+.book-doodle {
+  display: block;
+  max-width: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+@media (max-width: 860px) {
+  .single-sheet {
+    padding: 56px 10px 12px;
+  }
+  .single-sheet .book-close {
+    top: 6px;
+    right: 10px;
+  }
+}
+@media (max-height: 530px) {
+  .single-sheet {
+    padding: 8px 54px;
   }
 }

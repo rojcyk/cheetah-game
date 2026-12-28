@@ -1,0 +1,336 @@
+#hud {
+  --dock-scale: 0.825;
+}
+
+/* Keep the riding control under the same thumb as camp actions come and go. */
+#action-dock {
+  position: absolute;
+  right: calc(var(--edge) + 10px);
+  bottom: calc(var(--edge) + 12px);
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 1.65vw, 26px);
+}
+
+.action,
+#stick-knob,
+#stick::before {
+  background: linear-gradient(160deg, #fffed5, #ffe795 29%, #ef9740 55%, #ffd777 85%);
+}
+.action,
+#stick,
+#stick-knob {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1.5px #713921,
+    0 3px 0 1px #884021,
+    0 4px 0 2px #492529,
+    0 7px 11px #230c166b,
+    inset 0 1px 1px #ffffde;
+}
+.action {
+  --face: radial-gradient(circle at 44% 15%, #3b989b, #104451 82%);
+  position: relative;
+  isolation: isolate;
+  width: clamp(64px, 6.3vw, 90px);
+  text-shadow: none;
+  touch-action: manipulation;
+  transition:
+    transform 120ms,
+    filter 120ms;
+}
+.action::before {
+  content: '';
+  position: absolute;
+  inset: 6%;
+  border-radius: inherit;
+  background: var(--face);
+  box-shadow:
+    0 -1px 1px #874d31,
+    0 1px 1px #fff298,
+    inset 0 3px 5px #2511235c;
+}
+.action svg {
+  position: absolute;
+  width: 73%;
+  height: 73%;
+  fill: initial;
+  stroke: none;
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 1px #29102161);
+}
+.action kbd,
+#mini kbd {
+  position: absolute;
+  bottom: -5%;
+  right: -6%;
+  display: grid;
+  place-items: center;
+  min-width: 1.66em;
+  height: 1.54em;
+  font:
+    800 clamp(14px, 1.24vw, 18px)/1 system-ui,
+    sans-serif;
+  color: #48251b;
+  background: linear-gradient(#fffbe9, #ffdb91);
+  border: 1.5px solid #fff9d6;
+  border-radius: 6px;
+  box-shadow:
+    0 2px 0 1px #a46336,
+    0 2px 0 2px #522c25;
+  pointer-events: none;
+}
+#actions .action {
+  width: var(--tool-size);
+  box-shadow:
+    0 0 0 1px #713921,
+    0 2px 0 1px #884021,
+    0 3px 0 1px #492529,
+    0 4px 6px #230c166b,
+    inset 0 1px 1px #ffffde;
+}
+#actions kbd,
+#mini kbd {
+  right: -9%;
+  bottom: -13%;
+  font-size: 11px;
+  padding-inline: 3px;
+  border-width: 1px;
+  border-radius: 4px;
+  box-shadow: 0 1px 0 1px #824829;
+}
+#mini kbd {
+  right: 13%;
+  bottom: 13%;
+  translate: 50% 50%;
+  font-size: clamp(11px, 0.9vw, 13px);
+  text-shadow: none;
+  pointer-events: auto;
+}
+#journal-button,
+#run-button,
+.action[data-icon='ride'],
+.action[data-icon='fire'],
+.action[data-icon='exit'] {
+  --face: radial-gradient(circle at 45% 36%, #c35928, #672330 75%);
+}
+#pause-button,
+#jump-button,
+.action[data-icon='sleep'] {
+  --face: radial-gradient(circle at 40% 40%, #4b59a6, #271545 80%);
+}
+.action[data-icon='release'],
+.action[data-icon='outside'],
+.action[data-icon='blocked'] {
+  --face: radial-gradient(circle at 42% 18%, #90535a, #4a2732 80%);
+}
+.action[data-icon='confirm'] {
+  --face: radial-gradient(circle at 42% 18%, #4bc69e, #04695e 78%);
+}
+#free-action {
+  width: clamp(50px, 4.7vw, 68px);
+}
+@media (hover: hover) {
+  .action:hover {
+    filter: brightness(1.09);
+    transform: translateY(-2px) scale(1.045);
+  }
+}
+.action:active {
+  transform: scale(0.94);
+}
+
+#ride-button:disabled {
+  opacity: 1;
+}
+
+#run-button {
+  color: #ffda7c;
+}
+#run-button kbd {
+  padding-inline: 0.35em;
+  font-size: clamp(12px, 1vw, 15px);
+}
+#run-button[aria-pressed='true'] {
+  --face: radial-gradient(circle at 45% 36%, #fffaad, #ffae26 72%, #ee6f21);
+  color: #832e19;
+  filter: drop-shadow(0 0 7px #ffbd36);
+}
+#run-button[aria-pressed='true'] .sparkle {
+  position: absolute;
+  right: -1%;
+  top: -5%;
+  width: 29%;
+  aspect-ratio: 1;
+  background: #fffcd2;
+  clip-path: polygon(50% 0, 64% 36%, 100% 50%, 64% 64%, 50% 100%, 36% 64%, 0 50%, 36% 36%);
+}
+@media not (pointer: coarse) {
+  #action-dock {
+    scale: var(--dock-scale);
+    transform-origin: bottom right;
+  }
+  #hud:not(.mounted) #run-button {
+    display: none;
+  }
+}
+
+/* Pin the tip to the animal. Keep the whole touch target inside the safe area. */
+#rescue-action {
+  --face: radial-gradient(circle at 42% 18%, #894760, #482542 80%);
+  --size: clamp(60px, 5.3vw, 80px);
+  --margin: calc(var(--size) / 2 + 11px);
+  width: var(--size);
+  position: absolute;
+  left: clamp(
+    calc(var(--left, 0px) + var(--margin)),
+    var(--pin-x),
+    calc(100% - var(--right, 0px) - var(--margin))
+  );
+  top: clamp(
+    calc(var(--top, 0px) + 108px + var(--size)),
+    var(--pin-y),
+    calc(100% - var(--bottom, 0px) - var(--clearance, 145px))
+  );
+  translate: -50% -123%;
+  filter: drop-shadow(0 0 7px #ffbd5975);
+}
+#rescue-action::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 87%;
+  width: 41%;
+  height: 36%;
+  clip-path: polygon(0 0, 100% 0, 60% 83%, 49% 93%, 38% 82%);
+  background: linear-gradient(110deg, #ffdf71 42%, #de8936 83%);
+}
+#rescue-action kbd {
+  right: -14%;
+  bottom: 1%;
+}
+
+@media (pointer: coarse) {
+  .action kbd,
+  #mini kbd,
+  #hud:not(.mounted) #jump-button,
+  #hud.seated #run-button {
+    display: none;
+  }
+  #hud {
+    --action-size: clamp(52px, 16vw, 64px);
+    --step: calc(var(--action-size) + 12px);
+    --dock-right: calc(var(--right) + 22px);
+    --dock-bottom: calc(var(--bottom) + 25px);
+  }
+  #action-dock {
+    right: var(--dock-right);
+    bottom: var(--dock-bottom);
+    display: grid;
+    grid-template: repeat(2, var(--action-size)) / repeat(2, var(--action-size));
+    gap: 12px;
+    place-items: center;
+  }
+  #action-dock .action,
+  #jump-button {
+    width: var(--action-size);
+    scale: var(--dock-scale);
+  }
+  /* Keep the same thumb positions and restore the full tap area around the smaller art. */
+  #action-dock .action::after,
+  #jump-button::after {
+    content: '';
+    position: absolute;
+    inset: calc(50% - 50% / var(--dock-scale));
+  }
+  #jump-button {
+    position: absolute;
+    right: var(--dock-right);
+    bottom: calc(var(--dock-bottom) + var(--step));
+  }
+  /* Lower right is always ride or sleep. Sprint and jump use the other two corners. */
+  #ride-button,
+  #sleep-action {
+    grid-area: 2 / 2;
+  }
+  #camp-action,
+  #cave-action,
+  #tent-action {
+    grid-area: 1 / 2;
+  }
+  #run-button,
+  #hud.seated #camp-action,
+  #hud.in-tent #tent-action {
+    grid-area: 2 / 1;
+  }
+  #action-dock #free-action {
+    width: max(46px, calc(var(--action-size) * 0.85));
+    grid-area: 1 / 1;
+  }
+  #hud.mounted #cave-action {
+    grid-area: 1 / 1;
+  }
+  #rescue-action {
+    --size: 56px;
+    --clearance: calc(2 * var(--step) + 25px);
+  }
+
+  #stick {
+    position: absolute;
+    bottom: calc(var(--bottom) + 30px);
+    left: calc(var(--left) + 30px);
+    width: 108px;
+    pointer-events: auto;
+    touch-action: none;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(circle closest-side, #39202b99, #153d47c9 72%, #182231eb 91%);
+  }
+  /* The bezel leaves the well translucent so the trail still shows through. */
+  #stick::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    mask: radial-gradient(circle closest-side, transparent 90%, black 92%);
+  }
+  #stick svg {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    stroke: none;
+    pointer-events: none;
+  }
+  #stick-knob {
+    position: relative;
+    width: 48px;
+    pointer-events: none;
+  }
+  #stick-knob::before {
+    content: '';
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    background:
+      radial-gradient(ellipse 32% 14% at 37% 19%, #edffebcc, transparent),
+      radial-gradient(circle at 42% 25%, #64e0c3, #198585 54%, #114255 82%);
+    box-shadow:
+      inset 0 1px 3px #fff9c799,
+      0 -1px 1px #834629,
+      0 1px 1px #fff5b4;
+  }
+  #stick:active #stick-knob {
+    filter: brightness(1.13);
+  }
+}
+@media (max-height: 500px) {
+  #rescue-action {
+    top: clamp(
+      calc(var(--top, 0px) + 74px + var(--size)),
+      var(--pin-y),
+      calc(100% - var(--bottom, 0px) - 54px)
+    );
+  }
+}

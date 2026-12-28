@@ -2,6 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
 import { Cheetah } from '../src/models/cheetah.ts'
+import { ChaseCamera } from '../src/render/camera.ts'
+import { FieldCamera } from '../src/render/lens.ts'
 import { distance } from '../src/game/math.ts'
 import { Player } from '../src/game/player.ts'
 import {
@@ -9,6 +11,7 @@ import {
   lakeDistance,
   localLake,
   nearbyTrees,
+  outcrop,
   region,
   rockCover,
   ground,
@@ -211,6 +214,62 @@ test('the girl and cheetah can cross the whole kopje without jumping', () => {
     }
     assert.ok(highest > 2 && p.focus.z < -32)
   }
+})
+
+test('a sprint jump clears the mesa in one arc with the rider and both cameras following', () => {
+  const { x, z } = outcrop(-1, -1)!
+  const p = new Player()
+  const cat = new Cheetah()
+  const view = new ChaseCamera('locked')
+  const lens = new FieldCamera()
+  p.relocate({ x, z }, -Math.PI / 2)
+  view.arrive(p)
+  view.resize(844, 390)
+  for (let i = 0; i < 24; i++) {
+    p.update(dt, sprint)
+    view.update(p, dt)
+  }
+  const takeoff = p.catFooting().y
+  let apex = takeoff
+  let gap = 0
+  let previous = takeoff
+  for (let i = 0; i < 120; i++) {
+    p.update(dt, { ...sprint, jump: i === 0 || i === 65 })
+    const saddle = cat.update(p, i * dt)
+    view.update(p, dt)
+    view.camera.updateMatrixWorld()
+    const y = cat.root.position.y
+    // The face drops several metres between strides. Neither the speed
+    // nor the flight path should respond to the rock passing underneath.
+    if (i < 25) assert.ok(p.cat.speed > 14 && y > takeoff)
+    assert.ok(Math.abs(y - previous) < 0.41)
+    assert.ok(Math.abs(p.jumpSlope) <= 1)
+    assert.ok(Math.abs(lens.update(p, 1).position.y - y - 1.98) < 0.01)
+    const seat = new Vector3(saddle.x, saddle.y, saddle.z).project(view.camera)
+    assert.ok(Math.abs(seat.y) < 0.7)
+    previous = y
+    apex = Math.max(apex, y)
+    gap = Math.max(gap, p.lift)
+    if (i === 65) assert.ok(p.lift > 5 && p.jumpSlope < 0 && !p.canMount)
+  }
+  assert.ok(apex - takeoff > 1.3 && apex - takeoff < 1.55)
+  assert.ok(gap > 12)
+  assert.equal(p.lift, 0)
+  assert.equal(p.flightY, undefined)
+  assert.ok(p.canMount)
+})
+
+test('riding off a steep edge without jumping starts a fall and relocation clears it', () => {
+  const { x, z } = outcrop(-1, -1)!
+  const p = new Player()
+  p.relocate({ x, z }, -Math.PI / 2)
+  for (let i = 0; i < 55; i++) p.update(dt, sprint)
+  assert.ok(p.lift > 8 && p.jumpSlope < 0)
+  p.relocate({ x: 0, z: 0 }, 0)
+  p.update(dt, sprint)
+  assert.equal(p.flightY, undefined)
+  assert.equal(p.lift, 0)
+  assert.equal(p.jumpSlope, 0)
 })
 
 test('trails boost mounted movement, with speed effects exclusive to sprinting', () => {

@@ -1,7 +1,6 @@
 import * as T from 'three'
 import { clamp, mix, smooth, TAU } from '../game/math.ts'
-import { slope } from '../game/passage.ts'
-import { footing, waterDepth } from '../game/terrain.ts'
+import { waterDepth } from '../game/terrain.ts'
 import { Gestures } from './gestures.ts'
 import { sleepBreath, type Player, type Pose } from '../game/player.ts'
 import { coat, joint, type Vec } from './forms.ts'
@@ -425,15 +424,15 @@ export class Cheetah {
     const doze = smooth(0.42, 1, player.sleepPose)
     const breath = Math.sin((player.sleepTime * TAU) / sleepBreath)
     const action = smooth(0, 1.6, cat.speed)
-    const depth = player.dungeon ? 0 : waterDepth(cat.x, cat.z)
+    const depth = player.dungeon ? 0 : Math.max(0, waterDepth(cat.x, cat.z) - lift)
     this.gestures.update(player, t, depth)
     const { stretch, yawn, groom, lick, hug } = this.gestures
     const gait = sampleGait(cat.stride, cat.speed, lift, player.jumpSlope)
     const { sprint, extension, load, leap, bounce, spine } = gait
     const bank = player.mounted ? -player.steering * smooth(0, 12, cat.speed) * 0.19 : 0
-    const support = player.dungeon ? slope(cat) : footing(cat, cat.yaw, 0.68)
+    const support = player.catFooting()
     const tilt = support.pitch * (1 - smooth(0, 0.65, lift))
-    this.root.position.set(cat.x, support.y + lift, cat.z)
+    this.root.position.set(cat.x, player.flightY ?? support.y, cat.z)
     this.root.rotation.set(tilt, cat.yaw, 0, 'YXZ')
     this.body.position.y = 0.932 + 0.009 * Math.sin(t * 2.7) * (1 - action) + bounce - 0.108 * player.landing
     this.body.position.y = mix(this.body.position.y, 0.392 + 0.012 * breath, rest)
@@ -498,11 +497,13 @@ export class Cheetah {
       const height = paw.height + 0.57 * raised
       const pitch = paw.pitch + 0.35 * raised
       const z = socket.z + reach
-      const slope = clamp(
-        player.elevation(cat.x + c * x + s * z, cat.z - s * x + c * z) - support.y + Math.sin(tilt) * z,
-        -0.21,
-        0.21,
-      )
+      const slope =
+        (1 - leap) *
+        clamp(
+          player.elevation(cat.x + c * x + s * z, cat.z - s * x + c * z) - support.y + Math.sin(tilt) * z,
+          -0.21,
+          0.21,
+        )
       upper.position.set(x, socket.y + 0.016 - bounce * 0.49 + slope * 0.42, socket.z)
       const drop = this.body.position.y + upper.position.y - 0.184 - slope - height - rest * 0.052
       plantPaw(leg, reach, drop, pitch)

@@ -12,6 +12,7 @@ import { Fauna } from './models/animals.ts'
 import { Cheetah } from './models/cheetah.ts'
 import { Rider } from './models/rider.ts'
 import { ChaseCamera } from './render/camera.ts'
+import { setViewDistance } from './render/fade.ts'
 import { Film } from './render/film.ts'
 import { FrameRate } from './render/frameRate.ts'
 import { Land } from './render/land.ts'
@@ -25,10 +26,9 @@ import { Soundscape } from './audio/soundscape.ts'
 import { audioControls } from './ui/audio.ts'
 import { fullscreenControls } from './ui/fullscreen.ts'
 import { graphicsControls } from './ui/graphics.ts'
-import { loading } from './ui/loading.ts'
-import { enableInstallation } from './ui/install.ts'
+import type { loading as loadingScreen } from './ui/loading.ts'
 
-async function start() {
+export async function start(loading: typeof loadingScreen) {
   await loading.stage(0.18)
   const canvas = document.querySelector<HTMLCanvasElement>('#world')!
   const film = new Film(canvas)
@@ -54,11 +54,10 @@ async function start() {
   const rider = new Rider()
   scene.add(cat.root, rider.root)
   await loading.stage(0.56)
-  land.update(player.focus.x, player.focus.z, 0, weather)
-  await loading.stage(0.84)
   const audio = new Soundscape()
   const controls = new Controls(view, clock, weather, audioControls(audio), caves)
   const { photos } = controls
+  photos.journal.onPageTurn = () => audio.turnPage()
   const { lens } = photos
   const rescues = new RescueCounter(canvas)
   fullscreenControls()
@@ -66,6 +65,7 @@ async function start() {
   let width = 0,
     height = 0
   graphicsControls((settings) => {
+    setViewDistance(settings.viewDistance)
     film.setGraphics(settings)
     sky.setShadows(settings.shadows)
     land.grassDensity = settings.grass / 100
@@ -73,6 +73,8 @@ async function start() {
     if (width && height) film.resize(width, height, rate.scale)
     dirty = true
   })
+  land.update(player.focus.x, player.focus.z, 0, weather)
+  await loading.stage(0.84)
   // WebKit can report a shorter window than the installed app's canvas.
   // Keep the projection and adaptive resolution tied to the visible surface.
   function resize() {
@@ -147,17 +149,23 @@ async function start() {
       cat.root.visible = !lens.active || (!player.mounted && !player.hopping)
       sky.update(clock.hour, camera, focus, weather, elapsed)
       const target = rescues.update(room ?? wildlife, reducedMotion.matches)
+      const patient = player.sitting || lens.active ? undefined : wildlife.healable(player)
       let takeoff: Point | undefined
       if (room && cavern) {
         cavern.update(room, player, elapsed, sky.day * (1 - 0.6 * weather.rain), camera, target)
         film.render(cavern.scene, camera, undefined, elapsed, 0, lens.active)
       } else {
         fauna.update(wildlife.animals, focus, elapsed)
-        fieldHeart(wildlife, fauna, camera, target, lens.active ? undefined : wildlife.patient)
+        fieldHeart(wildlife, fauna, camera, target, lens.active || patient ? undefined : wildlife.patient)
         takeoff = land.update(focus.x, focus.z, elapsed, weather, player, sky.day)
         water.update(focus, sky, elapsed, weather)
         atmosphere.update(player, sky.day, elapsed, controls.paused ? 0 : dt, weather)
         film.render(scene, camera, sky, elapsed, reducedMotion.matches ? 0 : player.trailEffect, lens.active)
+      }
+      if (!lens.active && !controls.paused) {
+        const captive = room?.animals[0]
+        const height = captive && cavern ? cavern.fauna.standingHeight(captive) + 0.18 : 1.25
+        controls.actions.track(player, camera, patient, caves.prompt(player), height)
       }
       if (lens.active && photos.requested) {
         audio.shutter()
@@ -187,10 +195,3 @@ async function start() {
   frame(last)
   loading.finish()
 }
-
-// Capture the browser's install offer before the first loading frame yields.
-enableInstallation()
-void start().catch((error) => {
-  loading.fail()
-  console.error(error)
-})

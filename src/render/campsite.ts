@@ -212,7 +212,7 @@ export class Campsite {
     this.fire = fire
   }
   update(site: CampSite | undefined, x: number, z: number) {
-    this.root.visible = !!site && Math.hypot(site.x - x, site.z - z) < range.landscape[1] + 6
+    this.root.visible = !!site && Math.hypot(site.x - x, site.z - z) < range.landscape.y + 6
     if (site === this.current) return
     this.current = site
     for (const burner of this.burners) this.fire.remove(burner)

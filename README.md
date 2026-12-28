@@ -15,9 +15,11 @@ Open the local address Vite prints. The game builds its models and scenery proce
 
 ## Install on a phone
 
-Open the deployed game over HTTPS. On iPhone or iPad, use **Safari → Share → Add to Home Screen**, turn on **Open as Web App** when offered, and tap **Add**. On Android, open **Pause → Install Acacia** when available or use the browser's install menu.
+Open the deployed game over HTTPS. On iPhone or iPad, use **Safari → Share → Add to Home Screen**, turn on **Open as Web App** when offered, and tap **Add**. On Android, open **Pause → Install** or use the browser's install menu.
 
-Launch the installed game once while online so the browser can cache the world, controls, music and sound effects. Subsequent launches work offline while the browser retains the site data. A new release downloads in the background. Once it finishes, reload or reopen the game to use the update. Other Acacia windows can stay open.
+Launch the installed game once while online so the browser can cache the world, controls, music and sound effects. Subsequent launches work offline while the browser retains the site data.
+
+Acacia checks for updates on launch, on returning to the app, on reconnecting and every ten minutes while visible. At startup, **Updating Acacia** and **Loading** share one scene and progress bar. When an update is ready during startup, the new game opens without a page refresh. Slow downloads and updates found during play wait for the next launch so you can keep exploring.
 
 To host the game, run `npm run build` and serve the contents of `dist/` at an HTTPS origin or a subdirectory with a trailing slash. Serve `sw.js` as JavaScript and allow it to revalidate. For local testing, use `npm run preview` and open its localhost address. Development mode skips the service worker to keep live edits visible.
 
@@ -31,33 +33,36 @@ To host the game, run `npm run build` and serve the contents of `dist/` at an HT
 | Space | Jump while riding |
 | E | Dismount or hop back on when the cheetah is close |
 | C | Set up camp on foot, sit by the fire or stand up |
-| Enter | Heal a sick animal, free one at a gate, leave a cave, or enter and leave the tent when seated |
+| Q | Heal a sick animal, free one at a gate, leave a cave, or enter and leave the tent when seated |
 | Z | Sleep until morning inside the tent |
 | Mouse drag and scroll | Orbit the camera and change the zoom on desktop |
 | P | Raise or lower the field camera |
 | Enter or click the view | Take a photo with the camera open |
 | J | Open the safari journal |
-| M | Open the map. Drag to pan, select dry land to set a waypoint, select again to clear it |
+| M | Toggle the full map. You can also click or tap the minimap to open it. Drag to pan, select dry land to set a waypoint, select again to clear it |
 | T | Advance to the next lighting preset |
 | R | Cycle through breeze, rain, storm and strong wind |
 | H | Temporarily hide or restore the interface |
 | F twice | Release your companion while standing on the savanna |
-| V | Mute or unmute all audio |
 | Esc | Pause, adjust graphics, interface or sound, or resume |
 
-Open **Pause** for the sound and fullscreen buttons. Fullscreen appears on supported devices. The camera follows your heading on foot and in the saddle. The arrow keys work like WASD. On desktop, drag to look around without changing direction. The camera returns behind you as you move.
+Open **Pause → General → World** to change the time or weather and resume playing. On supported devices, you can switch to fullscreen under **Pause → General → Display**. **Pause → Controls** groups keyboard and mouse controls by activity. The camera follows your heading on foot and in the saddle. The arrow keys work like WASD. On desktop, drag to look around without changing direction. The camera returns behind you as you move.
 
-On a touchscreen, push the left stick forward or back and steer it left or right. The camera keeps you centred even when an animal follows you. You can still drag the full map to explore. The runner toggles sprint, the upward arrow jumps, and the paw with a downward arrow dismounts. On foot the paw arrow points up to mount again. The pause menu also lets you change the time.
+The lower-right pictures show the available actions. On desktop, click a picture or press its letter. The rescue heart appears above the animal when it is close enough to help.
 
-The sprint indicator turns gold when sprint is on. Release the movement keys or stick to stop. Sprint stays selected until you toggle it off. On foot and in the saddle, you can climb rock ledges without jumping. When you approach a tree or animal, movement bends around it where there's room. Steer toward the side you want to pass on.
+On a touchscreen, push the left stick forward or back and steer it left or right. The camera keeps you centred even when an animal follows you. You can still drag the full map to explore. The runner toggles sprint, the upward arrow jumps, and the boots dismount. Tap the cheetah portrait to mount again. The pause menu also lets you change the time.
+
+While riding, click the runner beside the boots to toggle sprint. The runner turns gold when sprint is on. On touchscreens it also appears on foot. Release the movement keys or stick to stop. Sprint stays selected until you toggle it off. On foot and in the saddle, you can climb rock ledges without jumping. When you approach a tree or animal, movement bends around it where there's room. Steer toward the side you want to pass on.
 
 Stop on dry ground for a while to see the cheetah stretch, yawn or groom a paw. In the saddle the rider sometimes leans down to hug her. You can move away at any time. Watch the cheetah tuck her front paws as she jumps, then reach forward and bend her legs to absorb the landing.
 
 Following a trail gives the mounted cheetah up to 20% more speed, reaching 6.24 m/s normally or 18 m/s at a sprint. The speed bonus builds as you follow the path and fades as you leave. Only boosted sprints add golden streaks at the edges of the screen and widen the view further. The system's reduced motion setting turns off both effects.
 
-Under **Pause → General → Interface**, choose whether to display the minimap, controls, top buttons, compass, logo, map name, time and weather, rescue total, and FPS. The optional FPS counter appears beside the weather and averages rendered frames over about three quarters of a second. If you hide the top buttons, press **Esc** or press and hold the scenery to reopen settings. **Show all** restores every section. The game saves these preferences in local storage when available.
+Under **Pause → General → Interface**, choose whether to display the minimap, controls, top buttons, compass, logo, map name, time and weather, rescue total, and FPS. The optional FPS counter appears beside the weather and averages rendered frames over about three quarters of a second. If you hide the top buttons, press **Esc** or press and hold the scenery to reopen settings. **Show all** restores every section. When all sections are visible, it changes to **Hide all**. The game saves these preferences in local storage when available.
 
-Under **Pause → Graphics**, choose **Performance** to reduce rendering work, **Balanced** for the original settings or **Quality** for a sharper image at a fixed render scale. You can also adjust render scale, grass density, anti-aliasing, shadows, water reflections, ambient occlusion and bloom with sun rays. Changes apply immediately and save in local storage when available. **Restore defaults** returns graphics to Balanced.
+Under **Pause → Graphics**, use **Render distance** to see between 80 and 200 metres across the savanna in clear weather. Longer distances reveal more trees, rocks and lakes and can lower the frame rate. Rain and dust still shorten visibility. The presets use 100 m for **Performance**, 130 m for **Balanced** and 200 m for **Quality**.
+
+You can also adjust render scale, grass density, anti-aliasing, shadows, water reflections, ambient occlusion and bloom with sun rays. Changes apply immediately and save in local storage when available. **Restore defaults** returns graphics to Balanced.
 
 With **Adaptive resolution** on, the game lowers the render scale during sustained slowdowns and restores it in stages once the frame rate recovers. The interface stays at the screen's native resolution. The FPS switch only controls the readout.
 
@@ -77,13 +82,13 @@ Photos save automatically to IndexedDB in the current browser or installed app. 
 
 ## Camping
 
-Dismount on the savanna and press **C** or tap **Set up camp**. Choose open, dry ground away from rocks and trees. Your cheetah walks over to her blanket and settles down. If you have a rescued companion, it finds its own spot nearby and lies down too.
+Dismount on the savanna and press **C** or tap the tent with a plus sign. Choose open, dry ground away from rocks and trees. Your cheetah walks over to her blanket and settles down. If you have a rescued companion, it finds its own spot nearby and lies down too.
 
-Press **C** again or tap **Sit by fire** to hear *Emberlight*. Stand up with the same control or start walking. Use **E** or the paw button near your cheetah to wake her and ride away. Both animals also get up to follow if you leave on foot.
+Press **C** again or tap the campfire to hear *Emberlight*. Stand up with the same control or start walking. Use **E** or the cheetah portrait near your cheetah to wake her and ride away. Both animals also get up to follow if you leave on foot.
 
-While seated, press **Enter** or tap **Enter tent** to look out through the tent opening. On desktop you can drag to look around. Press **Enter** again or tap **Back to fire** to return to your seat. The fireside music continues inside. Listen for soft snores after your cheetah has been asleep for a few seconds.
+While seated, press **Q** or tap the tent with an arrow to look out through the tent opening. On desktop you can drag to look around. Press **Q** again or tap the arrow over the fire to return to your seat. The fireside music continues inside. Listen for soft snores after your cheetah has been asleep for a few seconds.
 
-Inside the tent, press **Z** or tap **Sleep until morning**. The girl closes her eyes for three seconds and wakes up in the tent at 7 AM. With reduced motion enabled, the view fades to black and back.
+Inside the tent, press **Z** or tap the sleeping moon. The girl closes her eyes for three seconds and wakes up in the tent at 7 AM. With reduced motion enabled, the view fades to black and back.
 
 The tent icon marks camp on both maps. Select it on the full map to set a waypoint. You can have one camp per play session. Setting up elsewhere moves the camp, and a failed attempt leaves your current camp intact.
 
@@ -91,21 +96,21 @@ The tent icon marks camp on both maps. Select it on the full map to set a waypoi
 
 Listen for a sad call and look for a small broken heart above an animal lying in the grass. Find the same pink symbol on the minimap or select it on the full map to set a waypoint. Healing the animal clears its symbol and waypoint. From the start, ride straight toward the cave and look to the right for the first zebra. Each 144 × 144 metre area has a sick zebra, gazelle, lion or hyena wherever there is enough clear ground.
 
-Walk or ride within about four metres and press **Enter** or tap **Heal**. The animal stands up and gives a happy call. Its pink crystal heart dissolves into sparks that fly to the same counter as cave rescues. Each animal can be healed once per session.
+Walk or ride within about four metres and press **Q** or tap the bandaged heart above the animal. The animal stands up and gives a happy call. Its pink crystal heart dissolves into sparks that fly to the same counter as cave rescues. Each animal can be healed once per session.
 
 The last animal you heal follows you across the savanna, whether you walk or ride. It waits outside while you explore a cave. Healing another animal lets the previous one return to the wild. When you reopen the game, your latest companion starts beside you, and its original rescue spot stays empty.
 
-To say goodbye, dismount and press **F** or tap **Free** beside the animal's name. Repeat within four seconds to confirm. The animal returns to the wild and stops following you, including on your next visit. Your rescue count stays the same.
+To say goodbye, dismount and press **F** or tap the paw with an outward arrow. Press **F** again or tap the checkmark within four seconds to confirm. The animal returns to the wild and stops following you, including on your next visit. Your rescue count stays the same.
 
 ## Cave rescues
 
-Follow the gold cave symbols on the minimap or open **M** to see all entrances in the displayed area. Select a symbol to place a waypoint. From a fresh start, hold **W** for about 25 metres to reach the first pair of torches. Walk or ride between the torches to enter automatically.
+Follow the gold cave symbols on the minimap or open **M** to see all entrances in the displayed area. Select a symbol to place a waypoint. From a fresh start, hold **W** for about 25 metres to reach the first pair of torches. Walk or ride between the torches to enter automatically. To leave, cross the entrance from inside or press **Q** near the exit.
 
 Each entrance leads to a procedurally generated cave. The main passage runs downhill for about 95 metres and turns twice. Each turn has one short dead end and a different landmark. Look for a root garden, blue quartz, a horned skeleton, orange shelf mushrooms or a waterfall spilling into limestone pools. The corridor lengths, widths, vaults, rock colours and side chambers vary from cave to cave and stay the same on repeat visits. The minimap and **M** map follow the contours of the passages, chambers and rock pillars.
 
 Watch for small lizards darting across the floor and bats circling overhead. They leave the passage open for the rider and the rescued animal.
 
-At the gate, press **Enter** or tap the rescue prompt. The animal calls out as the gate opens and runs back up the main passage on its own. A pink crystal heart rises over the gate and dissolves into sparks that fly to the heart beside the weather. The counter updates when they arrive. You can hide it with **Pause → General → Interface → Rescues**.
+At the gate, press **Q** or tap the heart above the stranded animal. The animal calls out as the gate opens and runs back up the main passage on its own. A pink crystal heart rises over the gate and dissolves into sparks that fly to the heart beside the weather. The counter updates when they arrive. You can hide it with **Pause → General → Interface → Rescues**.
 
 The game saves your total in local storage as soon as you heal or rescue an animal. Cave rescues leave your saved companion unchanged. After a cave rescue, the entrance torches go out and a green check marks the cave on the map for the rest of the session. The torches inside stay lit. If local storage is unavailable, the counter and companion still work for the current session.
 
@@ -117,7 +122,7 @@ Gusts move the grass, treetops, clouds and water. The rider's hair lifts at spee
 
 ## Sound
 
-A key press, click or tap enables audio. Use **Mute sound** in the pause menu or press **V** to toggle sound. Adjust **Music** and **Effects** independently in the same menu. Effects include environmental sound. The game remembers these settings in the browser when local storage is available.
+A key press, click or tap enables audio. Use **Mute sound** in **Pause → General → Sound** to toggle all audio. Adjust **Music** and **Effects** independently in the same menu. Effects include environmental sound. The game remembers these settings in the browser when local storage is available.
 
 On the savanna, the first piece begins after 5–10 seconds of active play with audio enabled. *Far Country*, *Little River*, *After Rain*, *Woven Light*, *Paper Sun* and *Blue Hour* each play once per shuffle, with 15–35 seconds of space between pieces. Pausing, opening the map or switching tabs pauses the soundscape.
 

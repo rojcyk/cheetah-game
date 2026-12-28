@@ -9,19 +9,17 @@ type ScreenRoot = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> 
 export function fullscreenControls() {
   const doc = document as ScreenDocument
   const root = doc.documentElement as ScreenRoot
-  const button = document.querySelector<HTMLButtonElement>('#fullscreen')!
-  const active = () => Boolean(doc.fullscreenElement || doc.webkitFullscreenElement)
   if (!(doc.fullscreenEnabled ?? doc.webkitFullscreenEnabled)) {
-    button.hidden = true
+    document.getElementById('display-settings')!.hidden = true
     return
   }
+  const toggle = document.querySelector<HTMLInputElement>('#fullscreen')!
+  const active = () => Boolean(doc.fullscreenElement || doc.webkitFullscreenElement)
   function sync() {
-    const label = active() ? 'Exit fullscreen' : 'Enter fullscreen'
-    button.setAttribute('aria-label', label)
-    button.title = label
-    button.setAttribute('aria-pressed', String(active()))
+    toggle.checked = active()
+    toggle.title = toggle.checked ? 'Exit fullscreen' : 'Enter fullscreen'
   }
-  async function toggle() {
+  toggle.onchange = async () => {
     try {
       if (active()) {
         if (doc.exitFullscreen) await doc.exitFullscreen()
@@ -31,10 +29,9 @@ export function fullscreenControls() {
       sync()
     } catch {
       sync()
-      button.title = 'Fullscreen is unavailable in this window'
+      toggle.title = 'Fullscreen is unavailable in this window'
     }
   }
-  button.onclick = toggle
   doc.addEventListener('fullscreenchange', sync)
   doc.addEventListener('webkitfullscreenchange', sync)
   sync()

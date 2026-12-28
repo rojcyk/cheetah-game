@@ -19,14 +19,51 @@ import type { Player } from '../game/player.ts'
 import type { Wildlife } from '../game/wildlife.ts'
 
 const radius = 158
+const chartScale = 180 / radius
+const chartResolution = 3
+
+// Keep the same scale on both axes. Extend the long edge to reveal more
+// terrain, capped at two diameters so the 64-tile cache fits a whole view.
+export function chartFrame(width: number, height: number) {
+  const side = Math.max(Math.min(width, height), Math.max(width, height) / 2)
+  const x = Math.round((180 * width) / side)
+  const z = Math.round((180 * height) / side)
+  return { x, z }
+}
+
+// Fit all branches, including the stretch of tunnel past the exit.
+export function caveView(plan: CavePlan, frame: Point) {
+  let left = Infinity,
+    right = -Infinity,
+    top = Infinity,
+    bottom = -Infinity
+  for (const segment of plan.segments) {
+    left = Math.min(left, segment.left)
+    right = Math.max(right, segment.right)
+    top = Math.min(top, segment.top)
+    bottom = Math.max(bottom, segment.bottom)
+  }
+  return {
+    center: { x: (left + right) / 2, z: (top + bottom) / 2 },
+    scale: Math.min((2 * frame.x - 24) / (right - left), (2 * frame.z - 24) / (bottom - top)),
+  }
+}
+
 const ink = '#4d371f'
 const tileSize = REGION * 3
-const palette = [
+const radarPalette = [
   [44, 117, 129],
   [76, 149, 150],
   [240, 205, 136],
   [171, 156, 88],
   [201, 162, 94],
+] as const
+const paperPalette = [
+  [112, 165, 163],
+  [62, 108, 108],
+  [255, 236, 190],
+  [201, 188, 130],
+  [235, 211, 165],
 ] as const
 
 // Use the same ink as the ordinary map terrain. These are small drawings
@@ -56,13 +93,14 @@ function landmark(ctx: CanvasRenderingContext2D, p: Point, kind: 'baobab' | 'mes
   ctx.restore()
 }
 
-function paper(ix: number, iz: number, map: HTMLCanvasElement, image: ImageData) {
+function paper(ix: number, iz: number, map: HTMLCanvasElement, image: ImageData, large: boolean) {
   const area = region(ix, iz)
   const s = tileSize
   const ctx = map.getContext('2d')!
   ctx.resetTransform()
   const rand = randomSeed(seedAt(ix, iz, 918))
   const px = s / REGION
+  const palette = large ? paperPalette : radarPalette
   for (let i = 0; i < s * s; i++) {
     const x = area.x + ((i % s) + 0.5 - s / 2) / px,
       z = area.z + (Math.floor(i / s) + 0.5 - s / 2) / px
@@ -71,7 +109,9 @@ function paper(ix: number, iz: number, map: HTMLCanvasElement, image: ImageData)
       Math.sin(x * 0.31) * Math.sin(z * 0.29) +
       0.5 * Math.sin(0.53 * x + z * 0.44) +
       Math.sin(0.19 * x - 0.14 * z)
-    const tint = rand() * 17 - 9 + v * 5
+    // Fine horizontal ripples and a lighter wash on the printed chart.
+    const ripple = large && d < 0.9 && Math.sin(z * 2.6 + v * 0.3) > 0.85
+    const tint = rand() * 17 - 9 + v * (large ? 2 : 5) + (ripple ? 30 : 0)
     const [r, g, b] = palette[d < 0.97 ? 0 : d < 1.014 ? 1 : d < 1.071 ? 2 : d < 1.23 ? 3 : 4]
     const wet = d > 1.23 ? moisture(x, z) : 0
     image.data[4 * i] = r + tint - wet * 18
@@ -100,12 +140,15 @@ function paper(ix: number, iz: number, map: HTMLCanvasElement, image: ImageData)
         down = dry
       }
     }
-    ctx.lineWidth = 1.48
-    ctx.strokeStyle = '#976631'
+    ctx.lineWidth = large ? 2.3 : 1.48
+    ctx.strokeStyle = large ? '#fff1cb' : '#976631'
     ctx.stroke()
+    ctx.save()
     ctx.lineWidth = 1.04
-    ctx.strokeStyle = '#ffdc8a'
+    ctx.strokeStyle = large ? '#98603a' : '#ffdc8a'
+    if (large) ctx.setLineDash([2.4, 2.1])
     ctx.stroke()
+    ctx.restore()
   }
   const k = area.kopje
   if (k && (k.style === 'mesa' || k.style === 'spires')) landmark(ctx, k, k.style)
@@ -127,9 +170,22 @@ function paper(ix: number, iz: number, map: HTMLCanvasElement, image: ImageData)
       ctx.fill()
     }
   }
+  // The wide, flat canopy echoes the acacias in the journal woodcut.
+  const acacia = new Path2D(
+    'M-.6 2.5 L-.4 0 -2 -1 H-3.5 Q-3 -2.6 -1.5 -2.3 Q1 -3.4 3.5 -1.5 L2 -1 .4 0 .6 2.5Z',
+  )
   for (const tree of area.trees) {
     if (oldBaobab(tree)) {
       landmark(ctx, tree, 'baobab')
+      continue
+    }
+    if (large) {
+      ctx.save()
+      ctx.translate(tree.x, tree.z)
+      ctx.scale(tree.size, tree.size)
+      ctx.fillStyle = '#73713c'
+      ctx.fill(acacia)
+      ctx.restore()
       continue
     }
     for (let i = 0; i < 6; i++) {
@@ -276,6 +332,54 @@ function caveIcon(
   ctx.restore()
 }
 
+function scaleAndCompass(
+  ctx: CanvasRenderingContext2D,
+  frame: Point,
+  center: Point,
+  scale: number,
+  metres: number,
+) {
+  ctx.save()
+  ctx.translate(center.x * scale, center.z * scale)
+  ctx.font = 'bold 11px Georgia'
+  ctx.textAlign = 'center'
+  ctx.fillStyle = ink
+  ctx.strokeStyle = '#fff1d2'
+  ctx.lineWidth = 2.5
+  const width = metres * scale
+  const label = metres + ' m'
+  ctx.save()
+  ctx.translate(15 - frame.x, frame.z - 18)
+  ctx.strokeText(label, width / 2, -4)
+  ctx.fillText(label, width / 2, -4)
+  ctx.strokeRect(0, 0, width, 3)
+  ctx.fillRect(0, 0, width, 3)
+  ctx.fillStyle = '#fff1d2'
+  for (let i = 1; i < 5; i += 2) ctx.fillRect((i * width) / 5, 0.6, width / 5, 1.8)
+  ctx.restore()
+
+  // Draw the rose under the pins so it can't obscure a destination.
+  ctx.translate(frame.x - 30, 39 - frame.z)
+  ctx.fillStyle = ink
+  ctx.strokeText('N', 0, -21)
+  ctx.fillText('N', 0, -21)
+  disc(ctx, 15, '#fff1d2df', ink, 0.8)
+  ctx.lineJoin = 'round'
+  ctx.stroke(new Path2D('M-10.5 -10.5 L10.5 10.5 M-10.5 10.5 L10.5 -10.5'))
+  const point = new Path2D('M-3.5 -3.5 L0 -19 3.5 -3.5 0 0Z')
+  const half = new Path2D('M-3.5 -3.5 L0 -19 0 0Z')
+  for (let i = 0; i < 4; i++) {
+    ctx.fillStyle = '#fff1d2'
+    ctx.fill(point)
+    ctx.stroke(point)
+    ctx.fillStyle = i === 0 ? '#b44a2b' : ink
+    ctx.fill(half)
+    ctx.rotate(Math.PI / 2)
+  }
+  disc(ctx, 2.2, '#fff1d2', ink)
+  ctx.restore()
+}
+
 // Join the same pairs of tangent circles used by the collision model.
 // All contours wind in the same direction, so the fill merges them.
 const outlines = new WeakMap<CavePlan, Path2D>()
@@ -304,38 +408,51 @@ function cavernPlan(
   large: boolean,
   center: Point,
   heading: number,
+  frame: Point,
 ) {
-  ctx.fillStyle = '#211b27'
-  ctx.fillRect(center.x * scale - 180, center.z * scale - 180, 360, 360)
+  ctx.fillStyle = large ? '#ebd3a5' : '#211b27'
+  ctx.fillRect(center.x * scale - frame.x, center.z * scale - frame.z, 2 * frame.x, 2 * frame.z)
   ctx.save()
   ctx.scale(scale, scale)
   ctx.lineJoin = ctx.lineCap = 'round'
   const { x: gateX, z: gateZ } = room.plan.gate
   const earth = ctx.createLinearGradient(0, gateZ, 0, 0)
-  earth.addColorStop(0, '#805875')
-  earth.addColorStop(0.5, '#85513c')
-  earth.addColorStop(1, '#ac7651')
   const shape = outline(room.plan)
   function layer(outset: number, color: string) {
     ctx.strokeStyle = color
     ctx.lineWidth = outset / scale
     ctx.stroke(shape)
   }
-  layer(large ? 21 : 50, '#352837')
-  layer(large ? 19 : 47, '#291e2b')
-  layer(large ? 11 : 26, '#473040')
-  layer(large ? 9 : 23, '#312332')
-  layer(large ? 3 : 6, '#cb9163')
+  if (large) {
+    earth.addColorStop(0, '#774433')
+    earth.addColorStop(0.5, '#9a5c3a')
+    earth.addColorStop(1, '#bb7848')
+    layer(21, '#c29c6c')
+    layer(19, '#ebd3a5')
+    layer(11, '#ac784a')
+    layer(9, '#ffeac2')
+    layer(3, ink)
+  } else {
+    earth.addColorStop(0, '#805875')
+    earth.addColorStop(0.5, '#85513c')
+    earth.addColorStop(1, '#ac7651')
+    layer(50, '#352837')
+    layer(47, '#291e2b')
+    layer(26, '#473040')
+    layer(23, '#312332')
+    layer(6, '#cb9163')
+  }
   ctx.fillStyle = earth
   ctx.fill(shape)
-  ctx.fillStyle = '#322532'
+  ctx.fillStyle = large ? ink : '#322532'
   for (const { x, z, radius } of room.plan.obstacles) {
     ctx.beginPath()
     ctx.arc(x, z, radius, 0, TAU)
     ctx.fill()
   }
   ctx.restore()
-  if (!large)
+  if (large) scaleAndCompass(ctx, frame, center, scale, 20)
+  else {
     for (const fire of room.plan.torchSites) {
       if (Math.abs(fire.x - center.x) > 45 || Math.abs(fire.z - center.z) > 45) continue
       ctx.save()
@@ -345,6 +462,7 @@ function cavernPlan(
       disc(ctx, 3.64, '#ffd77c', '#e47727', 0.85)
       ctx.restore()
     }
+  }
   if (!room.freed) {
     ctx.fillStyle = '#ffe2a3'
     ctx.fillRect((gateX - 5.65) * scale, gateZ * scale - 1, 11.3 * scale, 2)
@@ -365,18 +483,19 @@ function cavernPlan(
   const exit = pin({ x: 0, z: 0 })
   caveIcon(ctx, exit.x, exit.z, large ? 8 : 17, false, heading)
   if (large) {
-    ctx.fillStyle = '#ffeab7'
+    ctx.fillStyle = ink
     ctx.font = 'bold 11px Georgia'
-    ctx.fillText('Exit', 18, 4)
-    ctx.fillText(room.freed ? 'Rescued' : 'Rescue', gateX * scale + 18, (gateZ - 2) * scale + 4)
-    ctx.save()
-    ctx.translate(center.x * scale, center.z * scale)
-    ctx.fillRect(-157, 150, 20 * scale, 1)
-    ctx.fillRect(-157, 147, 1, 6)
-    ctx.fillRect(-157 + 20 * scale, 147, 1, 6)
-    ctx.textAlign = 'center'
-    ctx.fillText('20 m', -157 + 10 * scale, 144)
-    ctx.restore()
+    // Both labels face inward, away from the paper edges on narrow screens.
+    const side = Math.sign(gateX)
+    ctx.textAlign = side > 0 ? 'left' : 'right'
+    ctx.fillText('Exit', side * (6 * scale + 15), 4)
+    ctx.textAlign = side > 0 ? 'right' : 'left'
+    ctx.fillText(
+      room.freed ? 'Rescued' : 'Rescue',
+      gateX * scale - side * (6 * scale + 15),
+      (gateZ - 2) * scale + 4,
+    )
+    ctx.textAlign = 'start'
   }
 }
 
@@ -416,8 +535,12 @@ export class Atlas {
       const dx = e.clientX - drag.x,
         dy = e.clientY - drag.y
       if (!drag.moved && Math.hypot(dx, dy) < 5) return
-      const ratio = (2 * radius) / this.chart.getBoundingClientRect().width
-      this.center = { x: drag.origin.x - dx * ratio, z: drag.origin.z - dy * ratio }
+      const rect = this.chart.getBoundingClientRect()
+      const span = this.chartSpan()
+      this.center = {
+        x: drag.origin.x - (dx * 2 * span.x) / rect.width,
+        z: drag.origin.z - (dy * 2 * span.z) / rect.height,
+      }
       drag.moved = true
       this.wet = false
     }
@@ -427,9 +550,10 @@ export class Atlas {
     this.chart.onpointerup = (e) => {
       if (drag?.id !== e.pointerId || drag.moved) return
       const rect = this.chart.getBoundingClientRect()
+      const span = this.chartSpan()
       const p = {
-        x: drag.origin.x + ((e.clientX - rect.left) / rect.width - 0.5) * 2 * radius,
-        z: drag.origin.z + ((e.clientY - rect.top) / rect.height - 0.5) * 2 * radius,
+        x: drag.origin.x + ((e.clientX - rect.left) / rect.width - 0.5) * 2 * span.x,
+        z: drag.origin.z + ((e.clientY - rect.top) / rect.height - 0.5) * 2 * span.z,
       }
       const site = region(cell(p.x), cell(p.z)).cave
       const caveDistance = site ? distance(site.mouth, p) : Infinity
@@ -447,10 +571,15 @@ export class Atlas {
     }
   }
 
-  private paint(ctx: CanvasRenderingContext2D, center: Point, span: number, scale: number) {
-    for (let ix = cell(center.x - span); ix <= cell(center.x + span); ix++) {
-      for (let iz = cell(center.z - span); iz <= cell(center.z + span); iz++) {
-        const key = cellKey(ix, iz)
+  private chartSpan() {
+    const units = 2 * chartResolution * chartScale
+    return { x: this.chart.width / units, z: this.chart.height / units }
+  }
+
+  private paint(ctx: CanvasRenderingContext2D, center: Point, large: boolean, scale: number, span: Point) {
+    for (let ix = cell(center.x - span.x); ix <= cell(center.x + span.x); ix++) {
+      for (let iz = cell(center.z - span.z); iz <= cell(center.z + span.z); iz++) {
+        const key = (large ? 'paper:' : 'radar:') + cellKey(ix, iz)
         let tile = this.tiles.get(key)
         if (!tile) {
           // Repaint the oldest canvas in place once the atlas is full.
@@ -462,7 +591,7 @@ export class Atlas {
             tile = document.createElement('canvas')
             tile.width = tile.height = tileSize
           }
-          paper(ix, iz, tile, this.pixels)
+          paper(ix, iz, tile, this.pixels, large)
           this.tiles.set(key, tile)
         }
         const size = REGION * scale
@@ -483,9 +612,9 @@ export class Atlas {
       this.indoor = !!room
       this.center = undefined
       this.chart.classList.toggle('indoor', this.indoor)
-      document.getElementById('map-title')!.textContent = room ? 'Torchlight Hollow' : 'Acacia'
+      this.chart.setAttribute('aria-describedby', room ? 'waypoint' : 'map-instructions waypoint')
+      document.getElementById('map-title')!.textContent = room ? 'Torchlight Hollow' : 'Savanna Map'
       document.getElementById('recenter')!.hidden = this.indoor
-      document.getElementById('cave-legend')!.hidden = this.indoor
     }
     if (
       !room &&
@@ -501,13 +630,24 @@ export class Atlas {
       if (!this.compass.hidden) this.drawCompass(focus, yaw)
       if (this.mini.hidden) return
     }
+    let frame = { x: 180, z: 180 }
+    if (large) {
+      const { width, height } = this.chart.getBoundingClientRect()
+      if (!width || !height) return
+      frame = chartFrame(width, height)
+      const w = 2 * frame.x * chartResolution
+      const h = 2 * frame.z * chartResolution
+      if (this.chart.width !== w) this.chart.width = w
+      if (this.chart.height !== h) this.chart.height = h
+    }
     const ctx = (large ? this.chart : this.radar).getContext('2d')!
-    const scale = room ? (large ? 296 / -room.plan.backZ : 4.1) : large ? 180 / radius : 180 / 32
+    const cave = room && large ? caveView(room.plan, frame) : undefined
+    const scale = cave?.scale ?? (room ? 4.1 : large ? chartScale : 180 / 32)
     const heading = large ? 0 : yaw
     ctx.save()
-    ctx.scale(large ? 3 : 1, large ? 3 : 1)
-    ctx.translate(180, 180)
-    ctx.clearRect(-180, -180, 360, 360)
+    if (large) ctx.scale(chartResolution, chartResolution)
+    ctx.translate(frame.x, frame.z)
+    ctx.clearRect(-frame.x, -frame.z, 2 * frame.x, 2 * frame.z)
     ctx.save()
     if (!large) {
       disc(ctx, 169, '#332a1ad9', '#f9d791', 3)
@@ -515,25 +655,23 @@ export class Atlas {
       ctx.clip()
     }
     ctx.rotate(heading)
-    const center = !large
-      ? focus
-      : room
-        ? { x: room.plan.gate.x / 2, z: room.plan.backZ / 2 }
-        : (this.center ??= { x: focus.x, z: focus.z })
+    const center = !large ? focus : (cave?.center ?? (this.center ??= { x: focus.x, z: focus.z }))
     ctx.translate(-center.x * scale, -center.z * scale)
-    if (room) cavernPlan(ctx, room, scale, large, center, heading)
+    if (room) cavernPlan(ctx, room, scale, large, center, heading, frame)
     else {
-      this.paint(ctx, center, large ? radius : 32, scale)
-      const reach = large ? radius : 84
+      const span = large ? this.chartSpan() : { x: 32, z: 32 }
+      this.paint(ctx, center, large, scale, span)
+      if (large) scaleAndCompass(ctx, frame, center, scale, 50)
+      const reach = large ? span : { x: 84, z: 84 }
       this.patients.length = 0
-      for (let i = cell(center.x - reach); i <= cell(center.x + reach); i++)
-        for (let j = cell(center.z - reach); j <= cell(center.z + reach); j++) {
+      for (let i = cell(center.x - reach.x); i <= cell(center.x + reach.x); i++)
+        for (let j = cell(center.z - reach.z); j <= cell(center.z + reach.z); j++) {
           const patient = wildlife.patientAt(i, j)
           if (patient && (large || distance(center, patient) <= 55)) this.patients.push(patient)
           const cave = region(i, j).cave
           if (!cave) continue
           const d = distance(center, cave.mouth)
-          if (!large && d > reach) continue
+          if (!large && d > reach.x) continue
           const rim = cave.mouth.z < center.z && Math.abs(cave.mouth.x - center.x) < d * 0.22 ? 101 : 131
           const factor = large ? 1 : Math.min(1, rim / (scale * d))
           caveIcon(
@@ -629,32 +767,16 @@ export class Atlas {
       ctx.fillStyle = '#fff0c1'
       ctx.fillText('N', 0, 9)
     } else {
-      ctx.fillStyle = room ? '#ffdfa0' : ink
-      ctx.font = 'bold 11px Georgia'
-      ctx.textAlign = 'center'
-      ctx.fillText('N', 155, -143)
-      ctx.beginPath()
-      ctx.moveTo(155, -173)
-      ctx.lineTo(149, -158)
-      ctx.lineTo(155, -161)
-      ctx.lineTo(161, -158)
-      ctx.fill()
-      if (room) {
-        this.hint.textContent = room.freed
+      const hint = room
+        ? room.freed
           ? 'Animal freed · Return to the entrance'
           : 'Reach the gate to free the ' + room.animals[0]!.herd.species
-        ctx.restore()
-        return
-      }
-      ctx.fillRect(-163, 162, 50 * scale, 1.2)
-      ctx.fillRect(-163, 159, 1.2, 4)
-      ctx.fillRect(-163 + 50 * scale, 159, 1.2, 4)
-      ctx.fillText('50 m', -163 + 25 * scale, 157)
-      this.hint.textContent = this.goal
-        ? Math.round(distance(focus, this.goal)) + ' m away · Select again to clear'
-        : this.wet
-          ? 'Choose a spot on dry land'
-          : 'Drag to explore · Select to mark a waypoint'
+        : this.goal
+          ? Math.round(distance(focus, this.goal)) + ' m away · Select again to clear'
+          : this.wet
+            ? 'Choose a spot on dry land'
+            : ''
+      if (this.hint.textContent !== hint) this.hint.textContent = hint
     }
     ctx.restore()
   }

@@ -190,6 +190,7 @@ export function assistedStep(
   step: number,
   steering: number,
   animals: readonly Actor[],
+  airborne: boolean,
 ) {
   if (step <= 0) return 0
   const ahead = Math.max(step, 0.45 + actor.speed * 0.105)
@@ -224,7 +225,7 @@ export function assistedStep(
     dz = -Math.cos(heading + angle)
   const x = actor.x + dx * moved,
     z = actor.z + dz * moved
-  if (moved && (rockCover(x, z) || rockCover(actor.x, actor.z))) {
+  if (!airborne && moved && (rockCover(x, z) || rockCover(actor.x, actor.z))) {
     // Measure the step along the surface so steep ledges take a little
     // longer to scramble up without ever becoming an impassable wall.
     const rise = ground(x, z) - ground(actor.x, actor.z)

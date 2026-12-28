@@ -1,9 +1,10 @@
 import { balanced, presets, type Graphics } from '../render/graphics.ts'
+import { updateRange } from './range.ts'
 
 const storageKey = 'acacia.graphics'
 
-function percentage(value: unknown, min: number, max: number) {
-  return typeof value === 'number' && value >= min && value <= max && value % 5 === 0 ? value : 100
+function slider(value: unknown, min: number, max: number, step = 5, fallback = 100) {
+  return typeof value === 'number' && value >= min && value <= max && value % step === 0 ? value : fallback
 }
 
 export function readGraphics(): Graphics {
@@ -12,8 +13,9 @@ export function readGraphics(): Graphics {
     if (saved && typeof saved === 'object') {
       const g = saved as Partial<Graphics>
       return {
-        resolution: percentage(g.resolution, 50, 125),
-        grass: percentage(g.grass, 0, 100),
+        resolution: slider(g.resolution, 50, 125),
+        viewDistance: slider(g.viewDistance, 80, 200, 10, balanced.viewDistance),
+        grass: slider(g.grass, 0, 100),
         antialias: g.antialias === 0 || g.antialias === 4 ? g.antialias : balanced.antialias,
         shadows: g.shadows === 0 || g.shadows === 1024 ? g.shadows : balanced.shadows,
         adaptive: g.adaptive !== false,
@@ -30,7 +32,8 @@ export function readGraphics(): Graphics {
 
 export function graphicsControls(onChange: (graphics: Graphics) => void) {
   const panel = document.getElementById('graphics')!
-  const inputs = panel.querySelectorAll('input')
+  // Only named controls belong to a graphics preset. Screen mode is browser state.
+  const inputs = panel.querySelectorAll<HTMLInputElement>('input[name]')
   const choices = document.getElementById('presets')!
   const title = document.getElementById('quality-title')!
   const warning = document.getElementById('graphics-warning')!
@@ -52,9 +55,7 @@ export function graphicsControls(onChange: (graphics: Graphics) => void) {
       else if (input.type === 'radio') input.checked = Number(input.value) === value
       else {
         input.value = String(value)
-        const text = value + '%'
-        document.getElementById(input.id + '-value')!.textContent = text
-        input.setAttribute('aria-valuetext', text)
+        updateRange(input, input.name === 'viewDistance' ? ' m' : '%')
       }
     }
     onChange(settings)

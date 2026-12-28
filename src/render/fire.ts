@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { clamp, randomSeed, smooth, TAU } from '../game/math.ts'
+import { range } from './fade.ts'
 
 const flames = 60
 const sparks = 6
@@ -183,9 +184,10 @@ export class TorchFire {
     this.accumulated -= steps * step
     const active = this.active
     active.length = 0
+    const reach = Math.min(this.reach, range.landscape.y)
     for (const b of this.burners) {
       b.distance = Math.hypot(x - b.x, z - b.z)
-      if (b.distance < this.reach) active.push(b)
+      if (b.distance < reach) active.push(b)
       else if (b.plume) {
         this.spare.push(b.plume)
         b.plume = undefined
@@ -201,7 +203,7 @@ export class TorchFire {
       }
       const plume = b.plume
       for (let j = 0; j < steps; j++) plume.advance(wind)
-      const fade = smooth(this.reach, this.reach * 0.52, b.distance)
+      const fade = smooth(reach, reach * 0.52, b.distance)
       for (const p of plume.particles) {
         this.centers.setXYZ(count, b.x + p.x, b.y + p.y, b.z + p.z)
         const w = p.ember ? 0.026 : 0.062 + 0.19 * p.heat

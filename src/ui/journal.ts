@@ -6,6 +6,7 @@ const button = (id: string) => document.querySelector<HTMLButtonElement>('#' + i
 const date = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
 
 export class Journal {
+  onPageTurn?: () => void
   private readonly leaf = new PageTurn()
   private readonly panel = el('journal')
   private readonly image = document.querySelector<HTMLImageElement>('#print img')!
@@ -99,7 +100,6 @@ export class Journal {
     const revision = ++this.revision
     this.panel.hidden = false
     this.panel.classList.add('loading')
-    el('close-journal').focus()
     el('journal-error').hidden = true
     try {
       await saving
@@ -120,7 +120,10 @@ export class Journal {
 
   private turn(direction: number) {
     const index = this.index + direction
-    if (!this.deleting && this.keys[index] !== undefined) void this.page(index, true)
+    if (this.deleting || this.keys[index] === undefined) return
+    // Start audio in the key or touch gesture, before the next print decodes.
+    if (this.url && !this.panel.classList.contains('enlarged')) this.onPageTurn?.()
+    void this.page(index, true)
   }
 
   private async page(index: number, turning = false) {
@@ -216,7 +219,6 @@ export class Journal {
       if (this.revision !== revision) return
       this.keys.splice(this.index, 1)
       await this.page(Math.max(0, Math.min(this.index, this.keys.length - 1)))
-      el('close-journal').focus()
     } catch {
       if (this.revision === revision) this.error('The photo could not be deleted.')
     } finally {

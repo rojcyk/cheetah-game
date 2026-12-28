@@ -8,6 +8,8 @@ import { Player } from '../src/game/player.ts'
 import { Meadow, MeadowLife } from '../src/render/meadow.ts'
 import { Splashes } from '../src/render/splashes.ts'
 import { Land } from '../src/render/land.ts'
+import { setViewDistance } from '../src/render/fade.ts'
+import { balanced } from '../src/render/graphics.ts'
 import { outcropMesh } from '../src/render/outcrops.ts'
 import { randomSeed } from '../src/game/math.ts'
 
@@ -213,6 +215,36 @@ test('distant ground keeps every edge sample and regains full detail as the ride
   land.update(0, 0, 2, weather)
   assert.equal(neighbour.index, far)
   assert.equal(neighbour.getAttribute('position'), positions)
+})
+
+test('extending the view at a boundary fills exposed terrain and shortening it releases spare buffers', (t) => {
+  t.after(() => setViewDistance(balanced.viewDistance))
+  const scene = new T.Scene()
+  const land = new Land(scene)
+  const weather = new Weather()
+  const x = REGION / 2 - 1
+  const planes = (metres: number) => {
+    setViewDistance(metres)
+    land.update(x, 0, 0, weather)
+    const result = new Map<number, T.Mesh<T.PlaneGeometry>>()
+    for (const tile of scene.children) {
+      const mesh = tile.children[0]
+      if (tile.position.z === 0 && mesh instanceof T.Mesh && mesh.geometry instanceof T.PlaneGeometry)
+        result.set(tile.position.x, mesh)
+    }
+    return result
+  }
+  const near = planes(80)
+  assert.equal(near.size, 5)
+  const extended = planes(200)
+  assert.equal(extended.size, 7)
+  const outer = extended.get(3 * REGION)!
+  assert.ok(outer.visible)
+  let released = false
+  outer.geometry.addEventListener('dispose', () => (released = true))
+  const restored = planes(80)
+  assert.ok(released)
+  assert.deepEqual(restored, near)
 })
 
 test('crossing the streaming window reuses terrain and ground cover buffers and releases old trees', () => {

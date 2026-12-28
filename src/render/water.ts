@@ -4,6 +4,7 @@ import { distance, mix, smooth, type Point } from '../game/math.ts'
 import { basin, BASIN, cell } from '../game/terrain.ts'
 import type { Weather } from '../game/weather.ts'
 import type { Sky } from './sky.ts'
+import { radialFog, range } from './fade.ts'
 
 // Only the closest waterhole needs a reflection pass. Other pools use the distant water colour.
 export class Pools {
@@ -63,7 +64,9 @@ export class Pools {
         )
     this.mirror.rotation.x = -Math.PI * 0.5
     scene.add(this.mirror)
-    for (let i = 0; i < 9; i++) {
+    this.water.onBeforeCompile = radialFog
+    // At maximum range the view can cross a second basin boundary.
+    for (let i = 0; i < 25; i++) {
       const pool = new T.Mesh(this.mirror.geometry, this.water)
       pool.rotation.x = -Math.PI * 0.5
       this.ponds.push(pool)
@@ -77,13 +80,18 @@ export class Pools {
     const ix = cell(focus.x, BASIN),
       iz = cell(focus.z, BASIN)
     let reflected: T.Mesh | undefined
+    const radius = Math.ceil(range.horizon / BASIN)
+    const width = 2 * radius + 1
     for (const [i, pond] of this.ponds.entries()) {
-      const lake = basin(ix + (i % 3) - 1, iz + Math.floor(i / 3) - 1)
-      pond.visible = !!lake
+      pond.visible = false
+      if (i >= width * width) continue
+      const lake = basin(ix + (i % width) - radius, iz + Math.floor(i / width) - radius)
       if (!lake) continue
+      const d = distance(lake, focus)
+      if (d > range.horizon + 1.17 * Math.max(lake.rx, lake.rz)) continue
+      pond.visible = true
       pond.scale.set(lake.rx * 1.17, lake.rz * 1.17, 1)
       pond.position.set(lake.x, lake.level, lake.z)
-      const d = distance(pond.position, focus)
       if (this.reflections && d < nearest) {
         nearest = d
         reflected = pond

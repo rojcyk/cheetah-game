@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="mini" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9.5"/>
+    <path d="m16 7-2 7-7 3 3-7zM10 10l4 4"/>
+  </symbol>
+  <symbol id="action-dock" viewBox="0 0 24 24">
+    <path d="M8 6h8c3 0 4 2 5 6l1 5c.6 3-2.8 4-4.5 2L15 16H9l-2.5 3C4.8 21 1 20 2 16l1-5q1-5 5-5Z"/>
+    <path d="M6 11h4m-2-2v4m7-1h.1m2.4-2h.1"/>
+  </symbol>
+  <symbol id="actions" viewBox="0 0 24 24">
+    <rect x="2" y="4" width="20" height="16" rx="3"/>
+    <path d="M2 11h20M6 7.5h.3m3.7 0h.3m3.7 0h.3"/>
+  </symbol>
+  <symbol id="compass" viewBox="0 0 24 24">
+    <path d="m12 2 2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4Z"/>
+    <path d="M5 5l1 1m12 12 1 1m0-14-1 1M6 18l-1 1"/>
+  </symbol>
+  <symbol id="logo" viewBox="0 0 24 24">
+    <path d="M4 20h16m-9 0 1-7-5-4m6 11-1-7 5-5"/>
+    <path d="M5 10c-5 0-3-5 1-5 1-3 9-4 11 0 4-1 7 4 3 5l-5-1-4 1-3-1Z"/>
+  </symbol>
+  <symbol id="map-name" viewBox="0 0 24 24">
+    <path d="M10 3H4L3 4v7l10 10q1 1 2 0l6-6q1-1 0-2Z"/>
+    <circle cx="8" cy="8" r="1.5"/>
+  </symbol>
+  <symbol id="status" viewBox="0 0 24 24">
+    <path d="M5 13A5 5 0 1 1 14 9M9 1v2m-6 1 1.5 1.5M1 10h2m12-6-1.6 1.5"/>
+    <path d="M9 21a3.6 3.6 0 1 1 1-7 5 5 0 0 1 10 .8A3.2 3.2 0 0 1 19 21Z"/>
+  </symbol>
+  <symbol id="rescues" viewBox="0 0 24 24">
+    <path d="M12 21C9 19 2 13 2 8a5.4 5.4 0 0 1 10-2 5.4 5.4 0 0 1 10 2c0 5-7 11-10 13Z"/>
+    <path d="M9 11h6m-3-3v6"/>
+  </symbol>
+  <symbol id="fps" viewBox="0 0 24 24">
+    <path d="M3 18a10 10 0 1 1 18 0H3ZM12 14l5-6M5 13h1m12 0h1M7 8l1 1m4-3v1"/>
+  </symbol>
+  <symbol id="weather" viewBox="0 0 24 24">
+    <path d="M6 15a4.5 4.5 0 0 1 .3-9A6 6 0 0 1 18 8a3.6 3.6 0 0 1 .5 7H6ZM9 18l-1 2m6-2-2 4m7-4-1 2"/>
+  </symbol>
+  <symbol id="speaker" viewBox="0 0 24 24">
+    <path d="M3 9h4l5-4v14l-5-4H3zM15.5 9a4 4 0 0 1 0 6M18 5.5a8.6 8.6 0 0 1 0 13"/>
+  </symbol>
+  <symbol id="show" viewBox="0 0 24 24">
+    <path d="M1.5 12q10.5-15 21 0-10.5 15-21 0Z"/>
+    <circle cx="12" cy="12" r="3.5"/>
+  </symbol>
+  <symbol id="reset" viewBox="0 0 24 24">
+    <path d="M3 4v6h6M3.3 10a9 9 0 1 1 2.2 8"/>
+  </symbol>
+  <symbol id="screen" viewBox="0 0 24 24">
+    <path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>
+  </symbol>
+  <symbol id="scale" viewBox="0 0 24 24">
+    <rect x="2" y="4" width="20" height="16" rx="3"/>
+    <path d="M6 16h6V9H6ZM15 11l4-4m-3 0h3v3"/>
+  </symbol>
+  <symbol id="adaptive" viewBox="0 0 24 24">
+    <path d="M2 13h5l3-9 4 16 3-9 2 2h3"/>
+  </symbol>
+  <symbol id="smooth" viewBox="0 0 24 24">
+    <path d="M3 16h4v-5h5V6h5V2M6 21 22 5"/>
+  </symbol>
+  <symbol id="distance" viewBox="0 0 24 24">
+    <path d="m2 17 7-12 7 12zm11-5 3-5 6 10h-6M3 21h18"/>
+  </symbol>
+  <symbol id="grass" viewBox="0 0 24 24">
+    <path d="M3 21h18M7 21q0-5-5-10 6 1 8 6Q9 9 6 4q6 3 7 11 2-10 7-12-4 9-4 14 2-5 6-6-4 5-4 10"/>
+  </symbol>
+  <symbol id="shadows" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9"/>
+    <path d="M12 3v18m0-14 3-3m-3 8 6-6m-6 11 8-8m-7 12 8-8"/>
+  </symbol>
+  <symbol id="water" viewBox="0 0 24 24">
+    <path d="M6 10a6 6 0 0 1 12 0M2 10h20M2 15q2.5-3 5 0t5 0 5 0 5 0M2 20q2.5-3 5 0t5 0 5 0 5 0"/>
+  </symbol>
+  <symbol id="ambient" viewBox="0 0 24 24">
+    <circle cx="10" cy="10" r="7"/>
+    <path d="M6.5 9Q7 6.5 10 6M17 14c8 2 5 7-4 7-5 0-9-1.6-8-4"/>
+  </symbol>
+  <symbol id="bloom" viewBox="0 0 24 24">
+    <path d="M9 3q1 8 7 9-6 1-7 9-1-8-7-9 6-1 7-9ZM19 2v6m-3-3h6m-3 10v5m-2.5-2.5h5"/>
+  </symbol>
+</svg>

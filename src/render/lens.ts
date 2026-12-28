@@ -44,10 +44,10 @@ export class FieldCamera {
     const { girl, cat, seat, sitPose } = player
     const x = mix(girl.x, cat.x, seat)
     const z = mix(girl.z, cat.z, seat)
-    const eye = mix(1.23 - 0.56 * sitPose, 1.98 + player.lift, seat)
+    const eye = mix(1.23 - 0.56 * sitPose, 1.98, seat)
     const surface = player.dungeon ? 0 : waterDepth(x, z)
     const camera = this.camera
-    camera.position.set(x, player.elevation(x, z) + Math.max(surface + 0.24, eye), z)
+    camera.position.set(x, (player.flightY ?? player.elevation(x, z)) + Math.max(surface + 0.24, eye), z)
     if (!this.free) {
       this.yaw = player.focus.yaw
       this.pitch = -0.062 - 0.08 * sitPose

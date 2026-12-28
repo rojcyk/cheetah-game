@@ -122,10 +122,12 @@ export class ChaseCamera {
       z = mix(mix(girl.z, cat.z, seat), centerZ, frame)
     // When orbiting at close range, frame the mount as well as the rider.
     const mountedHeight = mix(1.32, 1.78, smooth(4.2, 6, this.zoom))
+    // Soften the upward hop without pulling the view down toward a receding cliff.
+    const offset = player.jumpOffset
     const y =
-      player.elevation(x, z) +
-      mix(mix(1.09 - player.sitPose * 0.39, mountedHeight, seat), 0.64, frame) +
-      player.lift * 0.61
+      (player.flightY ?? player.elevation(x, z)) -
+      0.39 * Math.max(0, offset) +
+      mix(mix(1.09 - player.sitPose * 0.39, mountedHeight, seat), 0.64, frame)
     // Look past the rider's shoulder so the animal stays visible at the gate.
     const gateZ = player.dungeon?.plan.gate.z ?? 0
     const reveal = player.dungeon
@@ -135,7 +137,7 @@ export class ChaseCamera {
     // turns. Smooth the height and heading without letting the aim drift.
     const shoulder = reveal * Math.min(0.94, this.camera.aspect * 1.35)
     this.anchor.x = this.locked ? x : damp(this.anchor.x, x + shoulder, 19, dt)
-    this.anchor.y = damp(this.anchor.y, y, 10, dt)
+    this.anchor.y = damp(this.anchor.y, y, 10 + 19 * smooth(0, 4, -offset), dt)
     this.anchor.z = this.locked ? z : damp(this.anchor.z, z, 19, dt)
     // Lift the view above the companion on foot. Keep the rider's head and
     // the next stretch of ground in frame at speed, without tracking stride bob.
@@ -143,7 +145,9 @@ export class ChaseCamera {
     // Give the rider a view over the hat as a fork comes into sight.
     const fork =
       player.dungeon && this.following ? smooth(24, 9, player.dungeon.plan.junctionDistance(focus)) : 0
-    this.followPitch = damp(this.followPitch, elevation + reveal * 0.17 + fork * 0.135, 5.5, dt)
+    // Let the player see the landing area on the way down from a high ledge.
+    const drop = this.following ? smooth(1.7, 7, player.lift) * smooth(0.35, -0.65, player.jumpSlope) : 0
+    this.followPitch = damp(this.followPitch, elevation + reveal * 0.17 + fork * 0.135 + drop * 0.39, 5.5, dt)
     const pitch = mix(clamp(this.pitch + this.followPitch, -0.22, 1.24), 0.29, frame)
     const dir = new T.Vector3(
       Math.sin(this.yaw) * Math.cos(pitch),

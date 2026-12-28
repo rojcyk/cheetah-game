@@ -203,6 +203,7 @@ export class Soundscape {
   private underground = false
   private music = 0.55
   private effects = 0.8
+  private paper?: HTMLAudioElement
   private paused = false
   private suspendTimer?: ReturnType<typeof setTimeout>
   private greeting?: { animal: Animal; clip: Promise<AudioBuffer | undefined> }
@@ -225,6 +226,10 @@ export class Soundscape {
   setLevels(music: number, effects: number) {
     this.music = clamp(music, 0, 1)
     this.effects = clamp(effects, 0, 1)
+    if (this.paper) {
+      this.paper.volume = this.effects
+      if (!this.effects) this.paper.pause()
+    }
     if (!this.mix) return
     const now = this.mix.context.currentTime
     this.mix.music.gain.setTargetAtTime(this.music, now, 0.025)
@@ -235,6 +240,16 @@ export class Soundscape {
     if (this.paused === paused) return
     this.paused = paused
     this.syncPlayback()
+  }
+
+  turnPage() {
+    if (!this.effects || typeof Audio === 'undefined') return
+    // The journal freezes the entire game audio context. Reuse one short
+    // clip outside it so browsing never advances the paused music.
+    const paper = (this.paper ??= new Audio('./audio/page-turn.wav'))
+    paper.volume = this.effects
+    paper.currentTime = 0
+    void paper.play().catch(() => {})
   }
 
   shutter() {

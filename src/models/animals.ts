@@ -349,10 +349,11 @@ export class Fauna {
   update(animals: Animal[], focus: Point, t: number) {
     const visible = this.visible
     visible.clear()
+    const reach = range.wildlife.y + 7
     for (const a of animals) {
       const dx = a.x - focus.x,
         dz = a.z - focus.z
-      if (dx * dx + dz * dz < 95 * 95) visible.add(a)
+      if (dx * dx + dz * dz < reach * reach) visible.add(a)
     }
     for (const [a, model] of this.models) {
       if (visible.has(a)) continue

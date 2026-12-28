@@ -1,3 +1,5 @@
+import { updateRange } from './range.ts'
+
 interface Mixer {
   unlock(): void
   setLevels(music: number, effects: number): void
@@ -9,7 +11,7 @@ const storageKey = 'acacia.audio'
 export function audioControls(mixer: Mixer) {
   const music = document.querySelector<HTMLInputElement>('#music')!
   const effects = document.querySelector<HTMLInputElement>('#effects')!
-  const toggle = document.querySelector<HTMLButtonElement>('#mute')!
+  const toggle = document.querySelector<HTMLInputElement>('#mute')!
   let muted = false
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
@@ -26,11 +28,9 @@ export function audioControls(mixer: Mixer) {
       fx = effects.valueAsNumber
     if (!m && !fx) muted = true
     mixer.setLevels(muted ? 0 : m / 100, muted ? 0 : fx / 100)
-    for (const input of [music, effects]) {
-      document.querySelector<HTMLOutputElement>('#' + input.id + '-value')!.value = input.value + '%'
-    }
-    toggle.setAttribute('aria-pressed', String(muted))
-    toggle.title = muted ? 'Unmute (V)' : 'Mute (V)'
+    updateRange(music)
+    updateRange(effects)
+    toggle.checked = muted
     if (save) {
       try {
         localStorage.setItem(storageKey, JSON.stringify([m, fx, muted]))
@@ -39,15 +39,14 @@ export function audioControls(mixer: Mixer) {
       }
     }
   }
-  const flip = () => {
-    if (muted && !music.valueAsNumber && !effects.valueAsNumber) {
+  toggle.onchange = () => {
+    muted = toggle.checked
+    if (!muted && !music.valueAsNumber && !effects.valueAsNumber) {
       music.value = music.defaultValue
       effects.value = effects.defaultValue
     }
-    muted = !muted
     apply()
   }
-  toggle.onclick = flip
   music.oninput = effects.oninput = () => {
     muted = false
     apply()
@@ -56,7 +55,6 @@ export function audioControls(mixer: Mixer) {
   const unlock = () => mixer.unlock()
   window.addEventListener('keydown', (e) => {
     if (e.repeat || e.metaKey || e.altKey || e.ctrlKey) return
-    if (e.code === 'KeyV') flip()
     unlock()
   })
   window.addEventListener('pointerdown', unlock)

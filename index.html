@@ -10,7 +10,10 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Acacia</title>
     <link rel="stylesheet" href="/src/ui/style.css" />
+    <link rel="stylesheet" href="/src/ui/actions.css" />
     <link rel="stylesheet" href="/src/ui/photography.css" />
+    <link rel="stylesheet" href="/src/ui/map.css" />
+    <link rel="stylesheet" href="/src/ui/settings.css" />
     <link rel="preload" href="/horizon.svg" as="image" />
     <link rel="icon" href="/acacia.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
@@ -73,82 +76,53 @@
       </header>
       <canvas id="compass" aria-hidden="true"></canvas>
       <div id="actions">
-        <button id="camera-button" class="round" title="Camera (P)" aria-label="Open camera">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              d="M3.5 6.5H7l2-3h6l2 3h3.5a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-17a2 2 0 0 1-2-2v-10a2 2 0 0 1 2-2Z"
-            />
-            <circle cx="12" cy="13" r="4.3" />
-          </svg>
+        <button
+          id="camera-button"
+          class="action"
+          title="Camera (P)"
+          aria-label="Open camera"
+          aria-keyshortcuts="P"
+        >
+          <svg viewBox="0 0 100 100" aria-hidden="true"><use href="./actions.svg#i-camera" /></svg>
+          <kbd aria-hidden="true">P</kbd>
         </button>
-        <button id="journal-button" class="round" title="Safari journal (J)" aria-label="Open safari journal">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4 19V5a3 3 0 0 1 3-3h13v15H7a2.5 2.5 0 0 0 0 5h13m-1-5v5" />
-            <path d="M12 2v8l2.4-2 2.4 2V2" fill="currentColor" stroke-width=".8" />
-          </svg>
+        <button
+          id="journal-button"
+          class="action"
+          title="Safari journal (J)"
+          aria-label="Open safari journal"
+          aria-keyshortcuts="J"
+        >
+          <svg viewBox="0 0 100 100" aria-hidden="true"><use href="./actions.svg#i-journal" /></svg>
+          <kbd aria-hidden="true">J</kbd>
         </button>
-        <button id="map-button" class="round" title="Map (M)" aria-label="Open map">
-          <svg viewBox="0 0 24 24"><path d="m2 5 6-2 8 3 6-2v15l-6 2-8-3-6 2zM8 3v15m8-12v15" /></svg>
-        </button>
-        <button id="pause-button" class="round" title="Pause (Esc)" aria-label="Pause game">
-          <svg viewBox="0 0 24 24"><path d="M8.5 5.5v13m7-13v13" stroke-width="3.6" /></svg>
+        <button
+          id="pause-button"
+          class="action"
+          title="Pause (Esc)"
+          aria-label="Pause game"
+          aria-keyshortcuts="Escape"
+        >
+          <svg viewBox="0 0 100 100" aria-hidden="true"><use href="./actions.svg#i-pause" /></svg>
+          <kbd aria-hidden="true">Esc</kbd>
         </button>
       </div>
-      <button id="mini" aria-label="View full map" title="Map (M)">
+      <button id="mini" aria-label="View full map" title="Map (M)" aria-keyshortcuts="M">
         <canvas id="radar" width="360" height="360"></canvas>
+        <kbd aria-hidden="true">M</kbd>
       </button>
-      <div id="context-actions">
-        <button id="cave-action" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              class="cave"
-              d="M2 19 6 8l5-4 5 1 4 6 2 8h-6l-1-6-3-3-3 3-1 6z"
-              fill="currentColor"
-              stroke="none"
-            />
-            <path class="heart" d="M12 21 3 12C-2 5 6-1 12 6 18-1 26 5 21 12Z" fill="#ff86b4" stroke="none" />
-          </svg>
-          <span id="cave-label"></span><kbd>Enter</kbd>
+      <div id="action-dock" role="group" aria-label="Actions">
+        <button
+          id="run-button"
+          class="action"
+          aria-label="Sprint"
+          aria-pressed="false"
+          title="Sprint (Shift)"
+        >
+          <svg viewBox="0 0 100 100" aria-hidden="true"><use href="./actions.svg#i-sprint" /></svg>
+          <span class="sparkle" aria-hidden="true"></span>
+          <kbd aria-hidden="true">Shift</kbd>
         </button>
-        <button id="camp-action" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 19l17 3M21 19 4 22" stroke-width="2.4" />
-            <path d="M12 16C6 16 5 12 7 8L9 10Q12 6 11 2Q17 5 15 10L18 8Q20 16 12 16Z" />
-          </svg>
-          <span id="camp-label">Set up camp</span><kbd>C</kbd>
-        </button>
-        <button id="tent-action" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M1 20h22M2 20 13.5 2M22 20 10.5 2M8 20l4-8 4 8" />
-          </svg>
-          <span id="tent-label">Enter tent</span><kbd>Enter</kbd>
-        </button>
-        <button id="sleep-action" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M10 3a9 9 0 1 0 11 11A8 8 0 0 1 10 3Z" />
-            <path d="M17 2v6m-3-3h6m.5 4v3M19 10.5h3" />
-          </svg>
-          <span>Sleep until morning</span><kbd>Z</kbd>
-        </button>
-        <button id="free-action" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <g fill="currentColor" stroke="none">
-              <ellipse cx="3" cy="12" rx="1.7" ry="2.4" />
-              <ellipse cx="6.8" cy="8.2" rx="1.7" ry="2.4" />
-              <ellipse cx="11.5" cy="8.2" rx="1.7" ry="2.4" />
-              <ellipse cx="15.3" cy="12" rx="1.7" ry="2.4" />
-              <path d="M4 17q5-10 10 0c2 4-1 5-3 4a5 5 0 0 0-4 0c-2 1-5 0-3-4" />
-            </g>
-            <path d="m16 8 6-6m-5 0h5v5" />
-          </svg>
-          <span id="free-label" aria-live="polite"></span><kbd>F</kbd>
-        </button>
-      </div>
-      <div id="hints">
-        <span><kbd>WASD</kbd> Move</span>
-        <span id="run-hint"><kbd>Shift</kbd> <span id="run">Sprint</span></span>
-        <span id="jump-hint"><kbd>Space</kbd> Jump</span>
-        <span><kbd>E</kbd> <span id="ride">Dismount</span></span>
       </div>
       <div id="viewfinder" hidden>
         <div id="aim"></div>
@@ -177,214 +151,381 @@
         <div id="shutter-blink"></div>
       </div>
       <div id="touch">
-        <div id="stick"><div></div></div>
-        <button id="run-button" class="round" aria-label="Sprint" aria-pressed="false">
-          <svg viewBox="0 0 32 32" aria-hidden="true">
-            <circle cx="21.5" cy="5.5" r="3" fill="currentColor" stroke="none" />
-            <path d="M8 13l4-4 6 1.5 4 5 6-2M18 11l-5 8 7 3.5 1 6M13 19l-4 6-6 1" stroke-width="3.1" />
-            <path d="M3 16h6M1 20h5" />
-          </svg>
-        </button>
-        <button id="jump-button" class="round" aria-label="Jump">
-          <svg viewBox="0 0 32 32" aria-hidden="true">
-            <path d="M7.5 13.5 16 5l8.5 8.5M16 5v16" stroke-width="3.2" />
-            <path d="M10 19v4M22 18v4M6 28q10-2 20 0" stroke-width="2.2" />
-          </svg>
-        </button>
-        <button id="ride-button" class="round" aria-label="Dismount" data-mounted="true">
-          <svg viewBox="0 0 32 32" aria-hidden="true">
-            <g fill="currentColor" stroke="none">
-              <ellipse cx="4.3" cy="14" rx="2.1" ry="3" transform="rotate(-24 4.3 14)" />
-              <ellipse cx="8.5" cy="9.5" rx="2.15" ry="3.25" transform="rotate(-9 8.5 9.5)" />
-              <ellipse cx="14" cy="9.5" rx="2.15" ry="3.25" transform="rotate(10 14 9.5)" />
-              <ellipse cx="18" cy="14" rx="2.1" ry="3" transform="rotate(24 18 14)" />
-              <path d="M5 20q6-10 12 0c3 5-1 7-4 5q-2-1-4 0c-3 2-7 0-4-5Z" />
-            </g>
-            <path class="ride-arrow" d="M25.5 7v17M21 19.5l4.5 4.5 4.5-4.5" stroke-width="2.6" />
-          </svg>
+        <div id="stick">
+          <svg viewBox="0 0 100 100" aria-hidden="true"><use href="./actions.svg#i-directions" /></svg>
+          <div id="stick-knob"></div>
+        </div>
+        <button id="jump-button" class="action" aria-label="Jump">
+          <svg viewBox="0 0 100 100" aria-hidden="true"><use href="./actions.svg#i-jump" /></svg>
         </button>
       </div>
     </div>
     <div id="photo-status" role="status" hidden><img alt="" hidden /><span></span></div>
     <div id="eyelids" aria-hidden="true" hidden></div>
     <div id="overlay" hidden>
-      <section id="pause" role="dialog" aria-modal="true" aria-labelledby="paused" hidden>
-        <img alt="" src="/acacia.svg" />
-        <h2 id="paused">Paused</h2>
-        <div id="settings-tabs" role="tablist" aria-label="Settings">
-          <button id="general-tab" role="tab" aria-selected="true" aria-controls="general">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M3 7h3m6 0h9M3 17h9m6 0h3" />
-              <circle cx="9" cy="7" r="3" />
-              <circle cx="15" cy="17" r="3" />
-            </svg>
-            General
-          </button>
-          <button id="graphics-tab" role="tab" aria-selected="false" aria-controls="graphics" tabindex="-1">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M2 19 9 7l7 12zm11-5 3-5 6 10h-6" />
-              <circle cx="17.5" cy="4.5" r="2" />
-            </svg>
-            Graphics
-          </button>
-        </div>
-        <div id="general" role="tabpanel" aria-labelledby="general-tab">
-          <div class="interface">
-            <div class="options-title">
-              <h3>Interface</h3>
-              <button id="show-all">Show all</button>
-            </div>
-            <div id="visibility"></div>
-            <p id="restore-hint" hidden>Press Esc or press and hold the scenery to reopen settings.</p>
-          </div>
-          <details>
-            <summary>Keyboard controls</summary>
-            <dl>
-              <dt>Forward / back</dt>
-              <dd>W / S</dd>
-              <dt>Steer left / right</dt>
-              <dd>A / D</dd>
-              <dt class="camera-control">Look around</dt>
-              <dd>Drag</dd>
-              <dt class="camera-control">Zoom</dt>
-              <dd>Scroll</dd>
-              <dt>Toggle sprint</dt>
-              <dd>Shift or tap W twice</dd>
-              <dt>Mount or dismount</dt>
-              <dd>E</dd>
-              <dt>Set up camp, sit or stand</dt>
-              <dd>C</dd>
-              <dt>Enter or leave the tent while seated</dt>
-              <dd>Enter</dd>
-              <dt>Sleep until morning inside the tent</dt>
-              <dd>Z</dd>
-              <dt>Free companion on foot</dt>
-              <dd>F twice</dd>
-              <dt>Jump while riding</dt>
-              <dd>Space</dd>
-              <dt>Heal, free animal or leave cave</dt>
-              <dd>Enter</dd>
-              <dt>Map</dt>
-              <dd>M</dd>
-              <dt>Camera</dt>
-              <dd>P</dd>
-              <dt>Take a photo</dt>
-              <dd>Enter or click</dd>
-              <dt>Safari journal</dt>
-              <dd>J</dd>
-              <dt>Mute sound</dt>
-              <dd>V</dd>
-              <dt>Hide controls</dt>
-              <dd>H</dd>
-              <dt>Change weather</dt>
-              <dd>R</dd>
-              <dt>Next time of day</dt>
-              <dd>T</dd>
-            </dl>
-          </details>
-          <div class="mix">
-            <div class="settings-actions">
-              <button id="mute" title="Mute (V)" aria-pressed="false">
+      <section
+        id="pause"
+        class="book-dialog single-sheet"
+        role="dialog"
+        tabindex="-1"
+        aria-modal="true"
+        aria-label="Settings"
+        hidden
+      >
+        <button
+          id="close-pause"
+          class="round book-close"
+          title="Back to game (Esc)"
+          aria-label="Close settings"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5" /></svg>
+        </button>
+        <div class="book">
+          <div class="page sheet-page settings-page">
+            <div id="settings-tabs" role="tablist" aria-label="Settings">
+              <button id="general-tab" role="tab" aria-selected="true" aria-controls="general">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M3 9h4l5-4v14l-5-4H3z" />
-                  <path class="waves" d="M15.5 9a4 4 0 0 1 0 6M18 5.5a8.6 8.6 0 0 1 0 13" />
-                  <path class="cross" d="m16 10 5 5m0-5-5 5" />
+                  <path d="M3 7h3m6 0h9M3 17h9m6 0h3" />
+                  <circle cx="9" cy="7" r="3" />
+                  <circle cx="15" cy="17" r="3" />
                 </svg>
-                <span class="waves">Mute sound</span>
-                <span class="cross">Unmute sound</span>
+                General
               </button>
-              <button id="fullscreen" title="Enter fullscreen" aria-pressed="false">
+              <button
+                id="graphics-tab"
+                role="tab"
+                aria-selected="false"
+                aria-controls="graphics"
+                tabindex="-1"
+              >
                 <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path class="expand" d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" />
-                  <path class="shrink" d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5" />
+                  <path d="M2 19 9 7l7 12zm11-5 3-5 6 10h-6" />
+                  <circle cx="17.5" cy="4.5" r="2" />
                 </svg>
-                <span class="expand">Fullscreen</span>
-                <span class="shrink">Exit fullscreen</span>
+                Graphics
+              </button>
+              <button
+                id="controls-tab"
+                role="tab"
+                aria-selected="false"
+                aria-controls="controls"
+                tabindex="-1"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="2" y="5" width="20" height="14" rx="2" />
+                  <path d="M6 9h.4m3.6 0h.4m3.6 0h.4m3.6 0h.4M6 12h.4m3.6 0h.4m3.6 0h.4m3.6 0h.4M8 15h8" />
+                </svg>
+                Controls
               </button>
             </div>
-            <label for="music">Music</label>
-            <input type="range" min="0" max="100" value="55" id="music" />
-            <output id="music-value" for="music">55%</output>
-            <label for="effects">Effects</label>
-            <input type="range" min="0" max="100" value="80" id="effects" />
-            <output id="effects-value" for="effects">80%</output>
-          </div>
-        </div>
-        <div id="graphics" role="tabpanel" aria-labelledby="graphics-tab" hidden>
-          <div class="quality">
-            <div class="options-title">
-              <h3 id="quality-title">Quality preset</h3>
-              <button id="reset-graphics">Restore defaults</button>
-            </div>
-            <div id="presets" class="choices" role="group" aria-label="Quality preset"></div>
-          </div>
-          <div class="detail">
-            <div class="sliders">
-              <label for="resolution">Render scale</label>
-              <input id="resolution" name="resolution" type="range" min="50" max="125" step="5" />
-              <output id="resolution-value" for="resolution"></output>
-              <label for="grass">Grass density</label>
-              <input id="grass" name="grass" type="range" min="0" max="100" step="5" />
-              <output id="grass-value" for="grass"></output>
-            </div>
-            <div class="choice-row">
-              <span id="antialias-label">Anti-aliasing</span>
-              <div class="choices" role="radiogroup" aria-labelledby="antialias-label">
-                <label><input type="radio" name="antialias" value="0" />Off</label>
-                <label><input type="radio" name="antialias" value="2" />2×</label>
-                <label><input type="radio" name="antialias" value="4" />4×</label>
+            <div id="settings-body">
+              <div id="general" role="tabpanel" aria-labelledby="general-tab">
+                <section class="settings-section">
+                  <div class="section-title"><h3>World</h3></div>
+                  <div class="world-actions">
+                    <button id="time-button" title="Change time (T)" aria-label="Change time">
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="12" cy="12" r="4.3" />
+                        <path
+                          d="M12 1v3m0 16v3M1 12h3m16 0h3M4.2 4.2l2.2 2.2m11.2 11.2 2.2 2.2M4.2 19.8l2.2-2.2M17.6 6.4l2.2-2.2"
+                        />
+                      </svg>
+                      <span>Change time</span>
+                    </button>
+                    <button id="weather-button" title="Change weather (R)">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="./settings.svg#weather" /></svg>
+                      Change weather
+                    </button>
+                  </div>
+                </section>
+                <section class="settings-section" id="display-settings">
+                  <div class="section-title">
+                    <h3>Display</h3>
+                    <label class="switch-row">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="./settings.svg#screen" /></svg>
+                      Fullscreen
+                      <input type="checkbox" role="switch" id="fullscreen" />
+                    </label>
+                  </div>
+                </section>
+                <section class="settings-section" id="sound-settings">
+                  <div class="section-title">
+                    <h3>Sound</h3>
+                    <label class="switch-row">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="./settings.svg#speaker" /></svg>
+                      Mute sound
+                      <input type="checkbox" role="switch" id="mute" />
+                    </label>
+                  </div>
+                  <div class="setting-row">
+                    <label for="music">
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M9 17V5l12-2v12M9 9l12-2" />
+                        <ellipse cx="5.6" cy="17.6" rx="3.4" ry="3" />
+                        <ellipse cx="17.6" cy="15.6" rx="3.4" ry="3" />
+                      </svg>
+                      Music
+                    </label>
+                    <input type="range" min="0" max="100" value="55" id="music" />
+                    <output id="music-value" for="music">55%</output>
+                  </div>
+                  <div class="setting-row">
+                    <label for="effects">
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4" />
+                      </svg>
+                      Effects
+                    </label>
+                    <input type="range" min="0" max="100" value="80" id="effects" />
+                    <output id="effects-value" for="effects">80%</output>
+                  </div>
+                </section>
+                <section class="settings-section" id="interface-settings">
+                  <div class="section-title">
+                    <h3>Interface</h3>
+                    <button id="show-all">
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <use href="./settings.svg#show" />
+                        <path d="M3 3l18 18" hidden />
+                      </svg>
+                      <span>Show all</span>
+                    </button>
+                  </div>
+                  <div id="visibility"></div>
+                  <p id="restore-hint" hidden>Press Esc or press and hold the scenery to reopen settings.</p>
+                </section>
+              </div>
+              <div id="graphics" role="tabpanel" aria-labelledby="graphics-tab" hidden>
+                <section class="settings-section">
+                  <div class="section-title">
+                    <h3 id="quality-title">Quality preset</h3>
+                    <button id="reset-graphics">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="./settings.svg#reset" /></svg>
+                      Restore defaults
+                    </button>
+                  </div>
+                  <div id="presets" class="choices" role="group" aria-label="Quality preset"></div>
+                  <p id="graphics-warning" role="status" hidden>
+                    Storage unavailable. Changes last for this session.
+                  </p>
+                </section>
+                <section class="settings-section">
+                  <div class="section-title"><h3>Display</h3></div>
+                  <div class="setting-row">
+                    <label for="resolution">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="./settings.svg#scale" /></svg>
+                      Render scale
+                    </label>
+                    <input id="resolution" name="resolution" type="range" min="50" max="125" step="5" />
+                    <output id="resolution-value" for="resolution"></output>
+                  </div>
+                  <label class="switch-row">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><use href="./settings.svg#adaptive" /></svg>
+                    Adaptive resolution
+                    <input type="checkbox" role="switch" name="adaptive" />
+                  </label>
+                  <div class="setting-row">
+                    <span id="antialias-label">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="./settings.svg#smooth" /></svg>
+                      Anti-aliasing
+                    </span>
+                    <div class="choices" role="radiogroup" aria-labelledby="antialias-label">
+                      <label><input type="radio" name="antialias" value="0" />Off</label>
+                      <label><input type="radio" name="antialias" value="2" />2×</label>
+                      <label><input type="radio" name="antialias" value="4" />4×</label>
+                    </div>
+                  </div>
+                </section>
+                <section class="settings-section">
+                  <div class="section-title"><h3>Scenery</h3></div>
+                  <div class="setting-row">
+                    <label for="view-distance">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="./settings.svg#distance" /></svg>
+                      Render distance
+                    </label>
+                    <input id="view-distance" name="viewDistance" type="range" min="80" max="200" step="10" />
+                    <output id="view-distance-value" for="view-distance"></output>
+                  </div>
+                  <div class="setting-row">
+                    <label for="grass">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="./settings.svg#grass" /></svg>
+                      Grass density
+                    </label>
+                    <input id="grass" name="grass" type="range" min="0" max="100" step="5" />
+                    <output id="grass-value" for="grass"></output>
+                  </div>
+                </section>
+                <section class="settings-section">
+                  <div class="section-title"><h3>Lighting</h3></div>
+                  <div class="setting-row">
+                    <span id="shadows-label">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="./settings.svg#shadows" /></svg>
+                      Shadows
+                    </span>
+                    <div class="choices" role="radiogroup" aria-labelledby="shadows-label">
+                      <label><input type="radio" name="shadows" value="0" />Off</label>
+                      <label><input type="radio" name="shadows" value="1024" />Low</label>
+                      <label><input type="radio" name="shadows" value="2048" />High</label>
+                    </div>
+                  </div>
+                  <label class="switch-row">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><use href="./settings.svg#water" /></svg>
+                    Water reflections
+                    <input type="checkbox" role="switch" name="reflections" />
+                  </label>
+                  <label class="switch-row">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><use href="./settings.svg#ambient" /></svg>
+                    Ambient occlusion
+                    <input type="checkbox" role="switch" name="occlusion" />
+                  </label>
+                  <label class="switch-row">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><use href="./settings.svg#bloom" /></svg>
+                    Bloom &amp; sun rays
+                    <input type="checkbox" role="switch" name="bloom" />
+                  </label>
+                </section>
+              </div>
+              <div id="controls" role="tabpanel" aria-labelledby="controls-tab" hidden>
+                <section class="settings-section">
+                  <div class="section-title"><h3>Movement</h3></div>
+                  <dl>
+                    <div>
+                      <dt>Forward / back</dt>
+                      <dd><kbd>W</kbd> / <kbd>S</kbd></dd>
+                    </div>
+                    <div>
+                      <dt>Steer left / right</dt>
+                      <dd><kbd>A</kbd> / <kbd>D</kbd></dd>
+                    </div>
+                    <div>
+                      <dt>Toggle sprint</dt>
+                      <dd><kbd>Shift</kbd> or tap <kbd>W</kbd> twice</dd>
+                    </div>
+                    <div>
+                      <dt>Jump while riding</dt>
+                      <dd><kbd>Space</kbd></dd>
+                    </div>
+                    <div>
+                      <dt>Mount or dismount</dt>
+                      <dd><kbd>E</kbd></dd>
+                    </div>
+                  </dl>
+                </section>
+                <section class="settings-section">
+                  <div class="section-title"><h3>Actions</h3></div>
+                  <dl>
+                    <div>
+                      <dt>Set up camp, sit or stand</dt>
+                      <dd><kbd>C</kbd></dd>
+                    </div>
+                    <div>
+                      <dt>Enter or leave tent while seated</dt>
+                      <dd><kbd>Q</kbd></dd>
+                    </div>
+                    <div>
+                      <dt>Sleep in the tent until morning</dt>
+                      <dd><kbd>Z</kbd></dd>
+                    </div>
+                    <div>
+                      <dt>Free companion on foot</dt>
+                      <dd><kbd>F</kbd> twice</dd>
+                    </div>
+                    <div>
+                      <dt>Heal, rescue or leave cave</dt>
+                      <dd><kbd>Q</kbd></dd>
+                    </div>
+                  </dl>
+                </section>
+                <section class="settings-section">
+                  <div class="section-title"><h3>Camera &amp; journal</h3></div>
+                  <dl>
+                    <div>
+                      <dt>Camera</dt>
+                      <dd><kbd>P</kbd></dd>
+                    </div>
+                    <div class="camera-control">
+                      <dt>Look around</dt>
+                      <dd>Drag</dd>
+                    </div>
+                    <div class="camera-control">
+                      <dt>Zoom</dt>
+                      <dd>Scroll</dd>
+                    </div>
+                    <div>
+                      <dt>Take a photo</dt>
+                      <dd><kbd>Enter</kbd> or click</dd>
+                    </div>
+                    <div>
+                      <dt>Safari journal</dt>
+                      <dd><kbd>J</kbd></dd>
+                    </div>
+                  </dl>
+                </section>
+                <section class="settings-section">
+                  <div class="section-title"><h3>World &amp; interface</h3></div>
+                  <dl>
+                    <div>
+                      <dt>Map</dt>
+                      <dd><kbd>M</kbd></dd>
+                    </div>
+                    <div>
+                      <dt>Hide controls</dt>
+                      <dd><kbd>H</kbd></dd>
+                    </div>
+                    <div>
+                      <dt>Change weather</dt>
+                      <dd><kbd>R</kbd></dd>
+                    </div>
+                    <div>
+                      <dt>Change time</dt>
+                      <dd><kbd>T</kbd></dd>
+                    </div>
+                  </dl>
+                </section>
               </div>
             </div>
-            <div class="choice-row">
-              <span id="shadows-label">Shadows</span>
-              <div class="choices" role="radiogroup" aria-labelledby="shadows-label">
-                <label><input type="radio" name="shadows" value="0" />Off</label>
-                <label><input type="radio" name="shadows" value="1024" />Low</label>
-                <label><input type="radio" name="shadows" value="2048" />High</label>
-              </div>
+            <div class="menu-buttons">
+              <p id="install-help" role="status" hidden>
+                In your browser’s menu, choose Install or Add to Home Screen if available.
+              </p>
+              <button id="install" class="book-action" aria-controls="install-help" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" />
+                </svg>
+                Install
+              </button>
+              <img class="book-doodle" src="/map-cheetah.svg" alt="" />
+              <button id="resume" class="book-action" title="Resume (Esc)" aria-label="Resume">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M6 4a1 1 0 0 1 1.5-.85l13 8a1 1 0 0 1 0 1.7l-13 8A1 1 0 0 1 6 20Z"
+                  />
+                </svg>
+                <span>Resume</span>
+              </button>
             </div>
           </div>
-          <div class="effects">
-            <label>
-              <span>
-                <span id="adaptive-label">Adaptive resolution</span>
-                <small id="adaptive-hint">Lower render scale when the frame rate drops.</small>
-              </span>
-              <input
-                type="checkbox"
-                role="switch"
-                name="adaptive"
-                aria-labelledby="adaptive-label"
-                aria-describedby="adaptive-hint"
-              />
-            </label>
-            <label>Water reflections<input type="checkbox" role="switch" name="reflections" /></label>
-            <label>Ambient occlusion<input type="checkbox" role="switch" name="occlusion" /></label>
-            <label>Bloom &amp; sun rays<input type="checkbox" role="switch" name="bloom" /></label>
-          </div>
-          <p id="graphics-warning" role="status" hidden>
-            Storage unavailable. Changes last for this session.
-          </p>
-        </div>
-        <div class="menu-buttons">
-          <button id="time-button" class="flat">Change time</button>
-          <button id="resume" class="primary">Resume</button>
-        </div>
-        <div id="installation" hidden>
-          <button id="install" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" /></svg>
-            Install Acacia
-          </button>
-          <p id="install-ios" hidden>
-            In Safari, tap Share → Add to Home Screen, then choose Open as Web App.
-          </p>
         </div>
       </section>
-      <div id="journal" role="dialog" aria-modal="true" aria-labelledby="journal-title" hidden>
-        <button id="close-journal" class="round" title="Close journal (Esc)" aria-label="Close journal">
+      <div
+        id="journal"
+        class="book-dialog"
+        role="dialog"
+        tabindex="-1"
+        aria-modal="true"
+        aria-labelledby="journal-title"
+        hidden
+      >
+        <button
+          id="close-journal"
+          class="round book-close"
+          title="Close journal (Esc)"
+          aria-label="Close journal"
+        >
           <svg viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5" /></svg>
         </button>
-        <div id="book">
+        <div id="book" class="book">
           <div class="page notes">
             <div class="book-title">
               <div class="book-imprint">Acacia</div>
@@ -406,9 +547,14 @@
                 <circle cx="38" cy="19" r="1" />
               </svg>
               <p>Your first adventure awaits</p>
-              <button id="first-photo">Take a photo</button>
+              <button id="first-photo" class="book-action">Take a photo</button>
             </div>
-            <button id="print" class="mounted-print" aria-label="View full photo" title="View full photo">
+            <button
+              id="print"
+              class="mounted-print taped"
+              aria-label="View full photo"
+              title="View full photo"
+            >
               <img alt="" draggable="false" />
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5" />
@@ -439,37 +585,61 @@
           </div>
         </div>
         <p id="journal-error" role="alert" hidden></p>
-        <dialog id="delete-confirm" aria-labelledby="delete-title">
+        <dialog id="delete-confirm" aria-labelledby="delete-title" autofocus>
           <h2 id="delete-title">Delete this photo?</h2>
           <p>It will be removed from your journal forever.</p>
           <div>
-            <button id="keep-photo" autofocus>Keep photo</button>
+            <button id="keep-photo">Keep photo</button>
             <button id="confirm-delete">Delete</button>
           </div>
         </dialog>
       </div>
-      <section id="map" role="dialog" aria-modal="true" aria-labelledby="map-title" hidden>
-        <h2 id="map-title">Acacia</h2>
-        <div id="cave-legend">
-          <span>◆</span> Cave <span>✓</span> Rescued
-          <svg width="16" height="16" viewBox="-14 -14 28 28" aria-hidden="true">
-            <path d="M0 -6 C-8 -16 -18 -5 -9 3 L0 11 9 3 C18 -5 8 -16 0 -6Z" fill="#ff78ad" />
-            <path d="M0 -7 -2 -1 2 0 -1 6" fill="none" stroke="#57263a" stroke-width="2.5" />
-          </svg>
-          Sick animal
-          <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
-            <path d="M1 17 10 3 19 17H1Z" stroke="#ffe2a2" fill="#e87936" />
-            <path d="M7 17 10 10 13 17Z" fill="#4d2819" stroke="none" />
-          </svg>
-          Camp
+      <div
+        id="map"
+        class="book-dialog single-sheet"
+        role="dialog"
+        tabindex="-1"
+        aria-modal="true"
+        aria-labelledby="map-title"
+        hidden
+      >
+        <button id="close-map" class="round book-close" title="Back to game (Esc)" aria-label="Close map">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5" /></svg>
+        </button>
+        <div class="book">
+          <div class="page sheet-page map-page">
+            <div class="book-title">
+              <div class="book-imprint">Acacia</div>
+              <h2 id="map-title" class="journal-title">Savanna Map</h2>
+            </div>
+            <div class="chart-mount taped">
+              <canvas
+                id="chart"
+                aria-labelledby="map-title"
+                aria-describedby="map-instructions waypoint"
+              ></canvas>
+              <span id="map-instructions" hidden
+                >Drag to pan. Select dry land to set a waypoint. Select again to clear it.</span
+              >
+            </div>
+            <div class="map-footer">
+              <img class="woodcut" src="/savanna.svg" alt="" />
+              <div class="map-caption">
+                <div id="waypoint" class="plate" role="status"></div>
+                <img class="book-doodle" src="/map-cheetah.svg" alt="" />
+              </div>
+              <button id="recenter" class="book-action">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="7.5" />
+                  <path d="M12 2v4m0 12v4M2 12h4m12 0h4" />
+                  <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+                </svg>
+                Center on rider
+              </button>
+            </div>
+          </div>
         </div>
-        <canvas id="chart" width="1080" height="1080"></canvas>
-        <div id="waypoint">Drag to explore · Select to mark a waypoint</div>
-        <div class="menu-buttons">
-          <button id="recenter" class="flat">Center on rider</button>
-          <button id="close-map" class="primary">Back to game</button>
-        </div>
-      </section>
+      </div>
     </div>
     <div id="loading" role="status" aria-label="Loading Acacia">
       <div class="title-lockup">
@@ -486,6 +656,6 @@
         <span id="load-text">Loading</span>
       </div>
     </div>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/boot.ts"></script>
   </body>
 </html>

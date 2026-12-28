@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 76" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Little pencil hearts with a loose wash inside the ink. -->
+  <g stroke="#ad493c" stroke-width="2.4" fill="none">
+    <g transform="rotate(-16 32 22)">
+      <path d="M37 39C28 33 16 22 22 15Q29 9 36 21Q43 8 49 14Q56 20 37 39" fill="#e78674" stroke="none"/>
+      <path d="M36 40C32 34 14 21 21 14C26 9 33 14 36 22C39 12 48 7 51 15C54 22 43 33 36 40L33 36"/>
+      <path d="M25 21Q23 15 28 17" stroke="#fff1d2" stroke-width="2"/>
+    </g>
+    <path d="M13 57C10 51 1 43 6 40Q10 38 14 45Q20 38 22 43Q24 47 13 57" fill="#f3ac95"/>
+    <path d="M240 36C229 27 221 12 228 9Q236 6 240 19C247 4 259 9 253 20Q250 26 240 36" fill="#ed917b" transform="rotate(15 240 23)"/>
+    <path d="M230 16Q229 11 233 12" stroke="#fff1d2" stroke-width="2"/>
+    <path d="M263 57Q248 43 255 40Q259 38 262 45C267 33 276 38 271 46Q268 52 263 57L260 54" fill="#f2b29a" transform="rotate(12 262 47)"/>
+  </g>
+  <g fill="none" stroke="#8c5633" stroke-width="2" opacity=".8">
+    <path d="M43 51l14 1M51 58l7 .4M76 22l8 1M96 68q48 3 82-1M132 72l23-1M186 67l8-.6"/>
+  </g>
+  <g fill="#e69f3d" stroke="#512e1f" stroke-width="2.6">
+    <!-- A looping, ringed tail with a pale tip. -->
+    <path d="M105 37C70 49 49 34 59 17Q63 10 70 13" fill="none" stroke-width="10"/>
+    <path d="M105 37C70 49 49 34 59 17Q63 10 70 13" fill="none" stroke="#e9a43c" stroke-width="5.6"/>
+    <path d="M56 21l5 2m-5 5 6-1m-2 8 4-5m3 9 3-5m6 6 1-3m9 2 .3 2" fill="none" stroke-width="3.6"/>
+    <path d="M65 13q2-1 5 0" fill="none" stroke="#fff1d1" stroke-width="5"/>
+    <!-- Far paws. -->
+    <path d="M115 35Q115 50 108 57L95 62C89 65 96 71 104 67L117 62Q122 60 130 43M149 38Q150 55 163 61L178 62C187 63 187 54 180 53L169 52L165 39" fill="#ce7b2c"/>
+    <!-- Back, stretched foreleg and the near hind paw. -->
+    <path d="M167 21C146 35 133 20 112 26C98 29 99 40 90 47L75 50C64 48 62 60 71 61Q91 61 98 57Q104 55 114 47Q121 51 135 47Q146 44 155 49Q170 56 189 52L204 49Q215 51 214 44Q213 37 203 39L182 42L177 24Z" fill="#f2b646"/>
+    <path d="M115 42Q126 46 138 40Q150 36 161 44Q172 52 194 48Q174 55 158 49Q147 43 135 46Q121 51 115 46Z" fill="#ffeac1" stroke="none"/>
+    <path d="M110 33Q116 26 131 29M73 60q-1-3 1-5m4 5q-1-3 1-5m130-7q1-3-1-4m-5 4v-3m-105 22 1-3m5 2 1-3m74-2-1-3" fill="none" stroke-width="1.7"/>
+    <path d="M110 33q8 6 1 16" fill="none" stroke-width="1.9"/>
+    <path d="M91 53l2-1m9-10 .7-.8M102 50l1-1m4-13 .7-.9m8-3 1-.5m-1 9 .6 1m7-5 .8-.3m3-6h1m4 10 1.5-.4m5-6 1 .3m7 6 .8-.1m3-9 1-.2m37 16h1m7-1 .6-.3m-80 11 1-.6m38-3 .8.2" fill="none" stroke-width="4.3"/>
+    <!-- Round ears, cheek tufts and a tuft of fur between the ears. -->
+    <g transform="rotate(7 180 28)">
+      <path d="M160 25C143 17 158 -1 170 13M190 13C200 -3 215 11 201 25" fill="#e99f35"/>
+      <path d="M161 22q-9-10 5-7m28 0q13-7 6 6" fill="#cc7051" stroke-width="2.2"/>
+      <path d="M158 28Q158 14 176 11L174 6Q179 6 182 11L186 7L185 11C197 11 202 20 202 28L205 32L202 33Q199 46 181 47Q163 48 158 36L154 35Z" fill="#f5ba4a"/>
+      <path d="M159 32Q172 27 181 33Q194 27 201 31Q198 45 182 46Q165 47 159 32" fill="#fff1d0" stroke="none"/>
+      <path d="M172 16l.4 1m8-1 .2.6m8-.4-.7 1m-7 5 .4-.5M163 24l.6-.4m33-2 .4 1M162 30l.7.6m35-3-.6.7" fill="none" stroke-width="3.4"/>
+      <path d="M166 29q4-7 10-1m11-.5q4-7 9-.7" fill="none" stroke-width="2.8"/>
+      <path d="M175 28q-1 8-7 12q4-6 4-12M188 27q1 7 6 11q-3-6-3-11" fill="#45281d" stroke-width="1.4"/>
+      <path d="M178 31q3-1 7-.5q-3 6-7 .5" fill="#442619" stroke-width="1.7"/>
+      <path d="M181.5 33v2q-4 5-7 1m7-1q4 4 7 0" fill="none" stroke-width="1.9"/>
+      <path d="M177 38q5 10 9-.8q-2 .7-4.5-1.6Q179 38 177 38Z" fill="#df755d" stroke-width="1.6"/>
+      <path d="M164 34l3-.2m28-1 3-.8" stroke="#e48861" stroke-width="3.1"/>
+    </g>
+  </g>
+</svg>

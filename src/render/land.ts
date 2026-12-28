@@ -23,11 +23,12 @@ import {
   trailWidth,
   type Region,
 } from '../game/terrain.ts'
-import { faded, groundDetailLayer, range, shadowFade, streamOrigin } from './fade.ts'
+import { faded, groundDetailLayer, radialFog, range, shadowFade, streamOrigin } from './fade.ts'
 import { Grid } from '../game/grid.ts'
 import { Forms, matte, type Vec } from '../models/forms.ts'
 
 const dampSoil = matte.clone()
+dampSoil.onBeforeCompile = radialFog
 
 // Shared displacement for each tree and the shadow it casts.
 function sway<M extends T.Material>(material: M) {
@@ -154,9 +155,8 @@ function* fillTerrain(area: Region, g: T.PlaneGeometry) {
   normals.needsUpdate = true
 }
 
-function landscape(scene: T.Scene, fire: TorchFire) {
+function landscape(scene: T.Scene, fire: TorchFire, planes: T.PlaneGeometry[]) {
   const shapes = makeTrees()
-  const planes: T.PlaneGeometry[] = []
   const matrix = new T.Matrix4()
   const tip = new T.Vector3()
   const distant = faded(graniteMaterial(), range.landscape)
@@ -447,7 +447,7 @@ class Field {
   }
   updateVisibility(x: number, z: number, density: number) {
     const distance = distanceToTile(x, z, this.root.position, fieldSize)
-    this.root.visible = distance < range.groundCover[1] + 2
+    this.root.visible = distance < range.groundCover.y + 2
     this.grass.geometry = distance >= farRange ? farTuft : distance >= midRange ? midTuft : tuft
     // Tufts are seeded in random order. Drawing a prefix thins the field
     // without disturbing flowers, wildlife or the layout on a return visit.
@@ -531,6 +531,7 @@ export class Land {
   private readonly drips: CanopyDrips
   private readonly meadow: MeadowLife
   private lastTime = 0
+  private readonly sparePlanes: T.PlaneGeometry[] = []
   private terrain: ReturnType<typeof landscape>
   private fire: TorchFire
   private fields: Grid<Field>
@@ -541,7 +542,7 @@ export class Land {
     this.cleared = cleared
     this.fire = new TorchFire(scene, false)
     this.camp = new Campsite(scene, this.fire)
-    this.terrain = landscape(scene, this.fire)
+    this.terrain = landscape(scene, this.fire, this.sparePlanes)
     const spare: Field[] = []
     this.fields = new Grid(
       3,
@@ -573,17 +574,23 @@ export class Land {
     const ix = cell(x),
       iz = cell(z)
     const rebuild = !this.terrain.get(ix, iz)
-    this.terrain.update(ix, iz, 1)
+    const { horizon } = range
+    const radius = Math.ceil(horizon / REGION)
+    this.terrain.update(ix, iz, 1, radius)
+    // Keep buffers for incoming tiles, but free the surplus when the player
+    // shortens the view. The index buffers are shared by all live tiles.
+    const incoming = (2 * radius + 1) ** 2 - this.terrain.size
+    while (this.sparePlanes.length > incoming) this.sparePlanes.pop()!.setIndex(null).dispose()
     this.drips.update(this.terrain.values(), x, z, t, day, weather)
     this.fields.update(cell(x, fieldSize), cell(z, fieldSize), 1)
     const takeoff = player && this.meadow.update(this.fields.values(), player, t, day, weather)
     let preparedStrip = false
     for (const { group: tile, terrain, fill, torches, caveId } of this.terrain.values()) {
       const distance = distanceToTile(x, z, tile.position, REGION)
-      // New tiles normally arrive 144 m away. Finish immediately on load,
-      // teleport or if the camera could see the tile through the fog.
+      // Finish visible tiles immediately after a teleport or distance change.
+      // Prepare the next ring in strips as the player travels.
       if (!terrain.visible) {
-        const urgent = rebuild || distance < 120
+        const urgent = rebuild || distance < horizon
         if (urgent || !preparedStrip) {
           do {
             terrain.visible = !!fill.next().done
@@ -606,7 +613,7 @@ export class Land {
           max.x,
           min.z,
           max.z,
-          range.landscape[1] + 5,
+          range.landscape.y + 5,
         )
       }
     }

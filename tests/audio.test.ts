@@ -118,6 +118,45 @@ test('audio unlock is idempotent and preserves the mix through a pause', async (
   assert.equal(starts.length, 3)
 })
 
+test('page turns reuse one clip and honour effects volume while the game stays paused', async (t) => {
+  const { sound, running } = fixture(t)
+  const original = globalThis.Audio
+  const plays: number[] = []
+  let clips = 0
+  class Paper {
+    volume = 1
+    currentTime = 0
+    constructor(url: string) {
+      clips++
+      assert.equal(url, './audio/page-turn.wav')
+      assert.ok(existsSync('public/audio/page-turn.wav'))
+    }
+    async play() {
+      assert.equal(this.currentTime, 0)
+      plays.push(this.volume)
+      this.currentTime = 0.3
+    }
+    pause() {
+      this.currentTime = 0
+    }
+  }
+  Object.assign(globalThis, { Audio: Paper })
+  t.after(() => {
+    Object.assign(globalThis, { Audio: original })
+  })
+  sound.unlock()
+  sound.setPaused(true)
+  await setTimeout(100)
+  sound.turnPage()
+  sound.setLevels(0, 0.25)
+  sound.turnPage()
+  sound.setLevels(0, 0)
+  sound.turnPage()
+  assert.equal(clips, 1)
+  assert.deepEqual(plays, [0.8, 0.25])
+  assert.equal(running(), false)
+})
+
 test('takeoffs use a single reusable wing layer, respecting pause, distance and effects volume', async (t) => {
   const { sound, player, weather, starts, disconnected } = fixture(t)
   const takeoff = (x: number) =>

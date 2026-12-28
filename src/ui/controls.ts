@@ -4,14 +4,28 @@ import type { Input, Player } from '../game/player.ts'
 import type { ChaseCamera } from '../render/camera.ts'
 import type { Caves } from '../game/dungeon.ts'
 import type { Wildlife } from '../game/wildlife.ts'
+import { Actions } from './actions.ts'
 import { Atlas } from './map.ts'
 import { Photography } from './photography.ts'
 import { visibilityControls } from './visibility.ts'
 
 export const element = (id: string) => document.getElementById(id)!
 
+// Keep Enter and Space available to the game after a click or tap.
+// Keyboard activation (detail === 0) keeps its place for Tab navigation.
+function releasePointerFocus(event: MouseEvent) {
+  if (!event.detail || !(event.target instanceof Element)) return
+  const control = event.target.closest<HTMLElement>('button, a, input, label')
+  if (control instanceof HTMLLabelElement) {
+    // The label focuses its input after the click bubbles.
+    requestAnimationFrame(() => control.control?.blur())
+  } else control?.blur()
+}
+
 function settingsTabs() {
-  const tabs = element('settings-tabs').querySelectorAll('button')
+  const panel = element('pause')
+  const body = element('settings-body')
+  const tabs = Array.from(element('settings-tabs').querySelectorAll('button'))
   function select(active: HTMLElement) {
     for (const tab of tabs) {
       const selected = tab === active
@@ -19,20 +33,30 @@ function settingsTabs() {
       tab.setAttribute('aria-selected', String(selected))
       element(tab.getAttribute('aria-controls')!).hidden = !selected
     }
-    active.focus()
+    body.scrollTop = 0
   }
-  tabs.forEach((tab, index) => {
-    tab.onclick = () => select(tab)
-    tab.onkeydown = (event) => {
-      const { key } = event
-      if (key === 'Home') select(tabs[0]!)
-      else if (key === 'End') select(tabs[tabs.length - 1]!)
-      else if (key === 'ArrowLeft') select(tabs[(index + tabs.length - 1) % tabs.length]!)
-      else if (key === 'ArrowRight') select(tabs[(index + 1) % tabs.length]!)
-      else return
+  for (const tab of tabs) tab.onclick = () => select(tab)
+  panel.onkeydown = (event) => {
+    const index = tabs.findIndex((tab) => tab.tabIndex === 0)
+    if (event.target !== panel && event.target !== tabs[index]) return
+    const { key } = event
+    if (key === 'PageDown' || key === 'PageUp' || key === 'ArrowDown' || key === 'ArrowUp') {
       event.preventDefault()
+      const step = key.startsWith('Page') ? body.clientHeight * 0.9 : 40
+      body.scrollTop += key.endsWith('Down') ? step : -step
+      return
     }
-  })
+    let next: HTMLButtonElement
+    if (key === 'Home') next = tabs[0]!
+    else if (key === 'End') next = tabs[tabs.length - 1]!
+    else if (key === 'ArrowLeft') next = tabs[(index + tabs.length - 1) % tabs.length]!
+    else if (key === 'ArrowRight') next = tabs[(index + 1) % tabs.length]!
+    else return
+    event.preventDefault()
+    select(next)
+    // Arrow keys work immediately on opening, without putting a ring on the tab.
+    if (event.target !== panel) next.focus()
+  }
 }
 
 const forecast: Record<Condition, string> = {
@@ -45,7 +69,7 @@ type Panel = 'map' | 'pause' | 'journal' | null
 export class Controls {
   readonly photos = new Photography((open) => this.show(open ? 'journal' : null))
   private atlas: Atlas
-  private readonly caves: Caves
+  readonly actions: Actions
   private action = false
   private keys = new Set<string>()
   private mount = false
@@ -77,32 +101,34 @@ export class Controls {
     pauseAudio: (paused: boolean) => void,
     caves: Caves,
   ) {
-    this.caves = caves
     this.atlas = new Atlas(caves)
-    element('camp-action').onclick = () => {
-      this.camp = true
-    }
-    element('tent-action').onclick = () => {
-      this.tent = true
-    }
-    const sleep = element('sleep-action')
-    sleep.onclick = () => {
-      if (!this.paused && !sleep.hidden && !clock.sleeping) this.sleepRequested = true
-    }
-    const freeCompanion = () => {
-      if (element('free-action').hidden) return
-      const now = performance.now()
-      if (now < this.confirmUntil) {
-        this.free = true
-        this.confirmUntil = 0
-      } else this.confirmUntil = now + 4000
-    }
-    element('free-action').onclick = freeCompanion
-    element('cave-action').onclick = () => {
-      this.action = true
-    }
+    this.actions = new Actions({
+      mount: () => {
+        this.mount = true
+      },
+      camp: () => {
+        this.camp = true
+      },
+      tent: () => {
+        this.tent = true
+      },
+      sleep: () => {
+        if (!this.paused && !clock.sleeping) this.sleepRequested = true
+      },
+      interact: () => {
+        this.action = true
+      },
+      release: () => {
+        const now = performance.now()
+        if (now < this.confirmUntil) {
+          this.free = true
+          this.confirmUntil = 0
+        } else this.confirmUntil = now + 4000
+      },
+    })
     this.weather = weather
     this.pauseAudio = pauseAudio
+    document.addEventListener('click', releasePointerFocus)
     settingsTabs()
     visibilityControls(() => this.show('pause'))
     element('weather').onclick = () => weather.cycle()
@@ -111,21 +137,30 @@ export class Controls {
       this.show(null)
     }
     element('pause-button').onclick = () => this.show('pause')
-    element('mini').onclick = element('map-button').onclick = () => this.show('map')
-    element('resume').onclick = element('close-map').onclick = () => this.show(null)
+    element('mini').onclick = () => this.show('map')
+    for (const id of ['resume', 'close-pause', 'close-map']) element(id).onclick = () => this.show(null)
     element('time-button').onclick = skip
+    element('weather-button').onclick = () => {
+      weather.cycle()
+      this.show(null)
+    }
     element('overlay').onclick = (e) => {
       if (e.target === element('overlay')) this.show(null)
     }
+    const sprint = element('run-button')
     const toggleSprint = () => {
       this.sprint = !this.sprint
       this.lastForwardTap = -Infinity
-      element('run-button').classList.toggle('active', this.sprint)
-      element('run-button').setAttribute('aria-pressed', String(this.sprint))
-      element('run-hint').classList.toggle('active', this.sprint)
-      element('run').textContent = this.sprint ? 'Sprint on' : 'Sprint'
+      sprint.setAttribute('aria-pressed', String(this.sprint))
     }
-    element('run-button').onclick = toggleSprint
+    sprint.onpointerdown = (event) => {
+      // While one thumb steers, a second touch can arrive without a click.
+      if (event.pointerType === 'touch' && !event.isPrimary) {
+        event.preventDefault()
+        toggleSprint()
+      }
+    }
+    sprint.onclick = toggleSprint
     window.addEventListener('keydown', (e) => {
       if (e.metaKey || e.altKey || e.ctrlKey || e.repeat) return
       if (this.panel === 'journal') return this.photos.journal.key(e)
@@ -141,14 +176,10 @@ export class Controls {
       if (clock.sleeping) return
       if (e.code === 'KeyM') this.show(this.panel === 'map' ? null : 'map')
       if (this.paused) return
-      if (e.code === 'KeyZ' && !sleep.hidden) sleep.click()
-      if (e.target === sleep && (e.key === 'Enter' || e.code === 'Space')) return
-      if (e.key === 'Enter' && !element('tent-action').hidden) {
+      // Letter keys follow the printed keyboard layout, including QWERTZ and AZERTY.
+      if (!this.photos.lens.active && this.actions.press(e.key.toUpperCase())) {
         e.preventDefault()
-        this.tent = true
-      } else if (e.key === 'Enter' && !element('cave-action').hidden) {
-        e.preventDefault()
-        this.action = true
+        return
       }
       if (e.code === 'KeyT') skip()
       if (e.code === 'KeyR') weather.cycle()
@@ -157,9 +188,6 @@ export class Controls {
         e.preventDefault()
         this.jump = true
       }
-      if (e.code === 'KeyE') this.mount = true
-      if (e.code === 'KeyC') this.camp = true
-      if (e.code === 'KeyF') freeCompanion()
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') toggleSprint()
       if (e.code === 'KeyW') {
         if (e.timeStamp - this.lastForwardTap < 300) toggleSprint()
@@ -198,14 +226,16 @@ export class Controls {
     }
     canvas.oncontextmenu = (e) => e.preventDefault()
     const stick = element('stick')
+    const knob = element('stick-knob')
+    const radius = 36
     const drag = (e: PointerEvent) => {
       if (!stick.hasPointerCapture(e.pointerId)) return
       const rect = stick.getBoundingClientRect()
       const x = e.clientX - rect.left - rect.width * 0.5,
         y = e.clientY - rect.top - rect.height * 0.5
-      const d = Math.max(36, Math.hypot(x, y))
+      const d = Math.max(radius, Math.hypot(x, y))
       this.stick = { x: x / d, y: y / d }
-      stick.querySelector('div')!.style.transform = 'translate(' + (x / d) * 36 + 'px,' + (y / d) * 36 + 'px)'
+      knob.style.transform = `translate(${this.stick.x * radius}px, ${this.stick.y * radius}px)`
     }
     stick.onpointerdown = (e) => {
       stick.setPointerCapture(e.pointerId)
@@ -214,10 +244,7 @@ export class Controls {
     stick.onpointermove = drag
     stick.onlostpointercapture = () => {
       this.stick = { x: 0, y: 0 }
-      stick.querySelector('div')!.style.transform = ''
-    }
-    element('ride-button').onclick = () => {
-      this.mount = true
+      knob.style.transform = ''
     }
     element('jump-button').onpointerdown = () => {
       this.jump = true
@@ -259,10 +286,8 @@ export class Controls {
     element('map').hidden = panel !== 'map'
     element('pause').hidden = panel !== 'pause'
     if (panel === 'journal') this.photos.showJournal()
-    else if (panel === 'pause')
-      element('settings-tabs').querySelector<HTMLElement>('[aria-selected="true"]')!.focus()
-    else if (panel === 'map') element('close-map').focus()
-    else element('world').focus()
+    if (panel === 'pause') element('settings-body').scrollTop = 0
+    element(panel ?? 'world').focus({ preventScroll: true })
   }
 
   input(): Input {
@@ -317,29 +342,9 @@ export class Controls {
     const room = player.dungeon
     const companion = wildlife.releasable(player)
     if (!companion) this.confirmUntil = 0
-    const confirm = this.confirmUntil > performance.now()
-    const free = element('free-action')
-    free.hidden = !companion
-    if (companion) {
-      const text = confirm ? 'Confirm release' : 'Free ' + companion.herd.species
-      free.classList.toggle('confirm', confirm)
-      if (element('free-label').textContent !== text) element('free-label').textContent = text
-    }
-    const tent = player.tentAction
-    element('tent-action').hidden = !tent
-    element('sleep-action').hidden = !player.inTent
-    if (tent && element('tent-label').textContent !== tent) element('tent-label').textContent = tent
-    const patient = !tent && wildlife.healable(player)
-    const prompt = patient ? 'Heal the ' + patient.herd.species : this.caves.prompt(player)
-    const camp = player.campAction
-    element('camp-action').hidden = !camp
-    if (camp && element('camp-label').textContent !== camp) element('camp-label').textContent = camp
-    const buttonText = element('cave-label')
-    element('cave-action').hidden = !prompt
-    if (prompt && buttonText.textContent !== prompt) {
-      element('cave-action').classList.toggle('heal', !!patient)
-      buttonText.textContent = prompt
-    }
+    this.actions.update(player, companion, this.confirmUntil > performance.now())
+    element('hud').classList.toggle('seated', player.sitting)
+    element('hud').classList.toggle('mounted', player.mounted)
     const name = room ? 'Torchlight Hollow' : 'Acacia'
     if (element('map-name').textContent !== name) element('map-name').textContent = name
     const weather = element('weather')
@@ -351,14 +356,6 @@ export class Controls {
       if (element('cave-status').textContent !== text) element('cave-status').textContent = text
     }
     if (element('hud').hidden) return
-    const title = player.mounted ? 'Dismount' : 'Mount'
-    if (element('ride').textContent !== title) {
-      element('ride').textContent = title
-      const ride = element('ride-button')
-      ride.setAttribute('aria-label', title)
-      ride.dataset.mounted = String(player.mounted)
-      element('jump-hint').hidden = element('jump-button').hidden = !player.mounted
-    }
     const button = element('weather')
     if (button.dataset.kind !== this.weather.kind) {
       button.dataset.kind = this.weather.kind

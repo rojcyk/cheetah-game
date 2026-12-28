@@ -48,10 +48,6 @@ export class Photography {
     el('zoom-in').onclick = () => this.zoom(Math.SQRT2)
     el('zoom-out').onclick = () => this.zoom(1 / Math.SQRT2)
     el('centre-camera').onclick = () => this.lens.centre()
-    el('viewfinder').addEventListener('click', (event) => {
-      // Return Enter to the shutter after a pointer click on a zoom control.
-      if (event.detail && this.lens.active && !el('hud').inert) el('world').focus()
-    })
     this.gestures(el('aim'))
   }
 

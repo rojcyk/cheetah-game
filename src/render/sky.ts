@@ -3,10 +3,11 @@ import type { Weather } from '../game/weather.ts'
 import { clamp, mix, randomSeed, smooth, TAU, type Point } from '../game/math.ts'
 import { Forms, type Vec } from '../models/forms.ts'
 import { balanced } from './graphics.ts'
+import { range } from './fade.ts'
 
 const skyShader = `
   varying vec3 ray;
-  uniform vec3 zenith, horizon, sun;
+  uniform vec3 zenith, horizon, sun, groundHaze;
   uniform float flow, day, warmth, cover, flash;
   uniform vec2 strike;
   uniform vec4 meteor;
@@ -104,7 +105,8 @@ const skyShader = `
       spark*=smoothstep(.03,.095,h)*(1.-smoothstep(.26,.39,h));
       sky+=vec3(.67,.81,1.)*flash*(2.5*spark+.32*exp(-abs(x)*9.));
     }
-    gl_FragColor=vec4(sky,1.);
+    // From high cliffs the view can pass below the foot of the distant ridges.
+    gl_FragColor=vec4(mix(groundHaze,sky,smoothstep(-.04,0.,dir.y)),1.);
   }`
 
 function mountainRange(radius: number, layer: number, haze: T.Color) {
@@ -166,7 +168,7 @@ export class Sky {
   private sunLight = new T.DirectionalLight()
   private fill = new T.HemisphereLight()
   private bounce = new T.DirectionalLight()
-  private fog = new T.Fog(0xffcd8f, 9, 106)
+  private fog = new T.Fog(0xffcd8f)
   private sky = new T.Mesh(
     new T.SphereGeometry(548, 32, 16),
     new T.ShaderMaterial({
@@ -175,6 +177,7 @@ export class Sky {
       uniforms: {
         zenith: { value: new T.Color() },
         horizon: { value: new T.Color() },
+        groundHaze: { value: this.fog.color },
         sun: { value: this.sun },
         day: { value: 1 },
         warmth: { value: 1 },
@@ -259,7 +262,9 @@ export class Sky {
     u.zenith!.value.lerp(new T.Color(0x171d3a).lerp(new T.Color(0x32405a), day), dark)
     u.horizon!.value.lerp(haze, dark).lerp(windHaze, dust * 0.54)
     this.fog.color.lerp(haze, dark).lerp(windHaze, dust * 0.56)
-    this.fog.far = 106 - 49 * weather.rain - 24 * dust
+    const clarity = 1 - 0.46 * weather.rain - 0.23 * dust
+    this.fog.far = range.landscape.y * clarity
+    this.fog.near = this.fog.far * 0.25 * clarity
     this.ridges.forEach((ridge, i) => {
       ridge.position.set(focus.x, 0, focus.z)
       ridge.material.color.copy(gradient(0x22284b, 0x557597, 0x9b5555, day, warm))

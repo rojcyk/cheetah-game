@@ -8,16 +8,28 @@ const cacheName = prefix + version
 const assets = new Set(files.map((file) => new URL(file, base).href))
 const entry = new URL('index.html', base).href
 
-// A suspended Home Screen window can keep the old worker alive indefinitely.
-// Activate only after every asset is cached. Existing games keep running,
-// while the next navigation can use the new HUD even with other tabs open.
+// Never switch a running game to a partial download or a stale deployment entry page.
+async function install() {
+  const cache = await caches.open(cacheName)
+  try {
+    await cache.addAll(Array.from(assets, (url) => new Request(url, { cache: 'reload' })))
+    const page = await cache.match(entry)
+    if (!page || !(await page.text()).includes(`name="acacia-version" content="${version}"`)) {
+      throw new Error('Acacia release files do not match')
+    }
+  } catch (error) {
+    await caches.delete(cacheName)
+    throw error
+  }
+  await worker.skipWaiting()
+}
+
 worker.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches
-      .open(cacheName)
-      .then((cache) => cache.addAll(Array.from(assets, (url) => new Request(url, { cache: 'reload' }))))
-      .then(() => worker.skipWaiting()),
-  )
+  event.waitUntil(install())
+})
+
+worker.addEventListener('message', (event) => {
+  if (event.data === 'acacia:version') event.source?.postMessage({ type: 'acacia:version', version })
 })
 
 worker.addEventListener('activate', (event) => {
@@ -31,12 +43,42 @@ worker.addEventListener('activate', (event) => {
   )
 })
 
+// Media elements request byte ranges, including on the very first play.
+// The offline cache contains the complete recording.
+async function audioRange(cached: Response, range: RegExpExecArray) {
+  const clip = await cached.blob()
+  const start = Number(range[1])
+  const end = range[2] ? Math.min(Number(range[2]), clip.size - 1) : clip.size - 1
+  if (start > end) {
+    return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${clip.size}` } })
+  }
+  const part = clip.slice(start, end + 1, clip.type)
+  return new Response(part, {
+    status: 206,
+    headers: {
+      'Accept-Ranges': 'bytes',
+      'Content-Length': String(part.size),
+      'Content-Range': `bytes ${start}-${end}/${clip.size}`,
+    },
+  })
+}
+
 worker.addEventListener('fetch', (event) => {
   const request = event.request
-  if (request.method !== 'GET' || request.headers.has('range')) return
+  if (request.method !== 'GET') return
   const url = new URL(request.url)
+  // Every icon in an SVG sprite shares the same cached file.
+  url.hash = ''
   if (request.mode === 'navigate') url.search = ''
   const key = url.href === base ? entry : url.href
   if (!assets.has(key)) return
-  event.respondWith(caches.match(key, { cacheName }).then((cached) => cached ?? fetch(request)))
+  const header = request.headers.get('range')
+  const range = header && key.startsWith(base + 'audio/') ? /^bytes=(\d+)-(\d*)$/.exec(header) : null
+  if (header && !range) return
+  event.respondWith(
+    caches.match(key, { cacheName }).then((cached) => {
+      if (!cached) return fetch(request)
+      return range ? audioRange(cached, range) : cached
+    }),
+  )
 })
