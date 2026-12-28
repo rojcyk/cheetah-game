@@ -22,6 +22,7 @@ import {
   trailDistance,
   trailWidth,
   type Region,
+  type Tree,
 } from '../game/terrain.ts'
 import { faded, groundDetailLayer, radialFog, range, shadowFade, streamOrigin } from './fade.ts'
 import { Grid } from '../game/grid.ts'
@@ -175,9 +176,11 @@ function landscape(scene: T.Scene, fire: TorchFire, planes: T.PlaneGeometry[]) {
       const fill = fillTerrain(area, terrain.geometry)
       group.add(terrain)
       const canopyTips = new Canopy()
-      shapes.forEach(({ shape, variant, kind, tips }) => {
+      const trees: { mesh: T.InstancedMesh; model: (typeof shapes)[number]; instances: Tree[] }[] = []
+      for (const model of shapes) {
+        const { shape, variant, kind, tips } = model
         const instances = area.trees.filter((tree) => tree.kind === kind && tree.variant === variant)
-        if (!instances.length) return
+        if (!instances.length) continue
         const mesh = new T.InstancedMesh(shape, canopy, instances.length)
         mesh.customDepthMaterial = canopyShadow
         instances.forEach((p, index) => {
@@ -191,8 +194,9 @@ function landscape(scene: T.Scene, fire: TorchFire, planes: T.PlaneGeometry[]) {
         })
         mesh.castShadow = mesh.receiveShadow = true
         mesh.computeBoundingBox()
+        trees.push({ mesh, model, instances })
         group.add(mesh)
-      })
+      }
       const torches = area.cave ? addCaveMouth(group, area.cave, distant, shadows, fire) : []
       if (area.kopje) {
         const rand = randomSeed(seedAt(ix, iz, 85))
@@ -200,7 +204,7 @@ function landscape(scene: T.Scene, fire: TorchFire, planes: T.PlaneGeometry[]) {
         boulders.build(group, distant).customDepthMaterial = shadows
       }
       scene.add(group)
-      return { group, terrain, fill, torches, caveId: area.cave?.id, canopy: canopyTips }
+      return { group, terrain, fill, trees, torches, caveId: area.cave?.id, canopy: canopyTips }
     },
     ({ group, torches }) => {
       for (const torch of torches) fire.remove(torch)
@@ -557,7 +561,7 @@ export class Land {
       },
     )
   }
-  update(x: number, z: number, t: number, weather: Weather, player?: Player, day = 1) {
+  update(x: number, z: number, t: number, weather: Weather, player?: Player, day = 1, zoom = 1) {
     const dt = Math.min(0.1, t - this.lastTime)
     this.lastTime = t
     if (player) {
@@ -585,7 +589,7 @@ export class Land {
     this.fields.update(cell(x, fieldSize), cell(z, fieldSize), 1)
     const takeoff = player && this.meadow.update(this.fields.values(), player, t, day, weather)
     let preparedStrip = false
-    for (const { group: tile, terrain, fill, torches, caveId } of this.terrain.values()) {
+    for (const { group: tile, terrain, fill, trees, torches, caveId } of this.terrain.values()) {
       const distance = distanceToTile(x, z, tile.position, REGION)
       // Finish visible tiles immediately after a teleport or distance change.
       // Prepare the next ring in strips as the player travels.
@@ -603,10 +607,9 @@ export class Land {
         for (const torch of torches) this.fire.remove(torch)
         torches.length = 0
       }
-      for (const batch of tile.children) {
-        if (!(batch instanceof T.InstancedMesh)) continue
-        const { min, max } = batch.boundingBox!
-        batch.visible = withinRange(
+      for (const { mesh, model, instances } of trees) {
+        const { min, max } = mesh.boundingBox!
+        mesh.visible = withinRange(
           x - tile.position.x,
           z - tile.position.z,
           min.x,
@@ -615,6 +618,24 @@ export class Land {
           max.z,
           range.landscape.y + 5,
         )
+        if (!mesh.visible) continue
+        // Keep a whole batch detailed while any tree is close, including
+        // through a zoom lens. A four-metre band prevents repeated switches.
+        const margin = mesh.geometry === model.shape ? 4 : 0
+        const minimum = model.kind === 'fanPalm' ? 48 : 26
+        let next = model.distant
+        for (const tree of instances) {
+          const reach = Math.max(minimum, tree.size * 31) * zoom + margin
+          if ((tree.x - x) ** 2 + (tree.z - z) ** 2 < reach * reach) {
+            next = model.shape
+            break
+          }
+        }
+        // Switch before rendering so shadows and water see the same crown.
+        if (mesh.geometry !== next) {
+          mesh.geometry = next
+          mesh.boundingSphere = null
+        }
       }
     }
     const site = player?.camp

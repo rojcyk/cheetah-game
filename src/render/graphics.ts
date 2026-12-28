@@ -28,10 +28,19 @@ export const presets = {
   Quality: { ...balanced, resolution: 125, viewDistance: 200, adaptive: false, antialias: 4 },
 } satisfies Record<string, Graphics>
 
-// Scale the original pixel budget, including its adaptive floor. A lower
-// manual setting should still make a difference on small screens.
+export const minimumScale = 0.7
+
 export function renderRatio(w: number, h: number, dpr: number, scale: number, graphics: Graphics) {
-  const full = Math.min(dpr, 1.6, Math.sqrt(2350000 / (w * h)))
-  const adaptive = Math.min(full, Math.max(full * scale, Math.sqrt(1000000 / (w * h))))
-  return (graphics.adaptive ? adaptive : full) * (graphics.resolution / 100)
+  const pixels = w * h
+  const full = Math.min(dpr, 1.6, Math.sqrt(2350000 / pixels))
+  const manual = graphics.resolution / 100
+  if (!graphics.adaptive || scale === 1) return full * manual
+
+  // Protect small displays at one pixel per CSS pixel or 800 × 600 pixels
+  // in total, whichever is smaller. A high-DPR phone can still shed work.
+  const floor = Math.min(full, 1, Math.sqrt((800 * 600) / pixels))
+  const lowest = Math.max(full * minimumScale, floor)
+  // Space both steps across the usable range, even near the floor.
+  const reduction = (1 - scale) / (1 - minimumScale)
+  return (full - (full - lowest) * reduction) * manual
 }

@@ -5,24 +5,64 @@ import { Precipitation } from './precipitation.ts'
 import type { Player } from '../game/player.ts'
 import { ground, waterDepth } from '../game/terrain.ts'
 import { Splashes } from './splashes.ts'
-import { Forms, joint } from '../models/forms.ts'
+import { Forms } from '../models/forms.ts'
 import { identify } from './subjects.ts'
 
-function bird(scene: T.Scene, plumage: T.Material) {
-  const root = joint(scene)
+function flock(scene: T.Scene) {
+  const plumage = new T.MeshLambertMaterial({
+    vertexColors: true,
+    side: T.DoubleSide,
+    transparent: true,
+    forceSinglePass: true,
+  })
+  function batch(f: Forms) {
+    const mesh = new T.InstancedMesh(f.geometry(), plumage, 9)
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    mesh.receiveShadow = true
+    identify(mesh, 'bird')
+    scene.add(mesh)
+    return mesh
+  }
   const tint = 0x473025
   const body = new Forms()
   body.oval([0, 0, -0.045], [0.051, 0.051, 0.23], tint, 0)
-  body.build(root, plumage, false)
-  const wings = [-1, 1].map((s) => {
+  // Keep the original winding of each wing, including in the photo pass.
+  function wing(s: number) {
     const f = new Forms()
     f.tri([0, 0, -0.125], [0, 0, 0.079], [s * 0.38, 0.126, 0], tint)
     f.tri([0, 0, 0.079], [s * 0.38, 0.126, 0.14], [s * 0.38, 0.126, 0], tint)
     f.tri([s * 0.38, 0.126, 0], [s * 0.38, 0.126, 0.14], [s * 0.74, 0.051, 0.152], tint)
-    return f.build(root, plumage, false)
-  })
-  identify(root, 'bird')
-  return { root, wings }
+    return batch(f)
+  }
+  const bodies = batch(body),
+    left = wing(-1),
+    right = wing(1)
+  const parts = [bodies, left, right]
+  const pose = new T.Matrix4(),
+    flap = new T.Matrix4()
+  return (x: number, z: number, t: number, opacity: number) => {
+    plumage.opacity = opacity
+    for (const mesh of parts) mesh.visible = opacity > 0
+    if (!opacity) return
+    for (let i = 0; i < bodies.count; i++) {
+      const angle = t * 0.055 - 0.124 + i * 0.037
+      pose
+        .makeRotationY(-angle - 1.57)
+        .setPosition(
+          x + Math.sin(angle) * 49,
+          11.3 + Math.sin(i * 3.4) * 1.24 + Math.cos(angle * 5),
+          z - Math.cos(angle) * 39 + i * 0.26,
+        )
+      bodies.setMatrixAt(i, pose)
+      const beat = Math.sin(t * 5.45 + i * 1.54) * 0.35
+      left.setMatrixAt(i, flap.makeRotationZ(-beat).premultiply(pose))
+      right.setMatrixAt(i, flap.makeRotationZ(beat).premultiply(pose))
+    }
+    for (const mesh of parts) {
+      mesh.instanceMatrix.needsUpdate = true
+      mesh.computeBoundingSphere()
+    }
+  }
 }
 
 interface Puff {
@@ -36,8 +76,7 @@ interface Puff {
 export class Atmosphere {
   private rain: Precipitation
   private readonly splashes: Splashes
-  private plumage = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, transparent: true })
-  private flock: ReturnType<typeof bird>[]
+  private readonly flock: ReturnType<typeof flock>
   private readonly random = randomSeed(534)
   private readonly dust: Puff[] = []
   private readonly motes = 142
@@ -50,7 +89,7 @@ export class Atmosphere {
   constructor(scene: T.Scene) {
     this.splashes = new Splashes(scene)
     this.rain = new Precipitation(scene)
-    this.flock = Array.from({ length: 9 }, () => bird(scene, this.plumage))
+    this.flock = flock(scene)
     const g = new T.BufferGeometry()
     g.setAttribute('position', this.vertices)
     g.setAttribute('sizeOpacity', this.factors)
@@ -89,21 +128,8 @@ export class Atmosphere {
     this.splashes.update(player, t, day)
     const a = player.focus
     this.rain.update(weather, a, day, t, dt)
-    this.plumage.opacity =
-      smooth(0.2, 0.48, day) * (1 - smooth(0.02, 0.58, weather.rain)) * (1 - weather.dust)
-    for (let i = 0; i < this.flock.length; i++) {
-      const { root, wings } = this.flock[i]!
-      const angle = t * 0.055 - 0.124 + i * 0.037
-      root.visible = this.plumage.opacity > 0
-      root.position.set(
-        a.x + Math.sin(angle) * 49,
-        11.3 + Math.sin(i * 3.4) * 1.24 + Math.cos(angle * 5),
-        a.z - Math.cos(angle) * 39 + i * 0.26,
-      )
-      root.rotation.y = -angle - 1.57
-      wings[0]!.rotation.z = -Math.sin(t * 5.45 + i * 1.54) * 0.35
-      wings[1]!.rotation.z = -wings[0]!.rotation.z
-    }
+    const opacity = smooth(0.2, 0.48, day) * (1 - smooth(0.02, 0.58, weather.rain)) * (1 - weather.dust)
+    this.flock(a.x, a.z, t, opacity)
     const floor = ground(a.x, a.z)
     const wrap = (n: number) => n - 22 * Math.floor(n / 22) - 11
     for (let i = 0; i < this.motes; i++) {

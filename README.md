@@ -174,6 +174,8 @@ Terrain reuses 25 plane buffers and 49 ground cover fields. Each field shares gr
 
 The renderer defaults to 2× MSAA for the world. Distant terrain draws fewer triangles while keeping every edge vertex to prevent gaps. New terrain beyond the fog is prepared in strips across frames. Grass thins gradually with distance, and lake reflections skip small ground cover.
 
+Trees use the same level of detail for the main view, shadows and reflections. Each batch returns to full detail as the rider approaches or zooms in. The flying flock shares three instanced meshes for bodies, left wings and right wings.
+
 - `src/game/player.ts` owns the rider, companion, gait, jumping and mounting state.
 - `src/game/navigation.ts` handles animal steering, yielding and player collisions. `weather.ts` coordinates changes in sky, wind, rain, ground moisture and storm sounds.
 - `src/game/terrain.ts` defines elevations, paths, water and trees. `rocks.ts` defines the stone profiles used by both ground sampling and `src/render/outcrops.ts`. `grid.ts` manages the loaded regions for terrain, ground cover and wildlife.
@@ -182,7 +184,7 @@ The renderer defaults to 2× MSAA for the world. Distant terrain draws fewer tri
 - `src/render/` contains the camera, grass, reflections, sky, lights, particles and post-processing. `fade.ts` controls distance fades across the scene, reflections and shadow passes.
 - `src/game/terrain.ts` seeds dry cave entrances. `src/game/passage.ts` builds the cave geometry and torch layout shared by movement, rendering and the atlas. `src/game/dungeon.ts` handles rescues. `src/render/cavern.ts` reuses one interior scene, `galleries.ts` streams the rock and `landmarks.ts` builds the formations at each fork. `src/render/caveLife.ts` animates and batches the rigs in `src/models/caveLife.ts`.
 - `src/render/fire.ts` simulates buoyant flame particles and cooling embers in fixed time steps. Nearby torches share a light pool and a single instanced draw. Outside, gusts bend the flames.
-- `src/render/frameRate.ts` counts rendered frames. Three consecutive 750 ms samples below 56 FPS lower the render scale one step. Sixteen samples above 59 FPS restore a step. Pausing discards the partial sample.
+- `src/render/frameRate.ts` counts rendered frames. With adaptive resolution enabled, three consecutive 750 ms samples below 56 FPS lower the render scale one step. Sixteen samples above 59 FPS restore a step. Pausing discards the partial sample. Turning adaptation off restores the selected render scale and clears previous slowdowns.
 - `src/audio/` controls the Web Audio mix, timing and effects. The browser loads the game audio from `public/audio/`.
 - `src/ui/` contains keyboard and touch input, sound controls, the HUD and the two map views. `visibility.ts` manages the saved interface preferences.
 - `public/manifest.webmanifest` and `public/icons/` define the installed app. `src/ui/install.ts` handles installation. `vite.config.ts` builds `worker/sw.ts` with a cache version derived from the production files. Include any new asset types in the build's offline file list.

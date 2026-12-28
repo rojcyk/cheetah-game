@@ -180,6 +180,27 @@ test('render scale respects the adaptive budget, manual scale and fixed resoluti
   assert.equal(renderRatio(3840, 2160, 2, 1, balanced), Math.sqrt(2350000 / (3840 * 2160)))
 })
 
+test('adaptive resolution has two usable steps on phones in either orientation and at desktop 720p', () => {
+  for (const [width, height, dpr] of [
+    [390, 844, 3],
+    [440, 956, 3],
+    [320, 568, 2],
+    [1280, 720, 1],
+    [1024, 600, 1],
+  ] as const) {
+    const sizes = [1, 0.85, 0.7].map((scale) => {
+      const ratio = renderRatio(width, height, dpr, scale, balanced)
+      assert.equal(renderRatio(height, width, dpr, scale, balanced), ratio)
+      assert.equal(renderRatio(width, height, dpr, scale, presets.Performance), ratio * 0.75)
+      assert.equal(renderRatio(width, height, dpr, scale, presets.Quality), Math.min(1.6, dpr) * 1.25)
+      return Math.floor(width * ratio)
+    })
+    assert.ok(sizes[0]! > sizes[1]! && sizes[1]! > sizes[2]!)
+  }
+  assert.ok(Math.abs(renderRatio(390, 844, 3, 0.7, balanced) - 1.12) < 1e-8)
+  assert.equal(renderRatio(1024, 600, 1, 0.7, balanced), Math.sqrt(800 / 1024))
+})
+
 test('grass density can be reduced and restored without changing other instances', () => {
   const scene = new T.Scene()
   const land = new Land(scene)

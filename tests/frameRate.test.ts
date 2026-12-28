@@ -14,6 +14,34 @@ test('the FPS readout counts frame intervals and excludes time spent paused', ()
   assert.equal(rate.record(90750), 40)
 })
 
+test('fixed resolution keeps the FPS readout without carrying slow samples into adaptive mode', () => {
+  const rate = new FrameRate()
+  let now = 0
+  function slowSamples(n: number) {
+    for (let i = 0; i < n; i++) {
+      for (let j = 1; j < 30; j++) rate.record(now + j * 25)
+      now += 750
+      assert.equal(rate.record(now), 40)
+    }
+  }
+  rate.record(now)
+  slowSamples(3)
+  assert.equal(rate.scale, 0.85)
+  rate.reset()
+  assert.equal(rate.scale, 0.85)
+  rate.setAdaptive(false)
+  assert.equal(rate.scale, 1)
+  rate.record(now)
+  slowSamples(6)
+  rate.setAdaptive(true)
+  assert.equal(rate.scale, 1)
+  rate.record(now)
+  slowSamples(2)
+  assert.equal(rate.scale, 1)
+  slowSamples(1)
+  assert.equal(rate.scale, 0.85)
+})
+
 test('adaptive resolution ignores brief hitches, limits reductions, and restores detail slowly', () => {
   const rate = new FrameRate()
   let now = 0

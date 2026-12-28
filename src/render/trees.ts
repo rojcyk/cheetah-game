@@ -2,68 +2,90 @@ import * as T from 'three'
 import { mix, randomSeed, TAU } from '../game/math.ts'
 import { treeVariants, type TreeKind } from '../game/terrain.ts'
 import { lowBranches } from '../game/browse.ts'
-import { Forms, shade, type Vec } from '../models/forms.ts'
+import { Forms, shade, type Ring, type Tint, type Vec } from '../models/forms.ts'
+
+// Build both silhouettes from the same branch and leaf placements. The
+// smaller mesh needs no second random stream, fruit, flowers or fine twigs.
+class TreeForms extends Forms {
+  readonly distant = new Forms()
+
+  override rod(start: Vec, end: Vec, r1: number, r2: number, tint: Tint, sides = 6) {
+    super.rod(start, end, r1, r2, tint, sides)
+    if (r1 >= 0.07) this.distant.rod(start, end, r1, r2, tint, r1 >= 0.24 ? 5 : 3)
+  }
+
+  override loft(rings: Ring[], tint: Tint, sides: number, vertical: boolean) {
+    super.loft(rings, tint, sides, vertical)
+    this.distant.loft(rings, tint, Math.max(3, Math.ceil(sides / 2)), vertical)
+  }
+
+  leaves(center: Vec, size: Vec, tint: Tint, detail: 0 | 1, keep = true) {
+    this.oval(center, size, tint, detail)
+    if (keep) this.distant.oval(center, size, tint, 0)
+  }
+}
 
 export function makeTrees() {
   return (Object.keys(treeVariants) as TreeKind[]).flatMap((kind) =>
     Array.from({ length: treeVariants[kind] }, (_, variant) => {
       const tips: Vec[] = []
-      const shape = treeShape(kind, variant, tips)
-      return { kind, variant, shape, tips }
+      const f = new TreeForms()
+      treeShape(f, kind, variant, tips)
+      return { kind, variant, shape: f.geometry(), distant: f.distant.geometry(), tips }
     }),
   )
 }
 
-function lowFoliage(f: Forms, kind: TreeKind, variant: number, fork: Vec, wood: number) {
+function lowFoliage(f: TreeForms, kind: TreeKind, variant: number, fork: Vec, wood: number) {
   for (const { x, y, z } of lowBranches(kind, variant)) {
     const bend: Vec = [x * 0.71, y - 0.65, z * 0.71]
     f.rod(fork, bend, 0.14, 0.08, wood)
     f.rod(bend, [x, y, z], 0.09, 0.045, wood)
     const h = kind === 'marula' ? 0.65 : 0.4
-    f.oval([x, y, z], [1.22, h, 1.08], 0x547c30, 1)
+    f.leaves([x, y, z], [1.22, h, 1.08], 0x547c30, 1)
     for (const side of [-1, 1]) {
-      f.oval(
+      f.leaves(
         [x + side * 0.56, y + side * 0.08, z - 0.21],
         [0.83, h * 0.86, 0.82],
         side < 0 ? 0x65893a : 0x74953b,
         0,
       )
     }
-    f.oval([x, y + h * 0.61, z], [1.05, h * 0.68, 0.95], 0x899f3a, 0)
+    f.leaves([x, y + h * 0.61, z], [1.05, h * 0.68, 0.95], 0x899f3a, 0)
   }
 }
 
-function treeShape(kind: TreeKind, seed: number, tips: Vec[]) {
+function treeShape(f: TreeForms, kind: TreeKind, seed: number, tips: Vec[]) {
   const rand = randomSeed(177 + seed * 2796)
-  if (kind === 'fanPalm') return fanPalm(rand, tips)
-  if (kind === 'candelabra') return candelabra(rand, tips)
-  if (kind === 'marula' || kind === 'fever') return woodland(kind, rand, seed, tips)
-  const f = new Forms()
+  if (kind === 'fanPalm') return fanPalm(f, rand, tips)
+  if (kind === 'candelabra') return candelabra(f, rand, tips)
+  if (kind === 'marula' || kind === 'fever') return woodland(f, kind, rand, seed, tips)
   const wood = 0x4c3021
   const crown = (p: Vec, r: number) => {
     const h = r * (0.19 + rand() * 0.14)
     tips.push([p[0] + r * 0.42, p[1] - 0.85 * h, p[2]])
     if (kind === 'acacia') tips.push([p[0] - r * 0.63, p[1] - 0.74 * h, p[2] + r * 0.18])
     const tint = new T.Color(0x598432).lerp(new T.Color(0x92ac38), rand() * 0.8)
-    f.oval(p, [r, h, r * 0.84], shade(tint, 0.75), 1)
+    f.leaves(p, [r, h, r * 0.84], shade(tint, 0.75), 1)
     for (let j = 0; j < 9; j++) {
       const a = (TAU * j) / 9,
         size = r * (0.31 + 0.47 * rand())
       const x = p[0] + Math.cos(a) * r * 0.69,
         z = p[2] + Math.sin(a) * r * 0.64
-      f.oval(
+      f.leaves(
         [x, p[1] + (rand() - 0.37) * h, z],
         [size, h * (0.45 + rand() * 0.57), size * 0.87],
         shade(tint, 0.55 + rand() * 0.87),
         0,
+        size > r * 0.46,
       )
     }
-    f.oval([p[0] - 0.21 * r, p[1] + 0.63 * h, p[2]], [0.78 * r, h * 0.58, r * 0.61], shade(tint, 1.17), 1)
+    f.leaves([p[0] - 0.21 * r, p[1] + 0.63 * h, p[2]], [0.78 * r, h * 0.58, r * 0.61], shade(tint, 1.17), 1)
   }
   if (kind === 'baobab') {
     if (seed === 1) {
       ancientBaobab(f, rand, crown)
-      return f.geometry()
+      return
     }
     // Fluted trunk with thick, upward-sweeping limbs under sparse crowns.
     const bark = 0x87523b
@@ -99,7 +121,7 @@ function treeShape(kind: TreeKind, seed: number, tips: Vec[]) {
         if (rand() < 0.74) crown(end, 0.93 + rand() * 0.63)
       }
     }
-    return f.geometry()
+    return
   }
   const tilt = rand() * 1.7 - 0.85
   const fork: Vec = [tilt, 2.4 + rand() * 0.69, 0]
@@ -134,7 +156,6 @@ function treeShape(kind: TreeKind, seed: number, tips: Vec[]) {
     }
     crown(p, (i === 6 ? 2.16 : 1.45) + rand() * 0.54)
   }
-  return f.geometry()
 }
 
 // A much older tree has a swollen, furrowed trunk. The heavy limbs divide
@@ -231,9 +252,8 @@ function ancientBaobab(f: Forms, rand: () => number, crown: (p: Vec, r: number) 
 
 // Fan leaves alternate lit and shaded folds, with split tips that droop
 // farther on older fronds at the bottom of the crown.
-function fanPalm(rand: () => number, tips: Vec[]) {
-  const f = new Forms(),
-    h = 5.4 + rand() * 2.15,
+function fanPalm(f: TreeForms, rand: () => number, tips: Vec[]) {
+  const h = 5.4 + rand() * 2.15,
     lean = rand() * 1.25 - 0.625
   const crown: Vec = [lean, h, 0]
   f.loft(
@@ -272,15 +292,20 @@ function fanPalm(rand: () => number, tips: Vec[]) {
       if (j === 4 && i < 14) tips.push(tip)
       f.tri(stem, a, b, shade(leaf, 0.64), tint, tint)
       f.tri(a, b, tip, tint, tint, shade(tint, 1.28))
+      // Keep the hanging, split tips even with half the pleats.
+      if (j % 2 === 0) {
+        const edge = at(left + 0.4, 0.62)
+        const fold = shade(leaf, j % 4 === 0 ? 0.78 : 1.26)
+        f.distant.tri(stem, a, edge, shade(leaf, 0.64), fold, fold)
+        f.distant.tri(a, edge, tip, fold, fold, shade(fold, 1.28))
+      }
     }
   }
-  return f.geometry()
 }
 
-function woodland(kind: 'marula' | 'fever', rand: () => number, variant: number, tips: Vec[]) {
+function woodland(f: TreeForms, kind: 'marula' | 'fever', rand: () => number, variant: number, tips: Vec[]) {
   const fever = kind === 'fever'
-  const f = new Forms(),
-    bark = fever ? 0xcaca76 : 0x69402c
+  const bark = fever ? 0xcaca76 : 0x69402c
   const fork: Vec = [0.17, fever ? 2.54 : 1.95, -0.13]
   lowFoliage(f, kind, variant, fork, bark)
   const radius = fever ? 0.24 : 0.42
@@ -319,9 +344,15 @@ function woodland(kind: 'marula' | 'fever', rand: () => number, variant: number,
         ]
         if (j === 1) tips.push([p[0], p[1] - w * (fever ? 0.42 : 0.8), p[2]])
         if (fever) f.rod([end[0] * 0.85, end[1] - 0.85, end[2] * 0.85], p, 0.043, 0.019, bark, 4)
-        f.oval(p, [w, w * (fever ? 0.43 : 0.82), w * 0.94], shade(green, 0.84 + rand() * 0.42), 0)
+        f.leaves(
+          p,
+          [w, w * (fever ? 0.43 : 0.82), w * 0.94],
+          shade(green, 0.84 + rand() * 0.42),
+          0,
+          w > size * 0.62,
+        )
       }
-      f.oval(
+      f.leaves(
         [end[0], end[1] + size * 0.39, end[2]],
         [size, size * (fever ? 0.36 : 0.9), size],
         shade(green, 1.2),
@@ -329,12 +360,10 @@ function woodland(kind: 'marula' | 'fever', rand: () => number, variant: number,
       )
     }
   }
-  return f.geometry()
 }
 
 // Succulent euphorbia with a woody trunk and upright, ribbed arms.
-function candelabra(rand: () => number, tips: Vec[]) {
-  const f = new Forms()
+function candelabra(f: TreeForms, rand: () => number, tips: Vec[]) {
   f.loft(
     [
       [0, -0.3, 0, 0.49],
@@ -376,5 +405,4 @@ function candelabra(rand: () => number, tips: Vec[]) {
       if (rand() < 0.38) f.oval([tx, tip, tz], [0.092, 0.075, 0.09], 0xffb23a, 0)
     }
   }
-  return f.geometry()
 }

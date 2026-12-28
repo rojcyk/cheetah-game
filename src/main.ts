@@ -65,6 +65,7 @@ export async function start(loading: typeof loadingScreen) {
   let width = 0,
     height = 0
   graphicsControls((settings) => {
+    rate.setAdaptive(settings.adaptive)
     setViewDistance(settings.viewDistance)
     film.setGraphics(settings)
     sky.setShadows(settings.shadows)
@@ -156,7 +157,7 @@ export async function start(loading: typeof loadingScreen) {
       } else {
         fauna.update(wildlife.animals, focus, elapsed)
         fieldHeart(wildlife, fauna, camera, target, lens.active || patient ? undefined : wildlife.patient)
-        takeoff = land.update(focus.x, focus.z, elapsed, weather, player, sky.day)
+        takeoff = land.update(focus.x, focus.z, elapsed, weather, player, sky.day, camera.zoom)
         water.update(focus, sky, elapsed, weather)
         atmosphere.update(player, sky.day, elapsed, controls.paused ? 0 : dt, weather)
         film.render(scene, camera, sky, elapsed, reducedMotion.matches ? 0 : player.trailEffect, lens.active)

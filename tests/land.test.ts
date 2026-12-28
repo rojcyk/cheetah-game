@@ -8,6 +8,8 @@ import { Player } from '../src/game/player.ts'
 import { Meadow, MeadowLife } from '../src/render/meadow.ts'
 import { Splashes } from '../src/render/splashes.ts'
 import { Land } from '../src/render/land.ts'
+import { Atmosphere } from '../src/render/atmosphere.ts'
+import { makeTrees } from '../src/render/trees.ts'
 import { setViewDistance } from '../src/render/fade.ts'
 import { balanced } from '../src/render/graphics.ts'
 import { outcropMesh } from '../src/render/outcrops.ts'
@@ -174,6 +176,89 @@ test('lake spray starts at footfalls or landing and expires without leaving geom
   Object.assign(p.cat, { stride: 3 * Math.PI, speed: 5 })
   fx.update(p, 3, 1)
   assert.ok(!rings.visible && !spray.visible)
+})
+
+test('all tree variants have a lighter distant mesh with the same trunk base and canopy height', () => {
+  for (const { kind, shape, distant } of makeTrees()) {
+    assert.ok(distant.getAttribute('position').count < shape.getAttribute('position').count * 0.65, kind)
+    shape.computeBoundingBox()
+    distant.computeBoundingBox()
+    const full = shape.boundingBox!,
+      far = distant.boundingBox!
+    assert.ok(Math.abs(full.min.y - far.min.y) < 0.1, kind)
+    assert.ok(Math.abs(full.max.y - far.max.y) < 0.45, kind)
+  }
+})
+
+test('trees switch detail for all passes without replacing instances or flickering near the threshold', () => {
+  const scene = new T.Scene(),
+    land = new Land(scene),
+    weather = new Weather()
+  land.update(0, 0, 0, weather)
+  const tile = scene.children.find(
+    (o) =>
+      o.position.lengthSq() === 0 &&
+      o.children[0] instanceof T.Mesh &&
+      o.children[0].geometry instanceof T.PlaneGeometry,
+  )!
+  const acacia = region(0, 0).trees.find((t) => t.kind === 'acacia' && t.variant === 1)!
+  const tree = tile.children.find(
+    (o) =>
+      o instanceof T.InstancedMesh &&
+      o.count === 1 &&
+      Math.abs(o.instanceMatrix.array[12]! - acacia.x) < 0.001,
+  )
+  assert.ok(tree instanceof T.InstancedMesh)
+  const full = tree.geometry,
+    matrices = tree.instanceMatrix
+  const move = (distance: number, zoom = 1) =>
+    land.update(acacia.x, acacia.z + distance, 1, weather, undefined, 1, zoom)
+  move(38)
+  assert.equal(tree.geometry, full)
+  move(55)
+  const far = tree.geometry
+  assert.ok(tree.visible && tree.castShadow && tree.receiveShadow && tree.customDepthMaterial)
+  assert.ok(far.getAttribute('position').count < full.getAttribute('position').count)
+  move(38)
+  assert.equal(tree.geometry, far)
+  move(55, 2)
+  assert.equal(tree.geometry, full)
+  move(55)
+  assert.equal(tree.geometry, far)
+  move(15)
+  assert.equal(tree.geometry, full)
+  assert.equal(tree.instanceMatrix, matrices)
+})
+
+test('sky birds share three photographic batches and keep flapping as the rider moves', () => {
+  const scene = new T.Scene(),
+    sky = new Atmosphere(scene),
+    player = new Player(),
+    weather = new Weather()
+  sky.update(player, 1, 0, 0, weather)
+  const birds = scene.children.filter(
+    (o): o is T.InstancedMesh<T.BufferGeometry, T.MeshLambertMaterial> =>
+      o instanceof T.InstancedMesh && o.material instanceof T.MeshLambertMaterial && o.count === 9,
+  )
+  assert.equal(birds.length, 3)
+  const before = birds.map((mesh) => mesh.instanceMatrix.array.slice())
+  for (const mesh of birds) {
+    assert.ok(mesh.visible && mesh.material.forceSinglePass && mesh.layers.isEnabled(2))
+    assert.equal(mesh.material.opacity, 1)
+  }
+  sky.update(player, 0, 1, 0, weather)
+  assert.ok(birds.every((mesh) => !mesh.visible))
+  player.relocate({ x: 300, z: 120 }, 0)
+  weather.rain = 0.3
+  sky.update(player, 1, 2, 0, weather)
+  for (const [i, mesh] of birds.entries()) {
+    assert.ok(mesh.visible && mesh.material.opacity > 0 && mesh.material.opacity < 1)
+    assert.ok(mesh.boundingSphere!.center.x > 250)
+    if (i > 0) assert.notEqual(mesh.instanceMatrix.array[1], before[i]![1])
+  }
+  weather.rain = 1
+  sky.update(player, 1, 3, 0, weather)
+  assert.ok(birds.every((mesh) => !mesh.visible))
 })
 
 test('distant ground keeps every edge sample and regains full detail as the rider approaches', () => {
