@@ -119,6 +119,7 @@ header {
 }
 header > div {
   container: readouts / inline-size;
+  position: relative;
   flex: 1;
 }
 h1,
@@ -130,9 +131,13 @@ h2 {
   margin: 0;
 }
 #map-name {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  white-space: nowrap;
   font-size: 22px;
 }
 .time {
+  min-height: 18px;
   font-weight: 500;
   gap: 8px;
   font-size: 13px;
@@ -283,11 +288,6 @@ h2 {
     --top: env(safe-area-inset-top, 0px);
   }
   header,
-  #actions,
-  #compass {
-    top: calc(var(--top) + var(--edge) * 0.86);
-  }
-  header,
   #mini {
     left: calc(var(--left) + var(--edge));
   }
@@ -300,7 +300,7 @@ h2 {
   #mini {
     width: 88px;
     bottom: auto;
-    top: calc(var(--top) + 90px);
+    top: calc(var(--hud-top) + var(--tool-size) + 30px);
   }
 }
 /* The minimap is also the full-map button. Keep it reachable in landscape. */
@@ -312,7 +312,6 @@ h2 {
 @media (pointer: coarse) and (max-height: 350px) {
   #mini {
     width: 60px;
-    top: calc(var(--top) + 80px);
   }
 }
 
@@ -433,99 +432,82 @@ h2 {
 }
 
 #weather {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 24px;
-  margin-block: -4px;
-  letter-spacing: inherit;
-  text-shadow: inherit;
+  /* Keep a generous tap target around the 16px icon. */
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin: -8px;
 }
-#weather:hover {
-  color: #ffdc95;
+#weather:hover svg {
+  color: #fff3cd;
 }
 #weather path {
   display: none;
 }
-#weather[data-kind='breeze'] .wind,
+#weather[data-kind='breeze'] .breeze,
 #weather[data-kind='wind'] .wind,
 #weather[data-kind='rain'] :is(.cloud, .rain),
 #weather[data-kind='storm'] :is(.cloud, .storm) {
   display: block;
 }
-@media (max-width: 560px) {
-  #weather {
-    gap: 3px;
-  }
-}
-/* Keep the left readouts clear of the centered compass. */
-@media (width > 640px) {
+@media (pointer: fine) and (width > 640px) {
   #hud:has(#compass:not([hidden])) header {
     right: calc(50% + var(--compass-width) / 2 + 8px);
   }
-}
-@media (pointer: fine) and (min-width: 561px) {
-  /* Anchor the status row to the compass. The optional title sits above it. */
   header,
   #compass {
     top: max(calc(var(--edge) * 0.86), calc(56px - var(--compass-height) / 2));
     height: var(--compass-height);
   }
-  header > div {
-    position: relative;
-  }
-  header h1 {
-    position: absolute;
-    bottom: calc(100% + 4px);
-    white-space: nowrap;
-  }
-  .time {
-    min-height: 18px;
-  }
-}
-@media (pointer: coarse), (max-width: 560px) {
-  #compass {
-    margin-top: calc((var(--tool-size) - var(--compass-height)) / 2);
-  }
-  /* Keep the readouts aligned with the buttons and the optional title below. */
-  header > div {
-    display: flex;
-    flex-direction: column-reverse;
-  }
-  .time {
-    min-height: var(--tool-size);
-  }
-  .time:not(:has(> :not([hidden]))) {
-    display: none;
-  }
 }
 @media (pointer: coarse), (max-width: 640px) {
+  #hud {
+    --hud-top: calc(var(--top, 0px) + var(--edge) * 0.86);
+    --controls-top: var(--hud-top);
+    --tools-width: calc(3 * (var(--tool-size) + var(--tool-gap)));
+  }
+  /* Make room for the name above the shared status and button row. */
+  #hud:has(#map-name:not([hidden])) {
+    --controls-top: calc(var(--hud-top) + 16px);
+  }
   #compass {
     filter: drop-shadow(0 1px 2px #20180f) drop-shadow(0 0 1px #20180fa1);
   }
-}
-@media (max-width: 640px) {
+  header,
+  #actions {
+    top: var(--controls-top);
+  }
+  header {
+    height: var(--tool-size);
+  }
   #hud:has(#actions:not([hidden])) header {
-    right: calc(var(--right, 0px) + var(--edge) + 3 * (var(--tool-size) + var(--tool-gap)));
+    right: calc(var(--right, 0px) + var(--edge) + var(--tools-width));
   }
-  /* The heading needs its own row when the controls fill the top edge. */
-  #hud {
-    --compass-width: 236px;
-    --compass-top: calc(var(--top, 0px) + var(--edge) * 0.86 + var(--tool-size) + var(--compass-gap, 10px));
+  @media (orientation: portrait) {
+    #hud {
+      --compass-top: calc(var(--top, 0px) + 6px);
+      --compass-width: 100%;
+    }
+    #hud:not(.in-tent):has(#compass:not([hidden])) {
+      --hud-top: calc(var(--compass-top) + var(--compass-height) + 2px);
+    }
+    #compass {
+      top: var(--compass-top);
+    }
   }
-  #compass {
-    top: var(--compass-top);
-    margin-top: 0;
-  }
-}
-@media (max-width: 560px) {
-  #hud:has(#map-name:not([hidden])) {
-    --compass-gap: 25px;
-  }
-}
-@media (pointer: coarse) and (max-width: 480px) {
-  #hud:not(.in-tent):has(#compass:not([hidden])) #mini {
-    top: calc(var(--compass-top) + var(--compass-height) + 4px);
+  @media (orientation: landscape) {
+    /* Reserve equal space on both sides to keep the heading centered. */
+    #hud {
+      --row-width: calc(100% - 2 * (var(--edge) + max(var(--left, 0px), var(--right, 0px))));
+      --side-width: clamp(var(--tools-width) + 12px, var(--row-width) / 3, 240px);
+      --compass-width: calc(var(--row-width) - 2 * var(--side-width));
+    }
+    #compass {
+      top: calc(var(--controls-top) + (var(--tool-size) - var(--compass-height)) / 2);
+    }
+    #hud:has(#compass:not([hidden])) header {
+      right: calc(50% + var(--compass-width) / 2 + 8px);
+    }
   }
 }
 
@@ -535,15 +517,13 @@ h2 {
     font-size: 11px;
     gap: 5px;
   }
-  #status,
-  #weather {
+  #status {
     min-width: 0;
   }
   #status svg,
   .time i {
     flex: none;
   }
-  #forecast,
   #cave-status {
     white-space: normal;
     text-align: left;
@@ -558,9 +538,6 @@ h2 {
   }
 }
 @container readouts (max-width: 211px) {
-  .time:has(#fps:not([hidden])):has(#rescues:not([hidden])) #forecast {
-    display: none;
-  }
   #cave-status {
     overflow-wrap: anywhere;
   }

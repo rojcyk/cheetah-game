@@ -363,11 +363,9 @@ export class Controls {
       if (element('cave-status').textContent !== text) element('cave-status').textContent = text
     }
     if (element('hud').hidden) return
-    const button = element('weather')
-    if (button.dataset.kind !== this.weather.kind) {
-      button.dataset.kind = this.weather.kind
-      element('forecast').textContent = forecast[this.weather.kind]
-      button.setAttribute('aria-label', forecast[this.weather.kind] + '. Change weather')
+    if (weather.dataset.kind !== this.weather.kind) {
+      weather.dataset.kind = this.weather.kind
+      weather.setAttribute('aria-label', this.weatherName + '. Change weather')
     }
     if (element('clock').textContent !== clock.time) {
       element('clock').textContent = clock.time

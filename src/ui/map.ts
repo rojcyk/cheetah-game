@@ -552,8 +552,14 @@ export class Atlas {
   private indoor = false
   constructor(caves: Caves) {
     this.caves = caves
-    this.compass.width = 680
     this.compass.height = 116
+    // Match the canvas to the strip so extra width reveals more bearings
+    // without stretching the lettering or waypoint diamond.
+    new ResizeObserver(([entry]) => {
+      if (!entry) return
+      const { width, height } = entry.contentRect
+      if (width && height) this.compass.width = Math.round((width * this.compass.height) / height)
+    }).observe(this.compass)
     document.getElementById('recenter')!.onclick = () => this.recenter()
     new ResizeObserver(() => {
       this.chartDirty = true
@@ -853,18 +859,21 @@ export class Atlas {
 
   private drawCompass(focus: Point, yaw: number) {
     const ctx = this.compass.getContext('2d')!
+    const half = this.compass.width / 4
+    // Show at most 120 degrees on either side, even in wide landscape views.
+    const spacing = Math.max(3.2, half / 120)
+    const range = half / spacing
     ctx.save()
     ctx.scale(2, 2)
-    ctx.translate(170, 0)
-    ctx.clearRect(-170, 0, 340, 58)
+    ctx.translate(half, 0)
+    ctx.clearRect(-half, 0, 2 * half, 58)
     const degrees = ((((-yaw * 360) / TAU) % 360) + 360) % 360
     const directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
     ctx.fillStyle = '#fff9dc'
     ctx.textAlign = 'center'
-    for (let i = -50; i < 411; i += 5) {
-      const dx = (i - degrees) * 3.2
-      if (Math.abs(dx) > 166) continue
-      ctx.globalAlpha = Math.min(1, (166 - Math.abs(dx)) / 56)
+    for (let i = Math.ceil((degrees - range) / 5) * 5; i <= degrees + range; i += 5) {
+      const dx = (i - degrees) * spacing
+      ctx.globalAlpha = Math.min(1, (half - Math.abs(dx)) / 56)
       if (i % 45 === 0) {
         ctx.font = i % 90 === 0 ? 'bold 16px Georgia' : '12px Georgia'
         ctx.fillText(directions[(i / 45 + 8) % 8]!, dx, 17)
@@ -881,7 +890,9 @@ export class Atlas {
     ctx.fill()
     if (!this.indoor && this.goal) {
       const delta = Math.atan2(this.goal.x - focus.x, focus.z - this.goal.z) + yaw
-      marker(ctx, Math.max(-158, Math.min(158, Math.atan2(Math.sin(delta), Math.cos(delta)) * 183)), 26)
+      const bearing = (Math.atan2(Math.sin(delta), Math.cos(delta)) * 360) / TAU
+      const limit = half - 12
+      marker(ctx, Math.max(-limit, Math.min(limit, bearing * spacing)), 26)
     }
     ctx.restore()
   }
