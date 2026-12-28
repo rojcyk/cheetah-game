@@ -15,6 +15,7 @@ import {
 import { distance, randomSeed, smooth, TAU, type Point } from '../game/math.ts'
 import type { Caves, Dungeon } from '../game/dungeon.ts'
 import type { CavePlan } from '../game/passage.ts'
+import type { Merchant } from '../game/merchant.ts'
 import type { Player } from '../game/player.ts'
 import type { Wildlife } from '../game/wildlife.ts'
 
@@ -27,7 +28,7 @@ const chartPinRadius = 10
 const compassPinRadius = 9
 const caveExit = { x: 0, z: 0 }
 
-type Waypoint = Point & { patient?: boolean; camp?: boolean }
+type Waypoint = Point & { patient?: boolean; camp?: boolean; merchant?: boolean }
 
 // Visiting a cave temporarily replaces the destination on all three views.
 // Keep the outdoor selection intact until the rider returns.
@@ -284,6 +285,16 @@ function disc(ctx: CanvasRenderingContext2D, r: number, fill: string, stroke: st
 function waypointDot(ctx: CanvasRenderingContext2D, goal: Waypoint, radius: number, liftCamp = false) {
   ctx.save()
   ctx.scale(radius / 20, radius / 20)
+  if (goal.merchant) {
+    ctx.shadowColor = '#73e787'
+    ctx.shadowBlur = 8
+    disc(ctx, 18, '#fff6d8', '#225e54', 3)
+    ctx.shadowBlur = 0
+    ctx.scale(1.6, 1.6)
+    merchantBadge(ctx)
+    ctx.restore()
+    return
+  }
   ctx.shadowColor = '#ffc62d'
   ctx.shadowBlur = 10
   disc(ctx, 18, '#fffce1', '#5a2812', 4)
@@ -295,6 +306,17 @@ function waypointDot(ctx: CanvasRenderingContext2D, goal: Waypoint, radius: numb
     tentBadge(ctx, liftCamp)
   }
   ctx.restore()
+}
+
+function merchantBadge(ctx: CanvasRenderingContext2D) {
+  disc(ctx, 10, '#225e54', '#fff2bc', 1.15)
+  ctx.strokeStyle = '#ffdc86'
+  ctx.lineWidth = 1.5
+  ctx.stroke(new Path2D('M-3 -1V-4a3 3 0 0 1 6 0v3'))
+  ctx.fillStyle = '#ffcc64'
+  ctx.fill(new Path2D('M-5 -3H5L6 5H-6Z'))
+  ctx.fillStyle = '#83432b'
+  ctx.fill(new Path2D('M0 -2L2 1L0 4L-2 1Z'))
 }
 
 function campIcon(
@@ -600,10 +622,13 @@ export class Atlas {
   private goal?: Waypoint
   private camp?: Point
   private campPin?: Point
+  private readonly merchant: Merchant
+  private merchantPin?: Point
   private readonly patients: Point[] = []
   private readonly caves: Caves
   private indoor = false
-  constructor(caves: Caves) {
+  constructor(caves: Caves, merchant: Merchant) {
+    this.merchant = merchant
     this.caves = caves
     this.compass.height = 116
     // Match the canvas to the strip so extra width reveals more bearings
@@ -654,6 +679,12 @@ export class Atlas {
       const caveDistance = site ? distance(site.mouth, p) : Infinity
       const patient = this.patients.find((a) => distance(a, p) < Math.min(caveDistance, 9))
       const camp = this.camp && this.campPin && distance(this.campPin, p) < 10 ? this.camp : undefined
+      if (this.merchantPin && distance(this.merchantPin, p) < 11) {
+        if (this.goal) this.goal = undefined
+        else this.trackMerchant()
+        this.chartDirty = true
+        return
+      }
       if (camp) {
         p.x = camp.x
         p.z = camp.z
@@ -665,6 +696,13 @@ export class Atlas {
       this.goal = this.goal || this.wet ? undefined : { ...p, patient: !camp && !!patient, camp: !!camp }
       this.chartDirty = true
     }
+  }
+
+  trackMerchant() {
+    const { x, z } = this.merchant
+    this.goal = { x, z, merchant: true }
+    this.wet = false
+    this.chartDirty = true
   }
 
   recenter() {
@@ -754,6 +792,11 @@ export class Atlas {
         (this.goal.patient && !wildlife.patientAt(cell(this.goal.x), cell(this.goal.z))))
     )
       this.goal = undefined
+    if (this.goal?.merchant) {
+      this.goal.x = this.merchant.x
+      this.goal.z = this.merchant.z
+      if (this.merchant.waiting) this.goal = undefined
+    }
     const goal = activeWaypoint(this.goal, room)
     if (!large) {
       if (this.hud.hidden) return
@@ -835,6 +878,36 @@ export class Atlas {
       const pin = campIcon(ctx, focus, this.camp, scale, large, heading)
       if (large) this.campPin = pin
     }
+    if (!room && !goal?.merchant) {
+      const d = distance(focus, this.merchant)
+      const north = this.merchant.z < focus.z && Math.abs(this.merchant.x - focus.x) < 0.31 * d
+      const factor = large ? scale : Math.min(scale, (north ? 99 : 121) / Math.max(0.01, d))
+      const x = focus.x * scale + (this.merchant.x - focus.x) * factor
+      const z = focus.z * scale + (this.merchant.z - focus.z) * factor
+      const r = large ? 10 : 22
+      const lift = d * scale < 2.2 * r
+      ctx.save()
+      ctx.translate(x, z)
+      ctx.rotate(-heading)
+      ctx.scale(r / 10, r / 10)
+      if (lift) {
+        ctx.fillStyle = '#225e54'
+        ctx.fill(new Path2D('M0 0L-5 -21H5Z'))
+        ctx.translate(0, -24)
+      }
+      merchantBadge(ctx)
+      if (large) {
+        this.merchantPin = { x: x / scale, z: (z - (lift ? 24 : 0)) / scale }
+        ctx.font = 'bold 11px Georgia'
+        ctx.textAlign = 'center'
+        ctx.strokeStyle = '#fff4d6'
+        ctx.lineWidth = 2.8
+        ctx.strokeText('Nia', 0, -13)
+        ctx.fillStyle = '#174844'
+        ctx.fillText('Nia', 0, -13)
+      }
+      ctx.restore()
+    }
     if (!player.mounted) {
       ctx.save()
       ctx.translate(player.cat.x * scale, player.cat.z * scale)
@@ -883,7 +956,9 @@ export class Atlas {
           : 'Reach the gate to free the ' + room.animals[0]!.herd.species
         : this.wet
           ? 'Choose a spot on dry land'
-          : ''
+          : goal?.merchant
+            ? 'Following Nia, the travelling merchant'
+            : ''
       if (this.hint.textContent !== hint) this.hint.textContent = hint
     }
     ctx.restore()

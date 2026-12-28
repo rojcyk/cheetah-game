@@ -23,6 +23,8 @@ export class ChaseCamera {
   private campBlend = 0
   private tentLook?: { outsideYaw: number; yaw: number; pitch: number }
   private orbitDelay = 0
+  private meetingYaw?: number
+  private manualMeeting = false
   readonly locked: boolean
 
   constructor(mode: 'locked' | 'orbit' = 'orbit') {
@@ -90,7 +92,7 @@ export class ChaseCamera {
     cam.updateProjectionMatrix()
   }
 
-  update(player: Player, dt: number, boost = 0, follower?: Point) {
+  update(player: Player, dt: number, boost = 0, follower?: Point, merchant?: Point) {
     if (player.inTent) return this.insideTent(player)
     if (this.tentLook) {
       this.yaw = this.tentLook.outsideYaw
@@ -107,12 +109,25 @@ export class ChaseCamera {
     if (moving || player.mounted || this.dragging) this.framingCamp = false
     this.campBlend = damp(this.campBlend, this.framingCamp ? 1 : 0, 4.2, dt)
     const frame = camp ? this.campBlend : 0
+    // A head-on meeting hides the merchant directly behind the rider.
+    // Once stopped, ease to the nearer side until both faces are visible.
+    // A manual orbit or a step away releases this framing.
+    if (!merchant || moving) this.manualMeeting = false
+    else if (this.dragging) this.manualMeeting = true
+    if (!merchant || moving || this.manualMeeting || this.framingCamp) this.meetingYaw = undefined
+    else if (this.meetingYaw === undefined) {
+      const bearing = Math.atan2(focus.x - merchant.x, focus.z - merchant.z)
+      const delta = Math.atan2(Math.sin(this.yaw - bearing), Math.cos(this.yaw - bearing))
+      const separation = clamp(1.65 / distance(merchant, focus), 0.37, 0.77)
+      if (Math.abs(delta) < separation) this.meetingYaw = bearing + (delta < 0 ? -separation : separation)
+    }
     if (!this.dragging) {
       // Free look at rest lasts until the next movement. During travel it
       // gives the player a moment to look sideways before easing back.
       this.orbitDelay = moving ? Math.max(0, this.orbitDelay - dt) : 0
       if (moving && this.orbitDelay === 0) this.following = true
       if (this.framingCamp && camp) this.yaw = turn(this.yaw, camp.yaw + 0.1, 4, dt)
+      else if (this.meetingYaw !== undefined) this.yaw = turn(this.yaw, this.meetingYaw, 4.2, dt)
       else if (this.following) this.yaw = turn(this.yaw, focus.yaw, 7.5, dt)
     }
     const hasFollower = camp && follower && distance(camp, follower) < 7

@@ -560,7 +560,7 @@
 #journal-bar,
 .page-controls,
 .photo-tools,
-#delete-confirm div {
+:is(#delete-confirm, #reset-confirm) div {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -608,7 +608,7 @@
   background: #42271d;
   z-index: 2;
 }
-#delete-confirm {
+:is(#delete-confirm, #reset-confirm) {
   background: #fff0d3;
   color: var(--ink);
   border: 1px solid #f3deaf;
@@ -617,25 +617,26 @@
   text-align: center;
   padding: 30px;
 }
-#delete-confirm::backdrop {
+:is(#delete-confirm, #reset-confirm)::backdrop {
   background: #180e0ab8;
   backdrop-filter: blur(5px);
 }
-#delete-confirm h2 {
+:is(#delete-confirm, #reset-confirm) h2 {
   font-size: 29px;
   margin: 0 0 12px;
 }
-#delete-confirm p {
+:is(#delete-confirm, #reset-confirm) p {
   margin: 0 0 22px;
 }
-#delete-confirm button {
+:is(#delete-confirm, #reset-confirm) button {
   flex: 1;
   min-height: 44px;
   border-radius: 9px;
   font-weight: 600;
   border: 1px solid #945e39;
 }
-#confirm-delete {
+#confirm-delete,
+#confirm-reset {
   background: #993e25;
   color: #fff4db;
 }

@@ -6,7 +6,9 @@ import type { Player } from '../game/player.ts'
 import type { SaddlePose } from './cheetah.ts'
 import { joint } from './forms.ts'
 import { makeHead } from './riderHead.ts'
-import { limb, outfit } from './riderBody.ts'
+import type { Look } from '../game/wardrobe.ts'
+import { hat } from './hats.ts'
+import { limb, dress } from './riderBody.ts'
 import { MountPose } from './mount.ts'
 import { RidingPose } from './riding.ts'
 
@@ -34,15 +36,39 @@ export class Rider {
   private mount = new MountPose()
   private headPosition = new T.Vector3()
   private limbs = [-1, 1].map((s) => limb(this.body, this.upper, s))
-  constructor() {
+  private hat?: T.Mesh
+  private worn?: Look['outfit']
+  private clothing: T.Mesh[] = []
+  constructor(look: Pick<Look, 'hat' | 'outfit'> = { hat: 'rancher', outfit: 'trail' }) {
     this.body.name = 'rider hips'
     this.face.head.name = 'rider head'
-    outfit(this.upper)
     this.root.traverse((part) => {
       if (part instanceof T.Mesh)
         soften(part, part.parent === this.face.head ? 0.77 : part instanceof T.SkinnedMesh ? 0.63 : 0.52)
     })
+    this.wear(look)
   }
+
+  // Clothing lives on the existing joints. Changing a piece preserves
+  // the gait, hand targets, expression and the spring state of the hair.
+  wear(look: Pick<Look, 'hat' | 'outfit'>) {
+    if (this.hat?.name !== look.hat) {
+      this.hat?.removeFromParent()
+      this.hat?.geometry.dispose()
+      this.hat = hat(look.hat).build(this.face.head)
+      this.hat.name = look.hat
+      soften(this.hat, 0.77)
+    }
+    if (this.worn === look.outfit) return
+    this.worn = look.outfit
+    for (const mesh of this.clothing) {
+      mesh.removeFromParent()
+      mesh.geometry.dispose()
+    }
+    this.clothing = dress(this.upper, this.limbs, look.outfit)
+    for (const mesh of this.clothing) soften(mesh, 0.52)
+  }
+
   update(player: Player, saddle: SaddlePose, t: number, wind = 0.14) {
     this.root.visible = !player.inTent
     if (player.inTent) return

@@ -318,3 +318,9 @@
     );
   }
 }
+#character-button {
+  --face: radial-gradient(circle at 42% 18%, #da7384, #862344 80%);
+}
+#rescue-action[data-icon='trade'] {
+  --face: radial-gradient(circle at 42% 18%, #39a89b, #104451 80%);
+}

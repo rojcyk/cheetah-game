@@ -33,9 +33,10 @@ To host the game, run `npm run build` and serve the contents of `dist/` at an HT
 | Space | Jump while riding |
 | E | Dismount or hop back on when the cheetah is close |
 | C | Set up camp on foot, sit by the fire or stand up |
-| Q | Heal a sick animal, free one at a gate, leave a cave, or enter and leave the tent when seated |
+| Q | Talk to Nia, heal a sick animal, free one at a gate, leave a cave, or enter and leave the tent when seated |
 | Z | Sleep until morning inside the tent |
 | Mouse drag and scroll | Orbit the camera and change the zoom on desktop |
+| I | Open or close the character wardrobe |
 | P | Raise or lower the field camera |
 | Enter or click the view | Take a photo with the camera open |
 | J | Open the safari journal |
@@ -58,7 +59,7 @@ Stop on dry ground for a while to see the cheetah stretch, yawn or groom a paw. 
 
 Following a trail gives the mounted cheetah up to 20% more speed, reaching 6.24 m/s normally or 18 m/s at a sprint. The speed bonus builds as you follow the path and fades as you leave. Only boosted sprints add golden streaks at the edges of the screen and widen the view further. The system's reduced motion setting turns off both effects.
 
-Under **Pause → General → Interface**, choose whether to display the minimap, controls, top buttons, compass, map name, time and weather, rescue total, and FPS. The optional FPS counter appears beside the weather and averages rendered frames over about three quarters of a second. If you hide the top buttons, press **Esc** or press and hold the scenery to reopen settings. **Show all** restores every section. When all sections are visible, it changes to **Hide all**. The game saves these preferences in local storage when available.
+Under **Pause → General → Interface**, choose whether to display the minimap, controls, top buttons, compass, map name, time and weather, heart balance, and FPS. The optional FPS counter appears beside the weather and averages rendered frames over about three quarters of a second. If you hide the top buttons, press **Esc** or press and hold the scenery to reopen settings. **Show all** restores every section. When all sections are visible, it changes to **Hide all**. The game saves these preferences in local storage when available.
 
 Under **Pause → Graphics**, use **Render distance** to see between 80 and 200 metres across the savanna in clear weather. Longer distances reveal more trees, rocks and lakes and can lower the frame rate. Rain and dust still shorten visibility. The presets use 100 m for **Performance**, 130 m for **Balanced** and 200 m for **Quality**.
 
@@ -71,6 +72,16 @@ A full day takes 24 minutes of play. The map has no fixed edge. The radar turns 
 The gold dot marks your destination on the minimap, compass and full map. It stays at the edge when your destination is out of view. In a cave it guides you to the stranded animal, then to the exit. Your savanna waypoint returns when you leave.
 
 You can ride or walk all the way across a lake. The cheetah lifts her head in deep water. Each step sends ripples across the surface and landing a jump kicks up a larger splash. Wild herds stick to the shore.
+
+## Wardrobe and trading
+
+Press **I** or tap the rider beside the camera to see the girl on her cheetah. Drag to turn them. The three pairs of arrows change her hat, outfit and cheetah coat. Each pair becomes available when you own a second option in that category. Changes save automatically.
+
+Choose **Find Nia** or select the green bag on the map to follow the travelling merchant. Nia starts about 100 metres north of the opening clearing, beyond the ancient baobab. She walks south along the lake trail, turns east at the crossroads and retraces her steps. Approach on foot or in the saddle and she will wait. Press **Q** or tap the bag above her to talk. She continues her journey when you leave.
+
+Each rescue earns one heart. Try on items for free and choose **Buy & wear** to spend hearts. Nia sells seven hats and seven outfits for 10–50 hearts each. Four more pieces are hidden in the savanna. Follow the clue in your wardrobe and walk or ride up to the sparkling garment to collect it. Including your starting gear, there are ten hats and ten outfits. The two alternate cheetah coats are reserved for future achievements.
+
+Under **Pause → General → Progress**, **Reset hearts** clears your unspent hearts and keeps your purchases, finds, rescue record and companion. **Complete reset** deletes all Acacia progress and journal photos on this browser, restores default settings and restarts the game. Both buttons ask for confirmation. Download any photos you want to keep before a complete reset.
 
 ## Photography
 
@@ -112,9 +123,9 @@ Each entrance leads to a procedurally generated cave. The main passage runs down
 
 Watch for small lizards darting across the floor and bats circling overhead. They leave the passage open for the rider and the rescued animal.
 
-At the gate, press **Q** or tap the heart above the stranded animal. The animal calls out as the gate opens and runs back up the main passage on its own. A pink crystal heart rises over the gate and dissolves into sparks that fly to the heart beside the weather. The counter updates when they arrive. You can hide it with **Pause → General → Interface → Rescues**.
+At the gate, press **Q** or tap the heart above the stranded animal. The animal calls out as the gate opens and runs back up the main passage on its own. A pink crystal heart rises over the gate and dissolves into sparks that fly to the heart beside the weather. The heart balance updates when they arrive. You can hide it with **Pause → General → Interface → Hearts**.
 
-The game saves your total in local storage as soon as you heal or rescue an animal. Cave rescues leave your saved companion unchanged. After a cave rescue, the entrance torches go out and a green check marks the cave on the map for the rest of the session. The torches inside stay lit. If local storage is unavailable, the counter and companion still work for the current session.
+The game saves your lifetime rescue total in local storage as soon as you heal or rescue an animal. Spending hearts leaves this total intact. Cave rescues leave your saved companion unchanged. After a cave rescue, the entrance torches go out and a green check marks the cave on the map for the rest of the session. The torches inside stay lit. If local storage is unavailable, the counter and companion still work for the current session.
 
 ## Weather
 
@@ -179,6 +190,7 @@ The renderer defaults to 2× MSAA for the world. Distant terrain draws fewer tri
 Trees use the same level of detail for the main view, shadows and reflections. Each batch returns to full detail as the rider approaches or zooms in. The flying flock shares three instanced meshes for bodies, left wings and right wings.
 
 - `src/game/player.ts` owns the rider, companion, gait, jumping and mounting state.
+- `src/game/wardrobe.ts` defines the catalogue, ownership, spending and savanna finds. `merchant.ts` follows a route sampled from the trails. `src/render/portrait.ts` draws a separate mounted preview using the playable rigs.
 - `src/game/navigation.ts` handles animal steering, yielding and player collisions. `weather.ts` coordinates changes in sky, wind, rain, ground moisture and storm sounds.
 - `src/game/terrain.ts` defines elevations, paths, water and trees. `rocks.ts` defines the stone profiles used by both ground sampling and `src/render/outcrops.ts`. `grid.ts` manages the loaded regions for terrain, ground cover and wildlife.
 - `src/game/wildlife.ts` defines species and individual behavior. `herds.ts` coordinates group journeys, escape and regrouping. `young.ts` places youngsters and keeps them near their guardians. `pursuit.ts` handles hunts and the trip home. `companion.ts` guides the most recently healed animal. `src/models/animals.ts` builds the rigs and `wildlifeMotion.ts` animates feeding and roaring.

@@ -1,8 +1,10 @@
+import { Wardrobe, type ItemId } from '../game/wardrobe.ts'
 import { cell } from '../game/terrain.ts'
 import { patients, type Animal, type SavedCompanion } from '../game/wildlife.ts'
 import { rescueTiming, type HeartTarget, type Rescue } from '../render/rescueHeart.ts'
 
 const key = 'acacia.rescues'
+const wardrobeKey = 'acacia.wardrobe'
 const companionKey = 'acacia.companion'
 
 export function readCompanion(): SavedCompanion | undefined {
@@ -59,7 +61,43 @@ function readTotal() {
   return 0
 }
 
+function readWardrobe() {
+  try {
+    return new Wardrobe(localStorage.getItem(wardrobeKey))
+  } catch {
+    return new Wardrobe()
+  }
+}
+
 export class RescueCounter {
+  readonly wardrobe = readWardrobe()
+
+  get hearts() {
+    return this.wardrobe.balance(this.total)
+  }
+
+  saveWardrobe() {
+    try {
+      localStorage.setItem(wardrobeKey, this.wardrobe.serialize())
+    } catch {
+      // As with rescue credit, purchases and finds still work for this session.
+    }
+  }
+
+  resetHearts() {
+    this.wardrobe.resetHearts(this.total)
+    this.pending = false
+    this.saveWardrobe()
+    this.count.textContent = String(this.hearts)
+  }
+
+  buy(id: ItemId) {
+    if (!this.wardrobe.buy(id, this.total)) return false
+    this.saveWardrobe()
+    this.count.textContent = String(this.hearts)
+    return true
+  }
+
   private total = readTotal()
   private pending = false
   private readonly icon = document.getElementById('rescue-icon')!
@@ -69,7 +107,7 @@ export class RescueCounter {
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
-    this.count.textContent = String(this.total)
+    this.count.textContent = String(this.hearts)
   }
 
   // Commit on the rescue event, independently of animation, pause or HUD visibility.
@@ -90,7 +128,7 @@ export class RescueCounter {
     // safe areas, orientation, the FPS switch and the cave objective.
     const icon = flying ? this.icon.getBoundingClientRect() : undefined
     if (this.pending && (age === 0 || reducedMotion || age >= rescueTiming.collect)) {
-      this.count.textContent = String(this.total)
+      this.count.textContent = String(this.hearts)
       this.pending = false
       if (icon?.width) {
         this.icon.animate(

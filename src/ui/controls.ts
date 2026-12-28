@@ -4,6 +4,10 @@ import type { Input, Player } from '../game/player.ts'
 import type { ChaseCamera } from '../render/camera.ts'
 import type { Caves } from '../game/dungeon.ts'
 import type { Wildlife } from '../game/wildlife.ts'
+import type { Merchant } from '../game/merchant.ts'
+import type { RescueCounter } from './rescues.ts'
+import { resetControls } from './reset.ts'
+import { FittingRoom } from './wardrobe.ts'
 import { Actions } from './actions.ts'
 import actionIcons from './actions.svg?raw'
 import { Atlas } from './map.ts'
@@ -84,11 +88,14 @@ const forecast: Record<Condition, { label: string; day: string; night: string }>
     night: 'M19 11a8 8 0 0 1-8-9 9 9 0 0 0-6.5 12H20q2 0 2-2M2 18h12a2.5 2.5 0 1 1-2 4',
   },
 }
-type Panel = 'map' | 'pause' | 'journal' | null
+type Panel = 'map' | 'pause' | 'journal' | 'wardrobe' | null
 export class Controls {
   readonly photos = new Photography((open) => this.show(open ? 'journal' : null))
   private atlas: Atlas
   readonly actions: Actions
+  readonly fitting: FittingRoom
+  private indoors = false
+  private readonly refreshHearts: () => void
   private action = false
   private keys = new Set<string>()
   private mount = false
@@ -120,10 +127,21 @@ export class Controls {
     weather: Weather,
     pauseAudio: (paused: boolean) => void,
     caves: Caves,
+    merchant: Merchant,
+    rescues: RescueCounter,
   ) {
     // Keep the symbols and their gradient fills in the same document for WebKit.
     element('hud').insertAdjacentHTML('beforebegin', actionIcons)
-    this.atlas = new Atlas(caves)
+    this.atlas = new Atlas(caves, merchant)
+    this.fitting = new FittingRoom(
+      rescues,
+      () => this.show('wardrobe'),
+      () => this.show(null),
+      () => {
+        this.atlas.trackMerchant()
+        this.show('map')
+      },
+    )
     this.actions = new Actions({
       mount: () => {
         this.mount = true
@@ -152,6 +170,7 @@ export class Controls {
     this.pauseAudio = pauseAudio
     document.addEventListener('click', releasePointerFocus)
     settingsTabs()
+    this.refreshHearts = resetControls(rescues, this.photos)
     visibilityControls(() => this.show('pause'))
     element('weather').onclick = () => weather.cycle()
     const skip = () => {
@@ -185,8 +204,13 @@ export class Controls {
     sprint.onclick = toggleSprint
     window.addEventListener('keydown', (e) => {
       if (e.metaKey || e.altKey || e.ctrlKey || e.repeat) return
+      if (this.panel === 'wardrobe') {
+        if (e.code === 'Escape' || e.code === 'KeyI') this.show(null)
+        return
+      }
       if (this.panel === 'journal') return this.photos.journal.key(e)
       if (!this.paused && !clock.sleeping) {
+        if (e.code === 'KeyI' && !this.photos.lens.active) return this.show('wardrobe')
         if (e.code === 'KeyJ' && !this.photos.lens.active) return this.show('journal')
         if (e.code === 'KeyP' || (e.code === 'Escape' && this.photos.lens.active)) return this.photos.toggle()
         if (this.photos.lens.active && this.photos.key(e)) return
@@ -296,7 +320,11 @@ export class Controls {
     this.lastForwardTap = -Infinity
   }
 
-  private show(panel: Panel) {
+  talk() {
+    this.show('wardrobe', true)
+  }
+
+  private show(panel: Panel, shop = false) {
     if (this.panel === 'journal' && panel !== 'journal') this.photos.journal.hide()
     this.clearKeys()
     this.jump = this.mount = false
@@ -307,9 +335,14 @@ export class Controls {
     element('overlay').hidden = !panel
     element('map').hidden = panel !== 'map'
     if (panel === 'map') this.atlas.recenter()
+    element('wardrobe').hidden = panel !== 'wardrobe'
+    if (panel === 'wardrobe') this.fitting.show(shop, this.indoors)
     element('pause').hidden = panel !== 'pause'
     if (panel === 'journal') this.photos.showJournal()
-    if (panel === 'pause') element('settings-body').scrollTop = 0
+    if (panel === 'pause') {
+      this.refreshHearts()
+      element('settings-body').scrollTop = 0
+    }
     element(panel ?? 'world').focus({ preventScroll: true })
   }
 
@@ -354,6 +387,8 @@ export class Controls {
   }
 
   draw(now: number, player: Player, clock: DayClock, yaw: number, wildlife: Wildlife) {
+    this.indoors = !!player.dungeon
+    if (this.panel === 'wardrobe') return this.fitting.draw()
     if (this.panel === 'map') {
       this.atlas.update(player, yaw, true, wildlife)
       return

@@ -5,7 +5,7 @@ const sections = [
   ['Controls', 'action-dock', 'touch'],
   ['Top buttons', 'actions'],
   ['Time & weather', 'status'],
-  ['Rescues', 'rescues'],
+  ['Hearts', 'rescues'],
   ['FPS', 'fps'],
 ] as const
 

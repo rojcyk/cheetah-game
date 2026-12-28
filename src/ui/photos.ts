@@ -71,6 +71,9 @@ export class PhotoStore {
   get(key: IDBValidKey): Promise<Photograph | undefined> {
     return this.transact('readonly', (store) => store.get(key))
   }
+  clear() {
+    return this.transact('readwrite', (store) => store.clear())
+  }
   remove(key: IDBValidKey) {
     return this.transact('readwrite', (store) => store.delete(key))
   }

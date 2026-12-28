@@ -3,22 +3,25 @@ import { Atmosphere } from './render/atmosphere.ts'
 import { Caves } from './game/dungeon.ts'
 import { Cavern } from './render/cavern.ts'
 import { DayClock } from './game/clock.ts'
-import type { Point } from './game/math.ts'
+import { distance, type Point } from './game/math.ts'
+import { Merchant } from './game/merchant.ts'
 import { Player } from './game/player.ts'
 import { ground } from './game/terrain.ts'
 import { Weather } from './game/weather.ts'
 import { Wildlife } from './game/wildlife.ts'
 import { Fauna } from './models/animals.ts'
 import { Cheetah } from './models/cheetah.ts'
+import { Traveller } from './models/merchant.ts'
 import { Rider } from './models/rider.ts'
 import { ChaseCamera } from './render/camera.ts'
-import { setViewDistance } from './render/fade.ts'
+import { range, setViewDistance } from './render/fade.ts'
 import { Film } from './render/film.ts'
 import { FrameRate } from './render/frameRate.ts'
 import { Land } from './render/land.ts'
 import { rescueHeart } from './render/rescueHeart.ts'
 import { Sky } from './render/sky.ts'
 import { identify } from './render/subjects.ts'
+import { makeTreasures } from './render/treasures.ts'
 import { Pools } from './render/water.ts'
 import { Controls } from './ui/controls.ts'
 import { clearCompanion, readCompanion, RescueCounter, saveCompanion } from './ui/rescues.ts'
@@ -49,17 +52,22 @@ export async function start(loading: typeof loadingScreen) {
   const water = new Pools(scene)
   const fauna = new Fauna(scene)
   const fieldHeart = rescueHeart(scene, ground)
-  const cat = new Cheetah()
+  const rescues = new RescueCounter(canvas)
+  const { wardrobe } = rescues
+  const merchant = new Merchant()
+  const traveller = new Traveller()
+  scene.add(traveller.root)
+  const showTreasures = makeTreasures(scene, wardrobe)
+  let cat = new Cheetah(wardrobe.look.skin)
   identify(cat.root, 'cheetah')
-  const rider = new Rider()
+  const rider = new Rider(wardrobe.look)
   scene.add(cat.root, rider.root)
   await loading.stage(0.56)
   const audio = new Soundscape()
-  const controls = new Controls(view, clock, weather, audioControls(audio), caves)
+  const controls = new Controls(view, clock, weather, audioControls(audio), caves, merchant, rescues)
   const { photos } = controls
   photos.journal.onPageTurn = () => audio.turnPage()
   const { lens } = photos
-  const rescues = new RescueCounter(canvas)
   fullscreenControls()
   let dirty = true
   let width = 0,
@@ -107,12 +115,22 @@ export async function start(loading: typeof loadingScreen) {
         const step = Math.min(remaining, 1 / 60)
         clock.update(step)
         const room = player.dungeon
-        player.update(step, controls.input(), room?.animals ?? wildlife.animals)
+        const neighbours =
+          room?.animals ??
+          (distance(player.focus, merchant) < 10 ? [...wildlife.animals, merchant] : wildlife.animals)
+        player.update(step, controls.input(), neighbours)
+        merchant.update(step, player)
+        const found = wardrobe.collect(player)
+        if (found) controls.fitting.found(found)
         if (controls.releaseRequested() && wildlife.freeCompanion(player)) clearCompanion()
         const interact = controls.interact()
         const rescued =
           caves.update(step, player, wildlife, interact) ??
           (interact && !room ? wildlife.heal(player) : undefined)
+        if (interact && !rescued && !room && merchant.canTalk(player)) {
+          controls.talk()
+          break
+        }
         if (rescued) {
           if (rescued === wildlife.follower) saveCompanion(rescued)
           rescues.credit()
@@ -135,7 +153,13 @@ export async function start(loading: typeof loadingScreen) {
       controls.updateSleep(player, clock)
       weather.update(dt)
       elapsed += dt
-      view.update(player, dt, reducedMotion.matches ? 0 : player.trailEffect, wildlife.follower)
+      view.update(
+        player,
+        dt,
+        reducedMotion.matches ? 0 : player.trailEffect,
+        wildlife.follower,
+        !reducedMotion.matches && merchant.canTalk(player) ? merchant : undefined,
+      )
       if (player.inTent !== insideTent && !reducedMotion.matches)
         canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 360, easing: 'ease-out' })
       dirty = true
@@ -144,6 +168,11 @@ export async function start(loading: typeof loadingScreen) {
       const focus = player.focus
       const room = player.dungeon
       const camera = lens.active ? lens.update(player, view.camera.aspect) : view.camera
+      if (cat.skin !== wardrobe.look.skin) {
+        cat = cat.withSkin(wardrobe.look.skin)
+        identify(cat.root, 'cheetah')
+      }
+      rider.wear(wardrobe.look)
       rider.update(player, cat.update(player, elapsed), elapsed, room ? 0 : weather.wind)
       if (lens.active) rider.root.visible = false
       cat.root.visible = !lens.active || (!player.mounted && !player.hopping)
@@ -155,6 +184,9 @@ export async function start(loading: typeof loadingScreen) {
         cavern.update(room, player, elapsed, sky.day * (1 - 0.6 * weather.rain), camera, target)
         film.render(cavern.scene, camera, undefined, elapsed, 0, lens.active)
       } else {
+        traveller.root.visible = distance(focus, merchant) < range.wildlife.y
+        if (traveller.root.visible) traveller.update(merchant, elapsed)
+        showTreasures(focus, reducedMotion.matches ? 0 : elapsed)
         fauna.update(wildlife.animals, focus, elapsed)
         fieldHeart(wildlife, fauna, camera, target, lens.active || patient ? undefined : wildlife.patient)
         takeoff = land.update(focus.x, focus.z, elapsed, weather, player, sky.day, camera.zoom)
@@ -165,7 +197,7 @@ export async function start(loading: typeof loadingScreen) {
       if (!lens.active && !controls.paused) {
         const captive = room?.animals[0]
         const height = captive && cavern ? cavern.fauna.standingHeight(captive) + 0.18 : 1.25
-        controls.actions.track(player, camera, patient, caves.prompt(player), height)
+        controls.actions.track(player, camera, patient, caves.prompt(player), height, merchant)
       }
       if (lens.active && photos.requested) {
         audio.shutter()

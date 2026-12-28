@@ -1,3 +1,4 @@
+import type { Look } from '../game/wardrobe.ts'
 import * as T from 'three'
 import { clamp, mix, smooth, TAU } from '../game/math.ts'
 import { waterDepth } from '../game/terrain.ts'
@@ -20,19 +21,22 @@ export interface SaddlePose extends Pose {
   load: number
 }
 
-const fur = 0xffae38,
-  copper = 0xde7123,
-  cream = 0xffe6bc
+const coats = {
+  amber: { fur: 0xffae38, copper: 0xde7123, cream: 0xffe6bc, light: 0xffcb74, paw: 0xffd18a },
+  frost: { fur: 0xc3d1e4, copper: 0x8894b7, cream: 0xfffbf4, light: 0xd8e9ff, paw: 0xe7eeff },
+  dusk: { fur: 0x484063, copper: 0x292335, cream: 0x948ba5, light: 0x625e80, paw: 0x827795 },
+}
+type Coat = (typeof coats)[Look['skin']]
 const saddle = 0x9a4226,
   brass = 0xffbc53,
   leather = 0x3e2124,
   teal = 0x098987
 
-function face(parent: T.Object3D) {
+function face(parent: T.Object3D, { fur, cream, light }: Coat) {
   const head = joint(parent, 0, 0.316, -0.954 - spineZ.neck)
   head.name = 'head'
   const f = new Sculpt()
-  const { start, end, lining, eyes } = predatorFace(f, 'cheetah', fur)
+  const { start, end, lining, eyes } = predatorFace(f, 'cheetah', fur, false, cream, light)
   const lids = new T.Bone()
   lids.position.y = 0.047
   const skull = new T.Bone(),
@@ -228,7 +232,7 @@ function tack(parent: T.Group) {
   f.build(parent)
 }
 
-function makeLeg(parent: T.Group, side: number, front: boolean) {
+function makeLeg(parent: T.Group, side: number, front: boolean, { fur, copper, cream, light, paw }: Coat) {
   const upper = new T.Bone(),
     knee = new T.Bone(),
     ankle = new T.Bone()
@@ -244,7 +248,7 @@ function makeLeg(parent: T.Group, side: number, front: boolean) {
   f.profile(
     [
       [0, -0.92, z - 0.033, 0.054, 0.054, cream],
-      [0, -0.871, z - 0.018, 0.046, 0.048, 0xffcb74],
+      [0, -0.871, z - 0.018, 0.046, 0.048, light],
       [0, -0.789, z, 0.048, 0.061, fur],
       [0, -0.688, z + (front ? 0 : -0.022), 0.05, 0.052, fur],
       [0, -0.535, front ? 0.023 : -0.091, 0.074, 0.081, fur],
@@ -263,7 +267,7 @@ function makeLeg(parent: T.Group, side: number, front: boolean) {
   f.profile(
     [
       [0, -0.965, z - 0.061, 0.063, 0.093, 0x835336],
-      [0, -0.941, z - 0.057, 0.078, 0.104, 0xffd18a],
+      [0, -0.941, z - 0.057, 0.078, 0.104, paw],
       [0, -0.897, z - 0.049, 0.069, 0.076, cream],
       [0, -0.873, z - 0.029, 0.046, 0.051, cream],
     ],
@@ -316,6 +320,7 @@ function plantPaw(leg: ReturnType<typeof makeLeg>, reach: number, drop: number, 
 
 export class Cheetah {
   readonly root = new T.Group()
+  readonly skin: Look['skin']
   private body = joint(this.root)
   private spine: ReturnType<typeof bindSpine>
   private face: ReturnType<typeof face>
@@ -323,10 +328,17 @@ export class Cheetah {
   private saddle = new T.Group()
   private seat = joint(this.saddle, 0, 0.366, 0)
   private seatPosition = new T.Vector3()
-  private legs = [-1, 1].flatMap((s) => [makeLeg(this.body, s, true), makeLeg(this.body, s, false)])
+  private legs: ReturnType<typeof makeLeg>[]
   private tail: T.Bone[] = []
 
-  constructor() {
+  constructor(skin: Look['skin'] = 'amber') {
+    this.skin = skin
+    const colors = coats[skin]
+    const { fur, copper, cream } = colors
+    this.legs = [-1, 1].flatMap((s) => [
+      makeLeg(this.body, s, true, colors),
+      makeLeg(this.body, s, false, colors),
+    ])
     const f = new Sculpt()
     f.pattern = 8.3
     // The neck flows directly into the deep keel and the tucked abdomen.
@@ -392,7 +404,7 @@ export class Cheetah {
       teal,
     )
     this.spine = bindSpine(this.body, f.geometry())
-    this.face = face(this.spine.neck)
+    this.face = face(this.spine.neck, colors)
     this.spine.back.add(this.saddle)
     tack(this.saddle)
     // Continuous skin over the tail joints, with widening bands and a pale brush.
@@ -416,6 +428,21 @@ export class Cheetah {
     tail.profile(rows, 9, false, (i) => (i > 6 ? bands[i - 1] : undefined))
     const g = weights(tail.geometry(), (_, __, z) => [Math.min(13, Math.round(z / 0.096))])
     rig(this.spine.pelvis, g, coat, this.tail).position.set(0, 0.067, 0.624 - spineZ.pelvis)
+  }
+
+  // Coat colours are baked into the meshes. Swap only when the player
+  // changes coat, keeping the current scene and idle animation.
+  withSkin(skin: Look['skin']): Cheetah {
+    if (skin === this.skin) return this
+    const next = new Cheetah(skin)
+    next.gestures = this.gestures
+    this.root.parent?.add(next.root)
+    this.root.removeFromParent()
+    this.root.traverse((part) => {
+      if (part instanceof T.SkinnedMesh) part.skeleton.dispose()
+      if (part instanceof T.Mesh) part.geometry.dispose()
+    })
+    return next
   }
 
   update(player: Player, t: number): SaddlePose {

@@ -128,6 +128,11 @@ export class Photography {
     if (this.lens.active && !this.saving) this.queued = true
   }
 
+  async clearJournal() {
+    await this.saving
+    await this.store.clear()
+  }
+
   showJournal() {
     void this.journal.open(this.saving)
   }

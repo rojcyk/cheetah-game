@@ -545,3 +545,27 @@
     max-height: 30px;
   }
 }
+#progress-settings .section-title span {
+  display: flex;
+  align-items: center;
+  gap: 0.32em;
+  color: #983d4d;
+  font-variant-numeric: tabular-nums;
+  margin-left: 0.3em;
+}
+#progress-settings .section-title svg {
+  stroke: none;
+}
+#reset-game,
+#reset-error {
+  color: #963723;
+}
+#reset-hearts:disabled {
+  opacity: 0.58;
+  text-decoration: none;
+  cursor: default;
+}
+#reset-confirm {
+  pointer-events: auto;
+  max-width: min(94vw, 410px);
+}

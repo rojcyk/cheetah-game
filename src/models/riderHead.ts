@@ -1,6 +1,6 @@
 import { BufferAttribute, Mesh, type Group } from 'three'
 import { mix, smooth, TAU } from '../game/math.ts'
-import { color, joint, matte, shade, type Vec } from './forms.ts'
+import { color, joint, matte, type Vec } from './forms.ts'
 import { Hair } from './hair.ts'
 import { Sculpt, sides } from './sculpt.ts'
 
@@ -29,19 +29,20 @@ function surface(x: number, y: number) {
   return mix(a[3], b[3], t) - mix(a[2], b[2], t) * Math.sqrt(Math.max(0, 1 - (x / width) ** 2))
 }
 
-function cheeks(f: Sculpt) {
+export function cheeks(f: Sculpt, skin = 0xffcb9e, browColor = 0x923219) {
   f.profile(
-    face.map(([y, w, d, z]) => [0, y, z, w, d, 0xffcb9e]),
+    face.map(([y, w, d, z]) => [0, y, z, w, d, skin]),
     36,
     true,
   )
   const end = f.count
+  const merchant = skin !== 0xffcb9e
   f.profile(
     [
-      [0, -0.091, -0.19, 0.009, 0.006, 0xd97556],
-      [0, -0.077, -0.195, 0.014, 0.014, 0xffbd92],
-      [0, -0.067, -0.195, 0.012, 0.014, 0xffcfa3],
-      [0, -0.042, -0.19, 0.01, 0.006, 0xffc897],
+      [0, -0.091, -0.19, 0.009, 0.006, merchant ? 0x814031 : 0xd97556],
+      [0, -0.077, -0.195, 0.014, 0.014, merchant ? 0xb05d39 : 0xffbd92],
+      [0, -0.067, -0.195, 0.012, 0.014, merchant ? 0xd88653 : 0xffcfa3],
+      [0, -0.042, -0.19, 0.01, 0.006, merchant ? 0xbd6947 : 0xffc897],
     ],
     8,
     true,
@@ -50,19 +51,20 @@ function cheeks(f: Sculpt) {
   for (let i = -4; i <= 4; i++) {
     const x = i * 0.0105,
       y = -0.125 + 0.00062 * i * i
-    lip.push([x, y, surface(x, y) - 0.002, 0.0036 - 0.00016 * i * i, 0x8c362b])
+    lip.push([x, y, surface(x, y) - 0.002, 0.0036 - 0.00016 * i * i, merchant ? 0x58162b : 0x8c362b])
   }
   f.sweep(lip, 5)
   for (const s of sides) {
-    f.oval([s * 0.198, -0.05, 0.006], [0.035, 0.051, 0.035], 0xffb27f)
-    f.oval([s * 0.216, -0.047, -0.013], [0.016, 0.031, 0.013], 0xda7858)
+    f.oval([s * 0.198, -0.05, 0.006], [0.035, 0.051, 0.035], merchant ? 0x93492e : 0xffb27f)
+    f.oval([s * 0.216, -0.047, -0.013], [0.016, 0.031, 0.013], merchant ? 0x682b28 : 0xda7858)
     const brow: Parameters<Sculpt['sweep']>[0] = []
     for (let i = -4; i <= 4; i++) {
       const x = s * (0.088 + i * 0.012),
         y = 0.059 - 0.00078 * (i + 0.33) ** 2
-      brow.push([x, y, surface(x, y) - 0.003, 0.0055 - 0.00021 * i * i, 0x923219])
+      brow.push([x, y, surface(x, y) - 0.003, 0.0055 - 0.00021 * i * i, browColor])
     }
     f.sweep(brow, 5)
+    if (merchant) continue
     for (const [x, y, r] of [
       [0.078, -0.069, 0.003],
       [0.094, -0.078, 0.0036],
@@ -75,7 +77,7 @@ function cheeks(f: Sculpt) {
   return end
 }
 
-function eyes(parent: Group) {
+export function eyes(parent: Group) {
   const f = new Sculpt()
   const lash = 0x391724
   for (const s of sides) {
@@ -161,62 +163,10 @@ function eyes(parent: Group) {
   return mesh
 }
 
-function hat(f: Sculpt) {
-  // Gently curled felt, bound at the edge with a lighter strip of leather.
-  const brim = (a: number, r: number, below: number): Vec => {
-    const x = Math.cos(a),
-      z = Math.sin(a)
-    return [0.412 * r * x, 0.182 + r * r * (0.101 * x ** 4 - 0.026 * z * z) - below, 0.367 * r * z]
-  }
-  const band = 0x48212a,
-    gold = 0xffc65b
-  for (let i = 0; i < 40; i++) {
-    const a = (TAU * i) / 40,
-      b = (TAU * (i + 1)) / 40
-    const row = (r: number, h: number): [Vec, Vec] => [brim(a, r, h), brim(b, r, h)]
-    f.strip([row(0.45, 0), row(0.78, 0), row(0.984, 0)], 0xbe6325)
-    f.strip([row(0.984, 0), row(1, 0.003), row(1, 0.014), row(0.982, 0.018)], 0xffb052)
-    f.strip([row(0.982, 0.018), row(0.78, 0.018), row(0.45, 0.018)], 0x97411c)
-  }
-  f.profile(
-    [
-      [0, 0.162, 0, 0.228, 0.226, 0x84401e],
-      [0, 0.216, 0, 0.236, 0.241, 0x9e4221],
-      [0, 0.31, 0.012, 0.213, 0.217, 0xbf612a],
-      [0, 0.353, 0.015, 0.201, 0.204, 0xde8136],
-      [0, 0.377, 0.018, 0.166, 0.178, 0xda7431],
-      [0, 0.372, 0.018, 0.127, 0.144, 0xa74823],
-    ],
-    24,
-    true,
-  )
-  f.profile(
-    [
-      [0, 0.187, 0, 0.25, 0.255, band],
-      [0, 0.195, 0, 0.248, 0.253, 0x733125],
-      [0, 0.2, 0, 0.246, 0.251, band],
-      [0, 0.249, 0, 0.236, 0.243, band],
-      [0, 0.253, 0, 0.235, 0.242, 0xb85d2c],
-    ],
-    24,
-    true,
-  )
-  for (const s of sides) {
-    for (let i = 0; i < 5; i++) {
-      const a = i * 0.584 + 0.405
-      f.oval([s * 0.239 * Math.sin(a), 0.22, 0.246 * Math.cos(a)], [0.012, 0.013, 0.012], gold, 0)
-    }
-    f.oval([0, 0.222, s * 0.245], [0.045, 0.046, 0.014], gold)
-    f.oval([0, 0.222, s * 0.255], [0.031, 0.031, 0.012], 0x18b9ad)
-    f.oval([0.009, 0.231, s * 0.266], [0.008, 0.007, 0.003], shade(0xd0ffff, 1.35), 0)
-  }
-}
-
 export function makeHead(parent: Group) {
   const head = joint(parent, 0, 0.618, -0.02)
   const f = new Sculpt()
   const end = cheeks(f)
-  hat(f)
   const hair = new Hair()
   hair.style(f, head)
   const mesh = f.build(head)

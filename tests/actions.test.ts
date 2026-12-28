@@ -2,6 +2,7 @@ import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera } from 'three'
 import { Caves, Dungeon } from '../src/game/dungeon.ts'
+import { Merchant } from '../src/game/merchant.ts'
 import { Player } from '../src/game/player.ts'
 import { region } from '../src/game/terrain.ts'
 import { Wildlife } from '../src/game/wildlife.ts'
@@ -120,6 +121,38 @@ test('the illustrated dock follows the one-press camp sequence and only binds av
   actions.press('Z')
   actions.press('Q')
   assert.deepEqual(pressed, ['mount', 'camp', 'camp', 'tent', 'sleep', 'tent'])
+})
+
+test('Nia shares the interaction key with rescues and releases it when the player leaves', (t) => {
+  const { actions, pressed, pins, pin } = fixture(t)
+  const player = new Player()
+  const merchant = new Merchant()
+  const camera = new PerspectiveCamera(50, 1, 0.1, 100)
+  camera.position.set(merchant.x, 2, merchant.z + 6)
+  camera.updateMatrixWorld()
+  const track = () => {
+    merchant.update(1 / 60, player)
+    actions.track(player, camera, undefined, undefined, 0, merchant)
+  }
+  track()
+  assert.equal(actions.press('Q'), false)
+  player.relocate({ x: merchant.x, z: merchant.z + 3 }, 0)
+  track()
+  assert.deepEqual(pins(), [['trade', 'Q']])
+  assert.equal(pin.attributes.get('aria-label'), 'Talk to Nia')
+  assert.equal(actions.press('Q'), true)
+  const patient = new Wildlife().animals.find((a) => a.action === 'sick')!
+  Object.assign(patient, { x: merchant.x + 1, z: merchant.z })
+  actions.track(player, camera, patient, undefined, 1.25, merchant)
+  assert.deepEqual(pins(), [['heal', 'Q']])
+  track()
+  assert.deepEqual(pins(), [['trade', 'Q']])
+  pin.click()
+  player.relocate({ x: merchant.x, z: merchant.z + 6 }, 0)
+  track()
+  assert.deepEqual(pins(), [])
+  assert.equal(actions.press('Q'), false)
+  assert.deepEqual(pressed, ['interact', 'interact'])
 })
 
 test('the rescue key follows the animal in both worlds and returns to the dock at the cave exit', (t) => {

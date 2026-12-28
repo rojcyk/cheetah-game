@@ -1,4 +1,5 @@
 import { Vector3, type PerspectiveCamera } from 'three'
+import type { Merchant } from '../game/merchant.ts'
 import type { Player } from '../game/player.ts'
 import type { Animal } from '../game/wildlife.ts'
 
@@ -18,6 +19,7 @@ type Icon =
   | 'release'
   | 'confirm'
   | 'outside'
+  | 'trade'
   | 'heal'
   | 'heart'
 type Shortcut = 'E' | 'C' | 'Q' | 'Z' | 'F'
@@ -137,17 +139,24 @@ export class Actions {
     patient: Animal | undefined,
     cavePrompt: string | undefined,
     height: number,
+    merchant?: Merchant,
   ) {
     const room = player.dungeon
     const animal = room && cavePrompt && room.canFree(player.focus) ? room.animals[0] : patient
     if (cavePrompt && !animal) this.exit.show('outside', cavePrompt)
     else this.exit.hide()
-    if (!animal) return this.rescue.hide()
+    const trade = !animal && merchant?.canTalk(player) ? merchant : undefined
+    const target = animal ?? trade
+    if (!target) return this.rescue.hide()
 
-    const { x, z } = animal
-    const point = this.position.set(x, player.elevation(x, z) + height, z).project(camera)
-    if (point.z < -1 || point.z > 1) return this.rescue.hide()
-    this.rescue.show(room ? 'heart' : 'heal', cavePrompt ?? 'Heal the ' + animal.herd.species)
+    const { x, z } = target
+    const point = this.position.set(x, player.elevation(x, z) + (trade ? 1.92 : height), z).project(camera)
+    if (point.z < -1 || point.z > 1) {
+      if (!trade) return this.rescue.hide()
+      point.set(0, -0.54, 0)
+    }
+    if (!animal) this.rescue.show('trade', 'Talk to Nia')
+    else this.rescue.show(room ? 'heart' : 'heal', cavePrompt ?? 'Heal the ' + animal.herd.species)
     const style = this.rescue.button.style
     style.setProperty('--pin-x', (50 + point.x * 50).toFixed(2) + '%')
     style.setProperty('--pin-y', (50 - point.y * 50).toFixed(2) + '%')
