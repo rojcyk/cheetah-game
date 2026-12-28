@@ -336,16 +336,16 @@ export class Controls {
   }
 
   draw(now: number, player: Player, clock: DayClock, yaw: number, wildlife: Wildlife) {
-    // Let the chart follow the pointer every frame. Only the in-game HUD is throttled.
     if (this.panel === 'map') {
       this.atlas.update(player, yaw, true, wildlife)
       return
     }
-    if (this.paused || now <= this.nextHudDraw) return
+    if (this.paused || this.photos.lens.active) return
+    // Sample navigation with the camera. Only the text and buttons can wait.
+    this.atlas.update(player, yaw, false, wildlife)
+    if (now <= this.nextHudDraw) return
     this.nextHudDraw = now + 50
     element('hud').classList.toggle('in-tent', player.inTent)
-    if (this.photos.lens.active) return
-    this.atlas.update(player, yaw, false, wildlife)
     const room = player.dungeon
     const companion = wildlife.releasable(player)
     if (!companion) this.confirmUntil = 0
@@ -354,8 +354,6 @@ export class Controls {
     element('hud').classList.toggle('mounted', player.mounted)
     const name = room ? 'Torchlight Hollow' : 'Acacia'
     if (element('map-name').textContent !== name) element('map-name').textContent = name
-    const weather = element('weather')
-    weather.hidden = !!room
     element('cave-status').hidden = !room
     if (room) {
       const rescue = room.animals[0]
@@ -363,14 +361,17 @@ export class Controls {
       if (element('cave-status').textContent !== text) element('cave-status').textContent = text
     }
     if (element('hud').hidden) return
-    if (weather.dataset.kind !== this.weather.kind) {
-      weather.dataset.kind = this.weather.kind
-      weather.setAttribute('aria-label', this.weatherName + '. Change weather')
+    const weather = element('weather')
+    const phase = clock.daylight ? 'day' : 'night'
+    const kind = room ? 'cave' : this.weather.kind
+    if (weather.dataset.kind !== kind || weather.dataset.phase !== phase) {
+      weather.dataset.kind = kind
+      weather.dataset.phase = phase
+      weather.toggleAttribute('disabled', !!room)
+      const light = clock.daylight ? 'Day' : 'Night'
+      weather.setAttribute('aria-label', room ? light : `${light}, ${this.weatherName}. Change weather`)
+      weather.title = room ? '' : 'Change weather (R)'
     }
-    if (element('clock').textContent !== clock.time) {
-      element('clock').textContent = clock.time
-      element('moon').toggleAttribute('hidden', clock.daylight)
-      element('sun').toggleAttribute('hidden', !clock.daylight)
-    }
+    if (element('clock').textContent !== clock.time) element('clock').textContent = clock.time
   }
 }
