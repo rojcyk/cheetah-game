@@ -344,6 +344,45 @@ export function heavyHead(f: Sculpt, rhino: boolean, hide: number, young: boolea
   return { start, end }
 }
 
+export function elephantEar(f: Sculpt, s: number, hide: number, inner = 0xa17678) {
+  // Scalloped fans with heavy outer rims and a warmer interior.
+  const rim: Vec[] = [
+    [s * 0.353, 0.871, -0.634],
+    [s * 0.814, 1.143, -0.382],
+    [s * 1.327, 1.073, -0.238],
+    [s * 1.652, 0.719, -0.201],
+    [s * 1.573, 0.311, -0.179],
+    [s * 1.412, 0.124, -0.183],
+    [s * 1.46, 0.092, -0.198],
+    [s * 1.16, -0.464, -0.251],
+    [s * 0.827, -0.714, -0.433],
+    [s * 0.634, -0.568, -0.653],
+    [s * 0.51, 0.034, -0.639],
+  ]
+  const fold: Vec[] = rim.map(([x, y, z]) => [0.83 * x + s * 0.14, 0.83 * y + 0.038, z - 0.091])
+  const front: Vec[] = rim.map(([x, y, z]) => [x, y, z - 0.037])
+  for (let i = 0; i < rim.length; i++) {
+    const j = (i + 1) % rim.length
+    f.strip(
+      [
+        [front[i]!, fold[i]!],
+        [front[j]!, fold[j]!],
+      ],
+      0x6f6171,
+      0x9b7a7c,
+    )
+    f.strip(
+      [
+        [front[i]!, rim[i]!],
+        [front[j]!, rim[j]!],
+      ],
+      0x5c5364,
+    )
+  }
+  f.fan([s * 0.724, 0.191, -0.72], fold, 0x635365, inner)
+  f.fan([s * 0.843, 0.443, -0.131], rim, hide, 0x6e6271)
+}
+
 export function elephantHead(f: Sculpt, hide: number, male: boolean, young: boolean) {
   f.profile(
     [
@@ -357,42 +396,7 @@ export function elephantHead(f: Sculpt, hide: number, male: boolean, young: bool
     14,
   )
   for (const s of sides) {
-    // Scalloped fans with heavy outer rims and a warmer interior.
-    const rim: Vec[] = [
-      [s * 0.353, 0.871, -0.634],
-      [s * 0.814, 1.143, -0.382],
-      [s * 1.327, 1.073, -0.238],
-      [s * 1.652, 0.719, -0.201],
-      [s * 1.573, 0.311, -0.179],
-      [s * 1.412, 0.124, -0.183],
-      [s * 1.46, 0.092, -0.198],
-      [s * 1.16, -0.464, -0.251],
-      [s * 0.827, -0.714, -0.433],
-      [s * 0.634, -0.568, -0.653],
-      [s * 0.51, 0.034, -0.639],
-    ]
-    const fold: Vec[] = rim.map(([x, y, z]) => [0.83 * x + s * 0.14, 0.83 * y + 0.038, z - 0.091])
-    const front: Vec[] = rim.map(([x, y, z]) => [x, y, z - 0.037])
-    for (let i = 0; i < rim.length; i++) {
-      const j = (i + 1) % rim.length
-      f.strip(
-        [
-          [front[i]!, fold[i]!],
-          [front[j]!, fold[j]!],
-        ],
-        0x6f6171,
-        0x9b7a7c,
-      )
-      f.strip(
-        [
-          [front[i]!, rim[i]!],
-          [front[j]!, rim[j]!],
-        ],
-        0x5c5364,
-      )
-    }
-    f.fan([s * 0.724, 0.191, -0.72], fold, 0x635365, 0xa17678)
-    f.fan([s * 0.843, 0.443, -0.131], rim, hide, 0x6e6271)
+    elephantEar(f, s, hide)
     f.fan(
       [s * 0.551, 0.347, -1.149],
       [

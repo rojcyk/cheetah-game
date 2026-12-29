@@ -1,16 +1,19 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, Mesh, Scene, SkinnedMesh, Vector3 } from 'three'
-import { Wardrobe, catalogue, shopStock, slots, treasures } from '../src/game/wardrobe.ts'
+import { Wardrobe, catalogue, shopStock, slots, summitHats, treasures } from '../src/game/wardrobe.ts'
 import { Merchant } from '../src/game/merchant.ts'
 import { distance } from '../src/game/math.ts'
 import { Dungeon } from '../src/game/dungeon.ts'
 import { Player } from '../src/game/player.ts'
+import type { Kopje } from '../src/game/rocks.ts'
 import {
+  cell,
   ground,
   lakeDistance,
   obstacles,
   obstacleRadius,
+  outcrop,
   region,
   soil,
   trailDistance,
@@ -26,7 +29,7 @@ test('each slot starts with one item, only shop items can be bought and spending
   const w = new Wardrobe()
   assert.deepEqual(
     slots.map((slot) => catalogue[slot].length),
-    [13, 10, 3],
+    [19, 10, 3],
   )
   for (const slot of slots) {
     assert.equal(w.options(slot).length, 1)
@@ -76,6 +79,44 @@ test('unknown, unowned and malformed selections cannot replace starter gear', ()
   }
 })
 
+test('animal hats sit on separate monument summits around home, with other finds still far away', () => {
+  const player = new Player()
+  const monuments = new Set<Kopje>()
+  assert.equal(summitHats.length, 6)
+  for (const site of treasures) {
+    const gap = distance(site, player.focus)
+    if (!summitHats.some((hat) => hat.id === site.id)) {
+      assert.ok(gap > 200)
+      continue
+    }
+    assert.ok(gap > 70 && gap < 250)
+    const { x, z } = site
+    const k = outcrop(cell(x), cell(z))
+    assert.ok(k && (k.style === 'mesa' || k.style === 'spires'))
+    assert.ok(!monuments.has(k))
+    monuments.add(k)
+    const peak = Math.max(...k.rocks.map((rock) => ground(rock.x, rock.z)))
+    assert.ok(ground(x, z) >= peak - 0.5)
+    assert.ok(catalogue.hat.some(({ id, source }) => id === site.id && source === 'savanna'))
+
+    // Approach from the base on the side facing home, including the steepest spires.
+    const yaw = Math.atan2(-x, -z)
+    for (const mounted of [true, false]) {
+      const climber = new Player()
+      climber.mounted = mounted
+      climber.relocate({ x: x + 21 * Math.sin(yaw), z: z + 21 * Math.cos(yaw) }, yaw)
+      const wardrobe = new Wardrobe()
+      const input = { forward: 1, right: 0, sprint: false, mount: false, jump: false }
+      for (let frame = 0; frame < 25 * 60 && !wardrobe.has(site.id); frame++) {
+        climber.update(1 / 60, input)
+        wardrobe.collect(climber)
+      }
+      assert.ok(wardrobe.has(site.id), site.id)
+    }
+  }
+  assert.equal(monuments.size, summitHats.length)
+})
+
 test('finds are reachable, exclusive, once-only and respect ledges and cave space', () => {
   const player = new Player()
   let w = new Wardrobe()
@@ -85,7 +126,6 @@ test('finds are reachable, exclusive, once-only and respect ledges and cave spac
   let high = 0
   for (const site of treasures) {
     const { x, z, id } = site
-    assert.ok(distance(site, { x: 0, z: 0 }) > 200)
     assert.ok(lakeDistance(x, z) > 1)
     for (const obstacle of obstacles(site, 1))
       assert.ok(distance(obstacle, site) > obstacleRadius(obstacle) + 0.4)
@@ -110,10 +150,10 @@ test('finds are reachable, exclusive, once-only and respect ledges and cave spac
     assert.equal(w.collect(player), undefined)
     assert.ok(w.has(id))
   }
-  assert.equal(high, 3)
+  assert.equal(high, 3 + summitHats.length)
   assert.deepEqual(
     slots.map((slot) => w.options(slot).length),
-    [6, 3, 1],
+    [12, 3, 1],
   )
 })
 

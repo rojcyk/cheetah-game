@@ -1,5 +1,6 @@
 import { TAU } from '../game/math.ts'
 import type { Look } from '../game/wardrobe.ts'
+import { animalHat, isAnimalHat } from './animalHats.ts'
 import { shade, type Vec } from './forms.ts'
 import { ear, Sculpt, sides } from './sculpt.ts'
 
@@ -96,6 +97,10 @@ export function hat(id: Look['hat']) {
   const f = new Sculpt()
   if (id === 'rancher') {
     rancher(f)
+    return f
+  }
+  if (isAnimalHat(id)) {
+    animalHat(f, id)
     return f
   }
   const [base, band, edge] = fabric[id]

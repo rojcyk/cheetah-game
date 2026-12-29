@@ -10,6 +10,54 @@ function item<const Id extends string>(id: Id, name: string, source: Source) {
   return { id, name, source }
 }
 
+// One hat per unoccupied monument near home. The order also sets the route
+// suggested by the wardrobe, but every summit is open from the start.
+export const summitHats = [
+  {
+    id: 'lion',
+    name: 'Lion cub',
+    x: 83.1,
+    z: -7.6,
+    hint: 'Ride east from the starting clearing. Climb the taller of the twin spires.',
+  },
+  {
+    id: 'elephant',
+    name: 'Elephant',
+    x: -71.6,
+    z: -70.2,
+    hint: 'Climb the striped mesa just northwest of the first lake.',
+  },
+  {
+    id: 'giraffe',
+    name: 'Giraffe',
+    x: -67,
+    z: -158.1,
+    hint: 'Look west of the second lake on the north trail. Climb the taller spire.',
+  },
+  {
+    id: 'zebra',
+    name: 'Zebra',
+    x: -72,
+    z: -216.7,
+    hint: 'From the spires west of the second lake, ride north to the striped mesa.',
+  },
+  {
+    id: 'rhino',
+    name: 'Rhino',
+    x: 78,
+    z: -232,
+    hint: 'Between the second and third lakes north, climb the mesa east of the trail.',
+  },
+  {
+    id: 'cheetah',
+    name: 'Cheetah cub',
+    x: -66,
+    z: 200,
+    hint: 'Ride south to the giant baobab, then climb the mesa to the southwest.',
+  },
+] as const
+export type SummitHat = (typeof summitHats)[number]['id']
+
 // Keep IDs stable across changes to the display names and ordering.
 export const catalogue = {
   hat: [
@@ -26,6 +74,7 @@ export const catalogue = {
     item('stargazer', 'Stargazer', 'savanna'),
     item('gazelle', 'Gazelle', 'savanna'),
     item('lily', 'Water lily', 'savanna'),
+    ...summitHats.map(({ id, name }) => item(id, name, 'savanna')),
   ],
   outfit: [
     item('trail', 'Trail rider', 'starter'),
@@ -56,6 +105,7 @@ export function shopStock(category: 'hat' | 'outfit') {
 }
 
 export const treasures = [
+  ...summitHats,
   {
     id: 'lynx',
     x: 17.2,
