@@ -62,6 +62,8 @@ export class ChaseCamera {
   }
   arrive(player: Player) {
     this.tentLook = undefined
+    this.meetingYaw = undefined
+    this.manualMeeting = false
     const { x, z, yaw } = player.focus
     this.anchor.set(x, player.elevation(x, z) + (player.mounted ? 1.78 : 1.09), z)
     this.yaw = yaw
@@ -118,8 +120,12 @@ export class ChaseCamera {
     else if (this.meetingYaw === undefined) {
       const bearing = Math.atan2(focus.x - merchant.x, focus.z - merchant.z)
       const delta = Math.atan2(Math.sin(this.yaw - bearing), Math.cos(this.yaw - bearing))
-      const separation = clamp(1.65 / distance(merchant, focus), 0.37, 0.77)
-      if (Math.abs(delta) < separation) this.meetingYaw = bearing + (delta < 0 ? -separation : separation)
+      const gap = distance(merchant, focus)
+      // On touch screens aim for 1.25 m of lateral clearance for the rider's
+      // hat. Limit the turn at very close range and skip it for side views.
+      const separation = this.locked ? Math.asin(Math.min(0.7, 1.25 / gap)) : clamp(1.65 / gap, 0.37, 0.77)
+      const correction = Math.max(0, separation - Math.abs(delta))
+      this.meetingYaw = this.yaw + (delta < 0 ? -correction : correction)
     }
     if (!this.dragging) {
       // Free look at rest lasts until the next movement. During travel it
@@ -127,8 +133,14 @@ export class ChaseCamera {
       this.orbitDelay = moving ? Math.max(0, this.orbitDelay - dt) : 0
       if (moving && this.orbitDelay === 0) this.following = true
       if (this.framingCamp && camp) this.yaw = turn(this.yaw, camp.yaw + 0.1, 4, dt)
-      else if (this.meetingYaw !== undefined) this.yaw = turn(this.yaw, this.meetingYaw, 4.2, dt)
-      else if (this.following) this.yaw = turn(this.yaw, focus.yaw, 7.5, dt)
+      else if (this.meetingYaw !== undefined) {
+        // The target is already on the nearest arc. Finish once the remaining
+        // shift is subpixel so the map and prompt can stop following the turn.
+        this.yaw =
+          Math.abs(this.meetingYaw - this.yaw) < 0.001
+            ? this.meetingYaw
+            : damp(this.yaw, this.meetingYaw, 4.2, dt)
+      } else if (this.following) this.yaw = turn(this.yaw, focus.yaw, 7.5, dt)
     }
     const hasFollower = camp && follower && distance(camp, follower) < 7
     const centerX = hasFollower ? mix(camp.x, follower.x, 0.22) : (camp?.x ?? girl.x)

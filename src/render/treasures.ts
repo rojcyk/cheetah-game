@@ -55,20 +55,28 @@ export function makeTreasures(scene: T.Scene, wardrobe: Wardrobe) {
   const sites = treasures
     .filter((site) => !wardrobe.has(site.id))
     .map((site) => ({ site, model: undefined as ReturnType<typeof build> | undefined }))
+  function release(entry: (typeof sites)[number]) {
+    if (!entry.model) return
+    entry.model.root.removeFromParent()
+    entry.model.root.traverse((part) => {
+      if (part instanceof T.Mesh) part.geometry.dispose()
+    })
+    entry.model = undefined
+  }
+
+  function dispose() {
+    for (const entry of sites) release(entry)
+    shine.dispose()
+  }
+
   // Keep the sparkle visible on approach without drawing the detailed item
   // in the lake mirror. Release the geometry when leaving or collecting it.
-  return (focus: Point, time: number, zoom = 1) => {
+  function update(focus: Point, time: number, zoom = 1) {
     for (const entry of sites) {
       const { site } = entry
       const d2 = (focus.x - site.x) ** 2 + (focus.z - site.z) ** 2
       if (d2 > 70 ** 2 || wardrobe.has(site.id)) {
-        if (entry.model) {
-          entry.model.root.removeFromParent()
-          entry.model.root.traverse((part) => {
-            if (part instanceof T.Mesh) part.geometry.dispose()
-          })
-          entry.model = undefined
-        }
+        release(entry)
         continue
       }
       if (!entry.model && d2 > 58 ** 2) continue
@@ -80,4 +88,5 @@ export function makeTreasures(scene: T.Scene, wardrobe: Wardrobe) {
       glow.position.y = 0.081 * Math.cos(time * 2.6)
     }
   }
+  return { update, dispose }
 }

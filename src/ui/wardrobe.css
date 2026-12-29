@@ -258,14 +258,22 @@
   border-bottom: var(--rule);
 }
 .shop-tabs button {
-  color: var(--sepia);
-  font-weight: 600;
-  padding: 0.45em;
+  min-height: 44px;
+  padding: 0.14em;
+  border-radius: 0.65em 0.65em 0 0;
   border-bottom: 3px solid transparent;
+}
+.shop-tabs button:hover {
+  transform: none;
+}
+.shop-tabs svg {
+  width: 2.45em;
+  height: 2.45em;
+  filter: drop-shadow(0 2px 1px #4f261832);
 }
 .shop-tabs button[aria-pressed='true'] {
   border-color: var(--sage);
-  color: var(--sage);
+  background: #225e5417;
 }
 #stock {
   display: grid;
@@ -501,6 +509,11 @@
     font-size: 1.14em;
   }
   .shop-tabs button {
-    padding: 0.22em;
+    min-height: 33px;
+    padding: 0;
+  }
+  .shop-tabs svg {
+    width: 2.15em;
+    height: 2.15em;
   }
 }

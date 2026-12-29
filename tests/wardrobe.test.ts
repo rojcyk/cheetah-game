@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Group, Mesh, Scene, Vector3 } from 'three'
+import { Group, Mesh, Scene, SkinnedMesh, Vector3 } from 'three'
 import { Wardrobe, catalogue, shopStock, slots, treasures } from '../src/game/wardrobe.ts'
 import { Merchant } from '../src/game/merchant.ts'
 import { distance } from '../src/game/math.ts'
@@ -20,7 +20,7 @@ import { Cheetah } from '../src/models/cheetah.ts'
 import { Traveller } from '../src/models/merchant.ts'
 import { ChaseCamera } from '../src/render/camera.ts'
 import { makeTreasures } from '../src/render/treasures.ts'
-import { clearGame } from '../src/ui/reset.ts'
+import { clearGame, performanceToggle } from '../src/ui/reset.ts'
 
 test('each slot starts with one item, only shop items can be bought and spending survives a reload', () => {
   const w = new Wardrobe()
@@ -121,7 +121,7 @@ test('treasure models load only near a find and leave the scene after departure 
   const player = new Player()
   const scene = new Scene()
   const wardrobe = new Wardrobe()
-  const show = makeTreasures(scene, wardrobe)
+  const { update: show } = makeTreasures(scene, wardrobe)
   show(player.focus, 0)
   assert.equal(scene.children.length, 0)
   for (const site of treasures) {
@@ -136,6 +136,32 @@ test('treasure models load only near a find and leave the scene after departure 
     assert.equal(scene.children.length, 0)
     player.relocate({ x: 0, z: 0 }, 0)
   }
+})
+
+test('disabling ground items releases the blanket, collectible and sparkle without changing ownership', () => {
+  const scene = new Scene()
+  const wardrobe = new Wardrobe()
+  const player = new Player()
+  const [collected, remaining] = treasures
+  const items = makeTreasures(scene, wardrobe)
+  player.relocate(collected, 0)
+  wardrobe.collect(player)
+  items.update(remaining, 0)
+  let disposed = 0
+  scene.traverse((part) => {
+    if (part instanceof Mesh) part.geometry.addEventListener('dispose', () => disposed++)
+  })
+  items.dispose()
+  assert.equal(scene.children.length, 0)
+  assert.equal(disposed, 3)
+  assert.ok(wardrobe.has(collected.id))
+  assert.ok(!wardrobe.has(remaining.id))
+  const restored = makeTreasures(scene, wardrobe)
+  restored.update(collected, 0)
+  assert.equal(scene.children.length, 0)
+  restored.update(remaining, 0)
+  assert.equal(scene.children.length, 1)
+  restored.dispose()
 })
 
 test('Nia uses one distant mesh and only her body and blinking eyes in conversation', () => {
@@ -157,6 +183,69 @@ test('Nia uses one distant mesh and only her body and blinking eyes in conversat
   assert.ok(far.triangles < 500)
   assert.equal(workload(4).meshes, 2)
   assert.deepEqual(workload(60), far)
+})
+
+test('disabling Nia removes both models, including hidden geometry and bone textures', () => {
+  const scene = new Scene()
+  const traveller = new Traveller()
+  scene.add(traveller.root)
+  let geometry = 0,
+    textures = 0
+  traveller.root.traverse((part) => {
+    if (part instanceof Mesh) part.geometry.addEventListener('dispose', () => geometry++)
+    if (part instanceof SkinnedMesh) {
+      part.skeleton.computeBoneTexture()
+      part.skeleton.boneTexture!.addEventListener('dispose', () => textures++)
+    }
+  })
+  traveller.dispose()
+  assert.equal(scene.children.length, 0)
+  assert.equal(geometry, 3)
+  assert.equal(textures, 2)
+})
+
+test('Debug switches for Nia and ground items work independently and persist after reload', (t) => {
+  const saved = new Map<string, string>()
+  const nia = { checked: false, onchange() {} }
+  const items = { checked: false, onchange() {} }
+  const document = { querySelector: (id: string) => (id === '#disable-nia' ? nia : items) }
+  const localStorage = {
+    getItem: (key: string) => saved.get(key),
+    setItem: (key: string, value: string) => saved.set(key, value),
+    removeItem: (key: string) => saved.delete(key),
+  }
+  for (const [name, value] of Object.entries({ document, localStorage })) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name)
+    Object.defineProperty(globalThis, name, { value, configurable: true })
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, name, original)
+      else Reflect.deleteProperty(globalThis, name)
+    })
+  }
+  const active = { nia: false, items: false }
+  const load = () => {
+    performanceToggle('nia', (enabled) => (active.nia = enabled))
+    performanceToggle('ground-items', (enabled) => (active.items = enabled))
+  }
+  load()
+  assert.deepEqual(active, { nia: true, items: true })
+  items.checked = true
+  items.onchange()
+  assert.deepEqual(active, { nia: true, items: false })
+  nia.checked = true
+  nia.onchange()
+  assert.deepEqual(active, { nia: false, items: false })
+  nia.checked = items.checked = false
+  load()
+  assert.ok(nia.checked && items.checked)
+  items.checked = false
+  items.onchange()
+  load()
+  assert.deepEqual(active, { nia: false, items: true })
+  nia.checked = false
+  nia.onchange()
+  assert.deepEqual(active, { nia: true, items: true })
+  assert.equal(saved.size, 0)
 })
 
 test('Nia starts beyond the baobab, follows both dry trails, pauses to talk and leaves again', () => {
@@ -213,6 +302,53 @@ test('a head-on stop frames Nia beside the rider without steering the mount', ()
   assert.equal(player.cat.yaw, 0)
 })
 
+test('the touch camera makes a short turn only for an obstructed meeting and settles completely', () => {
+  const nia = new Merchant()
+  const player = new Player()
+  const view = new ChaseCamera('locked')
+  for (const yaw of [0, Math.PI - 0.05, -Math.PI + 0.05]) {
+    const gap = 3.6
+    player.relocate({ x: nia.x + Math.sin(yaw) * gap, z: nia.z + Math.cos(yaw) * gap }, yaw)
+    view.arrive(player)
+    const tick = () => view.update(player, 1 / 60, 0, undefined, nia)
+    player.cat.speed = 2
+    tick()
+    assert.equal(view.yaw, yaw)
+    player.cat.speed = 0
+    for (let i = 0; i < 100; i++) tick()
+    const settled = view.yaw
+    assert.ok(Math.abs(settled - yaw) > 0.3 && Math.abs(settled - yaw) < 0.37)
+    tick()
+    assert.equal(view.yaw, settled)
+    player.cat.speed = 2
+    tick()
+    assert.ok(Math.abs(view.yaw - yaw) < Math.abs(settled - yaw))
+    player.cat.speed = 0
+    view.yaw = yaw + 0.4
+    tick()
+    assert.equal(view.yaw, yaw + 0.4)
+  }
+})
+
+test('meeting framing crosses the yaw boundary by the short arc and yields to manual orbit', () => {
+  const nia = new Merchant()
+  const player = new Player()
+  const view = new ChaseCamera()
+  player.relocate({ x: nia.x, z: nia.z - 3 }, -Math.PI + 0.05)
+  view.arrive(player)
+  const start = view.yaw
+  const tick = () => view.update(player, 1 / 60, 0, undefined, nia)
+  tick()
+  assert.ok(view.yaw > start && view.yaw - start < 0.05)
+  view.startOrbit()
+  view.orbit(75, 0)
+  const manual = view.yaw
+  tick()
+  view.endOrbit()
+  for (let i = 0; i < 90; i++) tick()
+  assert.equal(view.yaw, manual)
+})
+
 test('changing every outfit retains the animated joints and never piles up meshes', () => {
   const player = new Player(),
     rider = new Rider()
@@ -258,6 +394,8 @@ test('complete reset clears the journal and only Acacia saves and preferences', 
     'acacia.audio',
     'acacia.interface',
     'acacia.graphics',
+    'acacia.disableNia',
+    'acacia.disableGroundItems',
     'other',
   ]
   const values = new Map(keys.map((k) => [k, 'value']))

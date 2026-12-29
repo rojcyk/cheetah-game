@@ -622,13 +622,12 @@ export class Atlas {
   private goal?: Waypoint
   private camp?: Point
   private campPin?: Point
-  private readonly merchant: Merchant
+  private merchant?: Merchant
   private merchantPin?: Point
   private readonly patients: Point[] = []
   private readonly caves: Caves
   private indoor = false
-  constructor(caves: Caves, merchant: Merchant) {
-    this.merchant = merchant
+  constructor(caves: Caves) {
     this.caves = caves
     this.compass.height = 116
     // Match the canvas to the strip so extra width reveals more bearings
@@ -698,7 +697,19 @@ export class Atlas {
     }
   }
 
+  setMerchant(merchant?: Merchant) {
+    this.merchant = merchant
+    this.merchantPin = undefined
+    if (this.goal?.merchant) this.goal = undefined
+    this.chartDirty = true
+  }
+
+  get hasMerchant() {
+    return !!this.merchant
+  }
+
   trackMerchant() {
+    if (!this.merchant) return
     const { x, z } = this.merchant
     this.goal = { x, z, merchant: true }
     this.wet = false
@@ -792,7 +803,7 @@ export class Atlas {
         (this.goal.patient && !wildlife.patientAt(cell(this.goal.x), cell(this.goal.z))))
     )
       this.goal = undefined
-    if (this.goal?.merchant) {
+    if (this.goal?.merchant && this.merchant) {
       this.goal.x = this.merchant.x
       this.goal.z = this.merchant.z
       if (this.merchant.waiting) this.goal = undefined
@@ -878,7 +889,7 @@ export class Atlas {
       const pin = campIcon(ctx, focus, this.camp, scale, large, heading)
       if (large) this.campPin = pin
     }
-    if (!room && !goal?.merchant) {
+    if (!room && this.merchant && !goal?.merchant) {
       const d = distance(focus, this.merchant)
       const north = this.merchant.z < focus.z && Math.abs(this.merchant.x - focus.x) < 0.31 * d
       const factor = large ? scale : Math.min(scale, (north ? 99 : 121) / Math.max(0.01, d))

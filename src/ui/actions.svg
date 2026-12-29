@@ -167,6 +167,24 @@
    <g fill="#382030"><ellipse cx="37" cy="60" rx="4" ry="5"/><ellipse cx="63" cy="60" rx="4" ry="5"/></g>
    <path d="M45 69Q50 74 55 69" fill="none" stroke="#984124" stroke-width="3"/>
  </symbol>
+ <symbol id="i-hat" viewBox="0 0 100 100">
+   <g transform="rotate(-8 50 50)" stroke="#6b3422" stroke-width="4.5" stroke-linejoin="round">
+     <path d="M22 60 28 24Q30 11 43 17Q50 21 57 17Q70 11 72 24L78 60Z" fill="url(#furD)"/>
+     <path d="M25 42Q50 49 75 42L78 60H22Z" fill="url(#leatherD)"/>
+     <path d="M5 47Q19 59 50 58T95 47Q97 73 76 77Q50 83 24 77Q3 73 5 47Z" fill="url(#sunD)"/>
+     <path d="M39 54 50 42 61 54 50 66Z" fill="url(#mintD)" stroke-width="3.6"/>
+     <path d="M35 32Q35 23 42 26M16 62Q19 68 27 69" stroke="#fff4b1" stroke-width="5" stroke-linecap="round" fill="none"/>
+   </g>
+ </symbol>
+ <symbol id="i-outfit" viewBox="0 0 100 100">
+   <g stroke="#493029" stroke-width="4.5" stroke-linejoin="round">
+     <path d="M33 10Q50 24 67 10L85 18 96 41 78 51 74 42 76 89Q50 94 24 89L26 42 22 51 4 41 15 18Z" fill="url(#mintD)"/>
+     <path d="M33 10Q50 24 67 10L63 24 50 37 37 24Z" fill="url(#lightD)" stroke-width="3.5"/>
+     <path d="M9 33 25 42 22 51 4 41ZM91 33 75 42 78 51 96 41Z" fill="url(#sunD)" stroke-width="3"/>
+     <path d="M51 46H67V59L59 64 51 59Z" fill="url(#sunD)" stroke-width="3"/>
+     <path d="M30 79Q50 83 70 79" fill="none" stroke="#9eefd0" stroke-linecap="round"/>
+   </g>
+ </symbol>
  <symbol id="i-trade" viewBox="0 0 100 100">
    <path d="M32 43V26a18 18 0 0 1 36 0v17" stroke="#ffce6c" stroke-width="8" fill="none"/>
    <path d="M18 33H82L90 88Q50 96 10 88Z" fill="url(#furD)" stroke="#743320" stroke-width="4" stroke-linejoin="round"/>

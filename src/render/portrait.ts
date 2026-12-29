@@ -14,7 +14,7 @@ export function studio() {
   return scene
 }
 
-// Independent, lazily built fitting room. Never pose the actual player
+// Independent fitting room. Never pose the actual player
 // for a preview, even while dismounted, jumping or inside a tent.
 export class Portrait {
   private scene = studio()
@@ -64,9 +64,17 @@ export class Portrait {
     this.renderer.setSize(1, 1, false)
   }
 
+  prepare() {
+    // Queue the four shader variants while the world is loading. WebKit also
+    // does work on the first real draw, so finish on a one-pixel canvas.
+    this.hide()
+    this.renderer.compile(this.scene, this.camera)
+    return () => this.render(1)
+  }
+
   draw() {
     if (!this.dirty) return
-    const { camera, renderer, angle } = this
+    const { renderer } = this
     const { clientWidth: w, clientHeight: h } = renderer.domElement
     if (!w || !h) return
     this.dirty = false
@@ -75,11 +83,16 @@ export class Portrait {
       height = Math.round(h * ratio)
     if (renderer.domElement.width !== width || renderer.domElement.height !== height)
       renderer.setSize(width, height, false)
-    const extent = Math.max(2.74, ((2.05 + 1.24 * Math.abs(Math.sin(angle))) * h) / w)
+    const extent = this.render(w / h)
     renderer.domElement.parentElement!.style.setProperty('--feet', 50 + 114 / extent + '%')
+  }
+
+  private render(aspect: number) {
+    const { camera, renderer, angle } = this
+    const extent = Math.max(2.74, (2.05 + 1.24 * Math.abs(Math.sin(angle))) / aspect)
     camera.top = extent * 0.5
     camera.bottom = -camera.top
-    camera.right = (camera.top * w) / h
+    camera.right = camera.top * aspect
     camera.left = -camera.right
     camera.position.set(Math.sin(angle) * 7, 2.11, -Math.cos(angle) * 7)
     camera.lookAt(0, 1.155, 0.07)
@@ -87,5 +100,6 @@ export class Portrait {
     // Hold an open-eyed pose with the tail clear of the legs.
     this.rider.update(this.player, this.cat.update(this.player, 5.25), 1.6)
     renderer.render(this.scene, camera)
+    return extent
   }
 }

@@ -141,6 +141,9 @@ test('Nia shares the interaction key with rescues and releases it when the playe
   assert.deepEqual(pins(), [['trade', 'Q']])
   assert.equal(pin.attributes.get('aria-label'), 'Talk to Nia')
   assert.equal(actions.press('Q'), true)
+  actions.track(player, camera, undefined, undefined, 0, undefined)
+  assert.deepEqual(pins(), [])
+  assert.equal(actions.press('Q'), false)
   const patient = new Wildlife().animals.find((a) => a.action === 'sick')!
   Object.assign(patient, { x: merchant.x + 1, z: merchant.z })
   actions.track(player, camera, patient, undefined, 1.25, merchant)
@@ -153,6 +156,36 @@ test('Nia shares the interaction key with rescues and releases it when the playe
   assert.deepEqual(pins(), [])
   assert.equal(actions.press('Q'), false)
   assert.deepEqual(pressed, ['interact', 'interact'])
+})
+
+test('the Talk pin follows the camera without restyling it for subpixel drift', (t) => {
+  const { actions, pin } = fixture(t)
+  const player = new Player()
+  const merchant = new Merchant()
+  player.relocate({ x: merchant.x, z: merchant.z + 3 }, 0)
+  merchant.update(1 / 60, player)
+  const camera = new PerspectiveCamera(50, 1, 0.1, 100)
+  camera.position.set(merchant.x, player.elevation(merchant.x, merchant.z) + 1.92, merchant.z + 6)
+  const writes = t.mock.method(pin.style, 'setProperty')
+  const track = () => {
+    camera.updateMatrixWorld()
+    actions.track(player, camera, undefined, undefined, 0, merchant)
+  }
+  track()
+  assert.equal(pin.attributes.get('--pin-x'), '50cqw')
+  assert.equal(pin.attributes.get('--pin-y'), '50cqh')
+  camera.position.x += 0.001
+  for (let frame = 0; frame < 60; frame++) track()
+  assert.equal(writes.mock.callCount(), 2)
+  camera.position.x += 1
+  track()
+  assert.equal(writes.mock.callCount(), 3)
+  assert.notEqual(pin.attributes.get('--pin-x'), '50cqw')
+  camera.rotateY(Math.PI)
+  track()
+  assert.equal(pin.attributes.get('--pin-x'), '50cqw')
+  assert.equal(pin.attributes.get('--pin-y'), '77cqh')
+  assert.equal(pin.hidden, false)
 })
 
 test('the rescue key follows the animal in both worlds and returns to the dock at the cave exit', (t) => {

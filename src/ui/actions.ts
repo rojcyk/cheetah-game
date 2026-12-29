@@ -87,8 +87,8 @@ export class Actions {
   private readonly rescue: Action
   private readonly shortcuts: Action[]
   private readonly position = new Vector3()
-  private pinX = ''
-  private pinY = ''
+  private pinX = NaN
+  private pinY = NaN
 
   constructor(handlers: ActionHandlers) {
     const dock = document.getElementById('action-dock')!
@@ -160,9 +160,17 @@ export class Actions {
     if (!animal) this.rescue.show('trade', 'Talk to Nia')
     else this.rescue.show(room ? 'heart' : 'heal', cavePrompt ?? 'Heal the ' + animal.herd.species)
     const style = this.rescue.button.style
-    const xPercent = (50 + point.x * 50).toFixed(2) + '%'
-    const yPercent = (50 - point.y * 50).toFixed(2) + '%'
-    if (this.pinX !== xPercent) style.setProperty('--pin-x', (this.pinX = xPercent))
-    if (this.pinY !== yPercent) style.setProperty('--pin-y', (this.pinY = yPercent))
+    // Measure against the HUD, which can be taller than Safari's viewport.
+    // Ignore tiny movements as the camera settles.
+    const pinX = Math.round((1 + point.x) * 1000) / 20
+    const pinY = Math.round((1 - point.y) * 1000) / 20
+    if (this.pinX !== pinX) {
+      this.pinX = pinX
+      style.setProperty('--pin-x', pinX + 'cqw')
+    }
+    if (this.pinY !== pinY) {
+      this.pinY = pinY
+      style.setProperty('--pin-y', pinY + 'cqh')
+    }
   }
 }

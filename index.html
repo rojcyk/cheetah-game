@@ -202,8 +202,12 @@
                 <span id="greeting" role="status"></span>
               </div>
               <div class="shop-tabs" role="group" aria-label="Browse">
-                <button id="shop-hat">Hats</button>
-                <button id="shop-outfit">Outfits</button>
+                <button id="shop-hat" aria-label="Hats" title="Hats" aria-controls="stock">
+                  <svg viewBox="0 0 100 100" aria-hidden="true"><use href="#i-hat" /></svg>
+                </button>
+                <button id="shop-outfit" aria-label="Outfits" title="Outfits" aria-controls="stock">
+                  <svg viewBox="0 0 100 100" aria-hidden="true"><use href="#i-outfit" /></svg>
+                </button>
               </div>
               <div id="stock" role="group" aria-label="Try on an item"></div>
               <div class="checkout"><span id="selected-item"></span><button id="buy"></button></div>
@@ -552,6 +556,28 @@
                 </section>
               </div>
               <div id="debug" role="tabpanel" aria-labelledby="debug-tab" hidden>
+                <section class="settings-section">
+                  <div class="section-title"><h3>Performance</h3></div>
+                  <label class="switch-row">
+                    Disable Nia
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      id="disable-nia"
+                      aria-describedby="performance-help"
+                    />
+                  </label>
+                  <label class="switch-row">
+                    Disable ground items
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      id="disable-ground-items"
+                      aria-describedby="performance-help"
+                    />
+                  </label>
+                  <p id="performance-help">Test frame rates without losing any collected gear.</p>
+                </section>
                 <section class="settings-section">
                   <div class="section-title">
                     <h3>Hearts</h3>

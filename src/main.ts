@@ -17,7 +17,7 @@ import { ChaseCamera } from './render/camera.ts'
 import { range, setViewDistance } from './render/fade.ts'
 import { Film } from './render/film.ts'
 import { FrameRate } from './render/frameRate.ts'
-import { balanced, shadowSize } from './render/graphics.ts'
+import { balanced, mobileBalanced, shadowSize } from './render/graphics.ts'
 import { Land } from './render/land.ts'
 import { rescueHeart } from './render/rescueHeart.ts'
 import { Sky } from './render/sky.ts'
@@ -30,6 +30,7 @@ import { Soundscape } from './audio/soundscape.ts'
 import { audioControls } from './ui/audio.ts'
 import { fullscreenControls } from './ui/fullscreen.ts'
 import { graphicsControls } from './ui/graphics.ts'
+import { performanceToggle } from './ui/reset.ts'
 import type { loading as loadingScreen } from './ui/loading.ts'
 
 export async function start(loading: typeof loadingScreen) {
@@ -56,40 +57,68 @@ export async function start(loading: typeof loadingScreen) {
   const fieldHeart = rescueHeart(scene, ground)
   const rescues = new RescueCounter(canvas)
   const { wardrobe } = rescues
-  const merchant = new Merchant()
-  const nearMerchant: Actor[] = [merchant]
-  const traveller = new Traveller()
-  scene.add(traveller.root)
-  const showTreasures = makeTreasures(scene, wardrobe)
+  const nia = new Merchant()
+  const nearMerchant: Actor[] = [nia]
+  let traveller: Traveller | undefined
+  let groundItems: ReturnType<typeof makeTreasures> | undefined
   let cat = new Cheetah(wardrobe.look.skin)
   identify(cat.root, 'cheetah')
   const rider = new Rider(wardrobe.look)
   scene.add(cat.root, rider.root)
   await loading.stage(0.56)
   const audio = new Soundscape()
-  const controls = new Controls(view, clock, weather, audioControls(audio), caves, merchant, rescues)
+  const controls = new Controls(view, clock, weather, audioControls(audio), caves, rescues)
   const { photos } = controls
   photos.journal.onPageTurn = () => audio.turnPage()
   const { lens } = photos
   fullscreenControls()
   let dirty = true
+  // Keep the route position for comparisons, but release both versions
+  // of the model and skip the simulation entirely while Nia is disabled.
+  performanceToggle('nia', (enabled) => {
+    if (enabled === !!traveller) return
+    if (enabled) {
+      traveller = new Traveller()
+      scene.add(traveller.root)
+    } else {
+      traveller?.dispose()
+      traveller = undefined
+    }
+    controls.atlas.setMerchant(enabled ? nia : undefined)
+    dirty = true
+  })
+  performanceToggle('ground-items', (enabled) => {
+    controls.fitting.groundItemsEnabled = enabled
+    if (enabled) groundItems ??= makeTreasures(scene, wardrobe)
+    else {
+      groundItems?.dispose()
+      groundItems = undefined
+    }
+    dirty = true
+  })
+  const finishShopPreview = touch && traveller ? controls.fitting.prepareShop() : undefined
   let width = 0,
     height = 0
-  let graphics = balanced
+  const defaults = touch ? mobileBalanced : balanced
+  let graphics = defaults
   function applyScale() {
     sky.setShadows(shadowSize(graphics, rate.scale, touch))
     if (width && height) film.resize(width, height, rate.scale)
   }
-  graphicsControls((settings) => {
-    graphics = settings
-    rate.setAdaptive(settings.adaptive)
-    setViewDistance(settings.viewDistance)
-    film.setGraphics(settings)
-    land.grassDensity = settings.grass / 100
-    water.reflections = settings.reflections
-    applyScale()
-    dirty = true
-  })
+  graphicsControls(
+    (settings) => {
+      graphics = settings
+      rate.setAdaptive(settings.adaptive)
+      setViewDistance(settings.viewDistance)
+      film.setGraphics(settings)
+      land.grassDensity = settings.grass / 100
+      water.reflections = settings.reflections
+      applyScale()
+      dirty = true
+    },
+    defaults,
+    film.antialiasLevels,
+  )
   land.update(player.focus.x, player.focus.z, 0, weather)
   await loading.stage(0.84)
   // WebKit can report a shorter window than the installed app's canvas.
@@ -110,6 +139,7 @@ export async function start(loading: typeof loadingScreen) {
   let last = performance.now(),
     elapsed = 0
   function frame(now: number) {
+    const merchant = traveller ? nia : undefined
     const dt = Math.max(0, Math.min(0.1, (now - last) / 1000))
     last = now
     if (!controls.paused) {
@@ -123,19 +153,19 @@ export async function start(loading: typeof loadingScreen) {
         const step = Math.min(remaining, 1 / 60)
         clock.update(step)
         const room = player.dungeon
-        const nearby = !room && distance(player.focus, merchant) < 10
+        const nearby = merchant && !room && distance(player.focus, merchant) < 10
         if (nearby) for (const animal of wildlife.animals) nearMerchant.push(animal)
         player.update(step, controls.input(), room?.animals ?? (nearby ? nearMerchant : wildlife.animals))
         if (nearby) nearMerchant.length = 1
-        merchant.update(step, player)
-        const found = wardrobe.collect(player)
+        merchant?.update(step, player)
+        const found = groundItems && wardrobe.collect(player)
         if (found) controls.fitting.found(found)
         if (controls.releaseRequested() && wildlife.freeCompanion(player)) clearCompanion()
         const interact = controls.interact()
         const rescued =
           caves.update(step, player, wildlife, interact) ??
           (interact && !room ? wildlife.heal(player) : undefined)
-        if (interact && !rescued && !room && merchant.canTalk(player)) {
+        if (interact && !rescued && !room && merchant?.canTalk(player)) {
           controls.talk()
           break
         }
@@ -166,7 +196,7 @@ export async function start(loading: typeof loadingScreen) {
         dt,
         reducedMotion.matches ? 0 : player.trailEffect,
         wildlife.follower,
-        !reducedMotion.matches && merchant.canTalk(player) ? merchant : undefined,
+        !reducedMotion.matches && merchant?.canTalk(player) ? merchant : undefined,
       )
       if (player.inTent !== insideTent && !reducedMotion.matches)
         canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 360, easing: 'ease-out' })
@@ -192,10 +222,12 @@ export async function start(loading: typeof loadingScreen) {
         cavern.update(room, player, elapsed, sky.day * (1 - 0.6 * weather.rain), camera, target)
         film.render(cavern.scene, camera, undefined, elapsed, 0, lens.active)
       } else {
-        const gap = distance(focus, merchant)
-        traveller.root.visible = gap < range.wildlife.y
-        if (traveller.root.visible) traveller.update(merchant, elapsed, gap / camera.zoom)
-        showTreasures(focus, reducedMotion.matches ? 0 : elapsed, camera.zoom)
+        if (traveller) {
+          const gap = distance(focus, nia)
+          traveller.root.visible = gap < range.wildlife.y
+          if (traveller.root.visible) traveller.update(nia, elapsed, gap / camera.zoom)
+        }
+        groundItems?.update(focus, reducedMotion.matches ? 0 : elapsed, camera.zoom)
         fauna.update(wildlife.animals, focus, elapsed)
         fieldHeart(wildlife, fauna, camera, target, lens.active || patient ? undefined : wildlife.patient)
         takeoff = land.update(focus.x, focus.z, elapsed, weather, player, sky.day, camera.zoom)
@@ -231,5 +263,6 @@ export async function start(loading: typeof loadingScreen) {
     requestAnimationFrame(frame)
   }
   frame(last)
+  finishShopPreview?.()
   loading.finish()
 }

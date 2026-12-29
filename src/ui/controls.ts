@@ -4,7 +4,6 @@ import type { Input, Player } from '../game/player.ts'
 import type { ChaseCamera } from '../render/camera.ts'
 import type { Caves } from '../game/dungeon.ts'
 import type { Wildlife } from '../game/wildlife.ts'
-import type { Merchant } from '../game/merchant.ts'
 import type { RescueCounter } from './rescues.ts'
 import { debugControls } from './reset.ts'
 import { FittingRoom } from './wardrobe.ts'
@@ -91,7 +90,7 @@ const forecast: Record<Condition, { label: string; day: string; night: string }>
 type Panel = 'map' | 'pause' | 'journal' | 'wardrobe' | null
 export class Controls {
   readonly photos = new Photography((open) => this.show(open ? 'journal' : null))
-  private atlas: Atlas
+  readonly atlas: Atlas
   readonly actions: Actions
   readonly fitting: FittingRoom
   private indoors = false
@@ -127,12 +126,11 @@ export class Controls {
     weather: Weather,
     pauseAudio: (paused: boolean) => void,
     caves: Caves,
-    merchant: Merchant,
     rescues: RescueCounter,
   ) {
     // Keep the symbols and their gradient fills in the same document for WebKit.
     element('hud').insertAdjacentHTML('beforebegin', actionIcons)
-    this.atlas = new Atlas(caves, merchant)
+    this.atlas = new Atlas(caves)
     this.fitting = new FittingRoom(
       rescues,
       () => this.show('wardrobe'),
@@ -337,7 +335,7 @@ export class Controls {
     element('map').hidden = panel !== 'map'
     if (panel === 'map') this.atlas.recenter()
     element('wardrobe').hidden = panel !== 'wardrobe'
-    if (panel === 'wardrobe') this.fitting.show(shop, this.indoors)
+    if (panel === 'wardrobe') this.fitting.show(shop, !this.indoors && this.atlas.hasMerchant)
     element('pause').hidden = panel !== 'pause'
     if (panel === 'journal') this.photos.showJournal()
     if (panel === 'pause') {

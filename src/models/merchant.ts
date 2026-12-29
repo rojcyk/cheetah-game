@@ -130,6 +130,15 @@ export class Traveller {
     this.far.castShadow = false
   }
 
+  dispose() {
+    this.root.removeFromParent()
+    this.face.eyes.geometry.dispose()
+    for (const mesh of [this.near, this.far]) {
+      mesh.geometry.dispose()
+      mesh.skeleton.dispose()
+    }
+  }
+
   update(merchant: Merchant, t: number, viewDistance = 0) {
     const detailed = viewDistance < 23
     this.near.visible = this.face.eyes.visible = detailed

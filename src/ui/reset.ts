@@ -1,6 +1,10 @@
 import type { Photography } from './photography.ts'
 import type { RescueCounter } from './rescues.ts'
 
+const performanceKeys = {
+  nia: 'acacia.disableNia',
+  'ground-items': 'acacia.disableGroundItems',
+}
 const keys = [
   'acacia.rescues',
   'acacia.companion',
@@ -8,7 +12,31 @@ const keys = [
   'acacia.graphics',
   'acacia.audio',
   'acacia.interface',
+  ...Object.values(performanceKeys),
 ]
+
+export function performanceToggle(
+  feature: keyof typeof performanceKeys,
+  setEnabled: (enabled: boolean) => void,
+) {
+  const key = performanceKeys[feature]
+  const toggle = document.querySelector<HTMLInputElement>('#disable-' + feature)!
+  try {
+    toggle.checked = localStorage.getItem(key) === 'true'
+  } catch {
+    toggle.checked = false
+  }
+  setEnabled(!toggle.checked)
+  toggle.onchange = () => {
+    setEnabled(!toggle.checked)
+    try {
+      if (toggle.checked) localStorage.setItem(key, 'true')
+      else localStorage.removeItem(key)
+    } catch {
+      // The switch still works for this session when storage is blocked.
+    }
+  }
+}
 
 // Only reset Acacia's own save and preferences. Other games on the same
 // origin and the service worker's offline installation must stay intact.

@@ -1,4 +1,4 @@
-import { catalogue, shopStock, slots, treasures, type Item, type Slot } from '../game/wardrobe.ts'
+import { catalogue, shopStock, slots, treasures, type Item, type Look, type Slot } from '../game/wardrobe.ts'
 import { Portrait } from '../render/portrait.ts'
 import type { RescueCounter } from './rescues.ts'
 
@@ -7,14 +7,19 @@ const button = (id: string) => document.querySelector<HTMLButtonElement>('#' + i
 const labels = { hat: 'Hat', outfit: 'Outfit', skin: 'Cheetah' }
 const heart = '<svg viewBox="0 0 100 100" aria-hidden="true"><use href="#i-heart"/></svg>'
 const welcome = 'Try something on! Every animal you rescue earns you a heart.'
-type Stock = (typeof catalogue)['hat' | 'outfit'][number]
 
 export class FittingRoom {
+  groundItemsEnabled = true
   private rescues: RescueCounter
   private portrait?: Portrait
   private notice?: number
   private category: 'hat' | 'outfit' = 'hat'
-  private selected: Stock = catalogue.hat[1]!
+  private previewLook!: Look
+  private get selected() {
+    const slot = this.category
+    // Savanna finds can be worn even though they have no tile in Nia's shop.
+    return catalogue[slot].find(({ id }) => id === this.previewLook[slot])!
+  }
   private rows = slots.map((slot) => {
     const row = document.createElement('div')
     row.className = 'selector ' + slot
@@ -64,19 +69,42 @@ export class FittingRoom {
     }, 4800)
   }
 
-  show(shop: boolean, inCave: boolean) {
+  private getPortrait() {
+    this.portrait ??= new Portrait(
+      document.querySelector<HTMLCanvasElement>('#portrait')!,
+      this.rescues.wardrobe.look,
+    )
+    return this.portrait
+  }
+
+  prepareShop() {
+    if (this.portrait) return
+    const stock = new Image()
+    stock.src = './shop.webp'
+    void stock.decode().catch(() => {}) // The CSS background can retry on first use.
+    try {
+      return this.getPortrait().prepare()
+    } catch (error) {
+      // A phone can refuse a second WebGL context. Let gameplay start and retry on demand.
+      console.warn('Could not prepare the fitting room during loading.', error)
+    }
+  }
+
+  show(shop: boolean, canFindNia: boolean) {
     el('found').hidden = true
     el('wardrobe').classList.toggle('shopping', shop)
     el('wardrobe-title').textContent = shop ? 'Nia’s shop' : 'Wardrobe'
     el('close-wardrobe').setAttribute('aria-label', shop ? 'Close shop' : 'Close wardrobe')
     el('shop').hidden = !shop
     el('selectors').hidden = el('equipped').hidden = el('wardrobe-notes').hidden = shop
-    el('find-nia').hidden = inCave
+    el('find-nia').hidden = !canFindNia
     const { wardrobe } = this.rescues
-    this.portrait ??= new Portrait(document.querySelector<HTMLCanvasElement>('#portrait')!, wardrobe.look)
-    this.portrait.wear(wardrobe.look, true)
-    if (shop) this.browse('hat')
-    else this.refresh()
+    this.getPortrait().wear(wardrobe.look, true)
+    if (shop) {
+      // Keep both try-ons together for this visit. Only Wear or Buy changes the wardrobe.
+      this.previewLook = { ...wardrobe.look }
+      this.browse('hat')
+    } else this.refresh()
   }
 
   hide() {
@@ -97,7 +125,7 @@ export class FittingRoom {
     const { wardrobe, hearts } = this.rescues
     el('balance').textContent = String(hearts)
     el('balance').setAttribute('aria-label', hearts + ' hearts')
-    if (!el('shop').hidden) return this.preview(this.selected)
+    if (!el('shop').hidden) return this.refreshShop()
     for (const { slot, name, arrows } of this.rows) {
       const options = wardrobe.options(slot)
       const current = options.find(({ id }) => id === wardrobe.look[slot])!
@@ -114,7 +142,10 @@ export class FittingRoom {
       for (const arrow of arrows) arrow.disabled = options.length < 2
     }
     const clue = treasures.find((site) => !wardrobe.has(site.id))
-    el('find-clue').textContent = clue?.hint ?? `You found all ${treasures.length} hidden pieces!`
+    el('find-clue').textContent =
+      clue && !this.groundItemsEnabled
+        ? 'Ground items are disabled in Debug.'
+        : (clue?.hint ?? `You found all ${treasures.length} hidden pieces!`)
     this.portrait!.wear(wardrobe.look)
   }
 
@@ -125,7 +156,6 @@ export class FittingRoom {
     const stock = shopStock(category)
     const grid = el('stock')
     grid.replaceChildren()
-    const { wardrobe } = this.rescues
     for (const [index, item] of stock.entries()) {
       const tile = document.createElement('button')
       tile.dataset.id = item.id
@@ -136,18 +166,21 @@ export class FittingRoom {
       name.textContent = item.name
       const price = document.createElement('b')
       tile.append(art, name, price)
-      tile.onclick = () => this.preview(item)
+      tile.onclick = () => {
+        if (this.previewLook[category] === item.id) return
+        this.previewLook = { ...this.previewLook, [category]: item.id }
+        this.portrait!.wear(this.previewLook)
+        this.refresh()
+      }
       grid.append(tile)
     }
-    this.selected = stock.find(({ id }) => !wardrobe.has(id)) ?? stock[0]!
     this.refresh()
   }
 
-  private preview(item: Stock) {
+  private refreshShop() {
     const { wardrobe, hearts } = this.rescues
-    this.selected = item
+    const item = this.selected
     const slot = this.category
-    this.portrait!.wear({ ...wardrobe.look, [slot]: item.id })
     el('greeting').textContent = welcome
     const tiles = el('stock').querySelectorAll('button')
     for (const tile of tiles) {

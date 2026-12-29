@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { balanced, renderRatio, type Graphics } from './graphics.ts'
+import { balanced, renderRatio, supportedAntialias, type Graphics } from './graphics.ts'
 import type { Sky } from './sky.ts'
 import { SubjectPass } from './subjects.ts'
 
@@ -119,11 +119,11 @@ const grade = `
   }`
 
 export class Film {
+  readonly antialiasLevels: readonly number[]
   private renderer: T.WebGLRenderer
   private graphics = balanced
   private hdr = new T.WebGLRenderTarget(1, 1, {
     type: T.HalfFloatType,
-    samples: balanced.antialias,
     depthTexture: new T.DepthTexture(1, 1),
   })
   private horizontal = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, depthBuffer: false })
@@ -173,6 +173,11 @@ export class Film {
       for (const target of [this.hdr, this.horizontal, this.vertical])
         target.texture.type = T.UnsignedByteType
     }
+    const gl = this.renderer.getContext() as WebGL2RenderingContext
+    this.antialiasLevels = supportedAntialias(
+      gl,
+      this.hdr.texture.type === T.HalfFloatType ? gl.RGBA16F : gl.RGBA8,
+    )
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = T.PCFSoftShadowMap
     this.quad.frustumCulled = false
@@ -191,9 +196,16 @@ export class Film {
     const ratio = renderRatio(w, h, window.devicePixelRatio, scale, this.graphics)
     const width = Math.max(1, Math.round(w * ratio))
     const height = Math.max(1, Math.round(h * ratio))
-    if (this.hdr.width === width && this.hdr.height === height && this.renderer.getPixelRatio() === ratio)
+    const canvas = this.renderer.domElement
+    if (
+      this.hdr.width === width &&
+      this.hdr.height === height &&
+      canvas.width === width &&
+      canvas.height === height
+    )
       return
-    this.renderer.setDrawingBufferSize(w, h, ratio)
+    // Round once for both passes. Three floors fractional drawing-buffer dimensions.
+    this.renderer.setDrawingBufferSize(width, height, 1)
     this.hdr.setSize(width, height)
     this.finish.uniforms.texel!.value.set(1 / this.hdr.width, 1 / this.hdr.height)
     this.horizontal.setSize(Math.ceil(this.hdr.width / 5), Math.ceil(this.hdr.height / 5))

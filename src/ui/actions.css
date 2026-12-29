@@ -1,5 +1,6 @@
 #hud {
   --dock-scale: 0.825;
+  container-type: size;
 }
 
 /* Keep the riding control under the same thumb as camp actions come and go. */
@@ -180,24 +181,27 @@
   }
 }
 
-/* Pin the tip to the animal. Keep the whole touch target inside the safe area. */
+/* Move the pin without laying out the HUD. Clamp the tip before offsetting the button. */
 #rescue-action {
   --face: radial-gradient(circle at 42% 18%, #894760, #482542 80%);
   --size: clamp(60px, 5.3vw, 80px);
   --margin: calc(var(--size) / 2 + 11px);
   width: var(--size);
   position: absolute;
-  left: clamp(
+  left: 0;
+  top: 0;
+  --x: clamp(
     calc(var(--left, 0px) + var(--margin)),
     var(--pin-x),
-    calc(100% - var(--right, 0px) - var(--margin))
+    calc(100cqw - var(--right, 0px) - var(--margin))
   );
-  top: clamp(
-    calc(var(--top, 0px) + 108px + var(--size)),
+  --y: clamp(
+    calc(var(--top, 0px) + var(--header, 108px) + var(--size)),
     var(--pin-y),
-    calc(100% - var(--bottom, 0px) - var(--clearance, 145px))
+    calc(100cqh - var(--bottom, 0px) - var(--clearance, 145px))
   );
-  translate: -50% -123%;
+  translate: calc(var(--x) - 50%) calc(var(--y) - 123%);
+  will-change: translate;
   filter: drop-shadow(0 0 7px #ffbd5975);
 }
 #rescue-action::after {
@@ -279,6 +283,11 @@
     --size: 56px;
     --clearance: calc(2 * var(--step) + 25px);
   }
+  /* The button already has a raised rim and a box shadow. */
+  #rescue-action[data-icon='trade'],
+  #rescue-action[data-icon='trade'] svg {
+    filter: none;
+  }
 
   #stick {
     position: absolute;
@@ -311,11 +320,8 @@
 }
 @media (max-height: 500px) {
   #rescue-action {
-    top: clamp(
-      calc(var(--top, 0px) + 74px + var(--size)),
-      var(--pin-y),
-      calc(100% - var(--bottom, 0px) - 54px)
-    );
+    --header: 74px;
+    --clearance: 54px;
   }
 }
 #character-button {

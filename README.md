@@ -63,7 +63,9 @@ Under **Pause → General → Interface**, choose whether to display the minimap
 
 Under **Pause → Graphics**, use **Render distance** to see between 80 and 200 metres across the savanna in clear weather. Longer distances reveal more trees, rocks and lakes and can lower the frame rate. Rain and dust still shorten visibility. The presets use 100 m for **Performance**, 130 m for **Balanced** and 200 m for **Quality**.
 
-You can also adjust render scale, grass density, anti-aliasing, shadows, water reflections, ambient occlusion and bloom with sun rays. Changes apply immediately and save in local storage when available. **Restore defaults** returns graphics to Balanced.
+You can also adjust render scale, grass density, anti-aliasing, shadows, water reflections, ambient occlusion and bloom with sun rays. **Balanced** starts with anti-aliasing off and Low shadows on touch-first phones and tablets. Desktop uses 2× anti-aliasing when supported and High shadows. Only supported anti-aliasing levels appear. If a preset or saved setting requests an unavailable level, the game uses the next lower supported level or Off.
+
+Changes apply immediately and save in local storage when available. **Restore defaults** returns graphics to the device’s Balanced preset.
 
 With **Adaptive resolution** on, the game lowers the render scale during sustained slowdowns and restores it in stages once the frame rate recovers. On touchscreens it also temporarily caps high-resolution shadows at 1024 pixels while the render scale is reduced. The interface stays at the screen's native resolution. The FPS switch only controls the readout.
 
@@ -80,6 +82,8 @@ Press **I** or tap the rider beside the camera to see the girl on her cheetah. D
 Choose **Find Nia** or select the green bag on the map to follow the travelling merchant. Nia starts about 100 metres north of the opening clearing, beyond the ancient baobab. She walks south along the lake trail, turns east at the crossroads and retraces her steps. Approach on foot or in the saddle and she will wait. Press **Q** or tap the bag above her to talk. She continues her journey when you leave.
 
 Each rescue earns one heart. Try on items for free and choose **Buy & wear** to spend hearts. Nia sells seven hats and seven outfits for 10–50 hearts each. Five more hats and two outfits are hidden over 200 metres from the starting clearing. Follow the clue in your wardrobe and walk or ride up to the sparkling garment to collect it. Including your starting gear, there are thirteen hats and ten outfits. The two alternate cheetah coats are reserved for future achievements.
+
+To compare frame rates, turn on **Pause → General → Interface → FPS**. Under **Pause → Debug**, **Disable Nia** removes Nia, her shop, her map marker and any route to her. Switch it off in the same session to bring her back where she stopped. **Disable ground items** removes the scattered hats, outfits and sparkles and stops pickup checks. Turn it off to restore uncollected items. Both switches save independently on this device and leave your wardrobe intact.
 
 Under **Pause → Debug**, each press of **Add 50 hearts** gives you 50 spendable hearts without changing your rescue record. **Reset hearts** clears your unspent hearts and keeps your purchases, finds, rescue record and companion. **Complete reset** deletes all Acacia progress and journal photos on this browser, restores default settings and restarts the game. Both resets ask for confirmation. Download any photos you want to keep before a complete reset.
 

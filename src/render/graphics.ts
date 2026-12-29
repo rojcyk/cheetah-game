@@ -12,6 +12,20 @@ export const balanced = {
 
 export type Graphics = typeof balanced
 
+export const mobileBalanced: Graphics = { ...balanced, antialias: 0, shadows: 1024 }
+
+export const antialiasLevels = [0, 2, 4] as const
+
+// WebGL can round a missing sample count up, even when it is below MAX_SAMPLES.
+// The scene's colour and depth attachments must support the same exact count.
+export function supportedAntialias(gl: WebGL2RenderingContext, colorFormat: number) {
+  const samples = (format: number): Int32Array | null =>
+    gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES)
+  const color = samples(colorFormat)
+  const depth = samples(gl.DEPTH_COMPONENT24)
+  return antialiasLevels.filter((n) => n === 0 || (color?.includes(n) && depth?.includes(n)))
+}
+
 export const presets = {
   Performance: {
     resolution: 75,
